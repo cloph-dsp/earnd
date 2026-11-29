@@ -22,13 +22,19 @@
 #   EARND_ADB_TARGET  host:port of the phone's adb (wireless debugging), e.g. 100.101.102.103:5555.
 #                     If unset, the single USB/attached device is used.
 #   ADB               adb binary (default: adb)
-#   EARND_PACKAGE     application id (default: com.earnd.app)
+#   EARND_PACKAGE     application id (default: com.cloph.earnd)
+#   EARND_INTERNAL_PACKAGE  Kotlin package owning the receiver (default: com.earnd.app)
+#   EARND_ACTION      broadcast action (default: $EARND_INTERNAL_PACKAGE.REMOTE)
+#   EARND_RECEIVER    broadcast component (default: $EARND_PACKAGE/$EARND_INTERNAL_PACKAGE.remote.RemoteReceiver)
 #   EARND_DRY_RUN=1   print the device shell command instead of running it (for tests)
 
 set -u
 
 ADB="${ADB:-adb}"
-PKG="${EARND_PACKAGE:-com.earnd.app}"
+PKG="${EARND_PACKAGE:-com.cloph.earnd}"
+INTERNAL_PKG="${EARND_INTERNAL_PACKAGE:-com.earnd.app}"
+ACTION="${EARND_ACTION:-$INTERNAL_PKG.REMOTE}"
+RECEIVER="${EARND_RECEIVER:-$PKG/$INTERNAL_PKG.remote.RemoteReceiver}"
 TEXT_KEYS=" title notes name unit message label "
 
 die() { printf '{"ok":false,"error":"%s","message":"%s"}\n' "$1" "$2"; exit 2; }
@@ -47,6 +53,9 @@ cmd="$1"; shift
 printf '%s' "$cmd" | grep -Eqx '[a-z][a-z0-9_]{0,23}([.][a-z][a-z0-9_]{0,23})?' \
   || die "bad_command" "bad command name"
 case "$PKG" in *[!A-Za-z0-9_.]*|"") die "bad_args" "bad EARND_PACKAGE" ;; esac
+case "$INTERNAL_PKG" in *[!A-Za-z0-9_.]*|"") die "bad_args" "bad EARND_INTERNAL_PACKAGE" ;; esac
+case "$ACTION" in *[!A-Za-z0-9_.]*|"") die "bad_args" "bad EARND_ACTION" ;; esac
+case "$RECEIVER" in *[!A-Za-z0-9_./]*|"") die "bad_args" "bad EARND_RECEIVER" ;; esac
 
 if [ "${EARND_DRY_RUN:-}" != "1" ]; then
   command -v "$ADB" >/dev/null 2>&1 || die "no_adb" "adb not found in PATH"
@@ -112,7 +121,7 @@ for kv in "$@"; do
   esac
 done
 
-remote_cmd="am broadcast -n $PKG/.remote.RemoteReceiver -a $PKG.REMOTE $extras"
+remote_cmd="am broadcast -n $RECEIVER -a $ACTION $extras"
 if [ "${EARND_DRY_RUN:-}" = "1" ]; then
   printf '%s\n' "$remote_cmd"
   exit 0

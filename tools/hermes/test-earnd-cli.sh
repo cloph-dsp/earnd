@@ -29,7 +29,10 @@ args="$(reparse "$out")"
 check "list value stays one arg" "$(printf '%s\n' "$args" | grep -c '^08:00,14:00$')" 1
 
 out="$(cli sound.push '/tmp/My Song!.MP3' 'x;y z.mp3')"
-check "sound.push sanitizes name" "$(printf '%s' "$out" | tail -1)" "push /tmp/My Song!.MP3 /sdcard/Android/media/com.earnd.app/sounds/x_y_z.mp3"
+check "sound.push sanitizes name" "$(printf '%s' "$out" | tail -1)" "push /tmp/My Song!.MP3 /sdcard/Android/media/com.cloph.earnd/sounds/x_y_z.mp3"
+check "default action and receiver use the internal package" "$(cli status | grep -c 'am broadcast -n com.cloph.earnd/com.earnd.app.remote.RemoteReceiver -a com.earnd.app.REMOTE ')" 1
+out="$(EARND_DRY_RUN=1 EARND_PACKAGE=com.foo EARND_ACTION=com.foo.REMOTE EARND_RECEIVER=com.foo/.remote.RemoteReceiver ./earnd-cli status)"
+check "action and receiver can be overridden" "$(printf '%s' "$out" | grep -c 'am broadcast -n com.foo/.remote.RemoteReceiver -a com.foo.REMOTE ')" 1
 cli sound.push /tmp/a.flac >/dev/null; check "sound.push bad extension refused" "$?" 2
 cli sound.push >/dev/null; check "sound.push needs file" "$?" 2
 

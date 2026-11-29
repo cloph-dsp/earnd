@@ -55,6 +55,21 @@ encodes free text and single-quotes every other value, because `adb shell` hands
 line to the phone's `sh`. Run `./test-earnd-cli.sh` to check the quoting offline
 (`EARND_DRY_RUN=1 earnd-cli ...` prints the exact device command without running it).
 
+### Application id vs internal package
+
+The shipped APK's application id is `com.cloph.earnd`, while the broadcast action and receiver class
+live under the Kotlin package `com.earnd.app`. The CLI defaults to that combination: `EARND_PACKAGE`
+is used for `adb push`, and the receiver/action are derived from `EARND_INTERNAL_PACKAGE` (both can
+be overridden with `EARND_RECEIVER` and `EARND_ACTION` when building with a different id):
+
+```bash
+export EARND_PACKAGE=com.cloph.earnd
+export EARND_INTERNAL_PACKAGE=com.earnd.app
+# optional overrides:
+# export EARND_ACTION=com.earnd.app.REMOTE
+# export EARND_RECEIVER=com.cloph.earnd/com.earnd.app.remote.RemoteReceiver
+```
+
 ## Setup
 
 1. Install `adb` (Debian/Ubuntu: `sudo apt install adb`; Arch: `android-tools`).
