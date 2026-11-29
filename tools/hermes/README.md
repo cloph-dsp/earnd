@@ -64,6 +64,12 @@ line to the phone's `sh`. Run `./test-earnd-cli.sh` to check the quoting offline
    ```
 3. On the phone: Settings > About phone > tap Build number 7 times; then Developer options.
 
+If the installed application id differs from `com.earnd.app` (a release build can ship as
+`com.cloph.earnd`), export `EARND_PACKAGE=<that id>`: the broadcast action
+(`com.earnd.app.REMOTE`) and the receiver class stay under the app's internal package, and the CLI
+derives the component from both. `EARND_ACTION` and `EARND_RECEIVER` override them outright if a
+future rename moves the entry point.
+
 ### Option A: Wireless debugging (Android 11+), recommended
 
 1. Developer options > Wireless debugging > On. Choose "Pair device with pairing code".

@@ -23,18 +23,27 @@
 #                     If unset, the single USB/attached device is used.
 #   ADB               adb binary (default: adb)
 #   EARND_PACKAGE     application id (default: com.earnd.app)
+#   EARND_ACTION      broadcast action (default: com.earnd.app.REMOTE)
+#   EARND_RECEIVER    receiver component (default: $EARND_PACKAGE/com.earnd.app.remote.RemoteReceiver)
+#                     The remote entry point lives in the app's internal package, which can differ
+#                     from the installed id (com.cloph.earnd ships com.earnd.app.REMOTE under
+#                     com.cloph.earnd/com.earnd.app.remote.RemoteReceiver).
 #   EARND_DRY_RUN=1   print the device shell command instead of running it (for tests)
 
 set -u
 
 ADB="${ADB:-adb}"
 PKG="${EARND_PACKAGE:-com.earnd.app}"
+# Derive neither from the package id: the manifest declares them under com.earnd.app.*
+# even when the installed application id is something else.
+ACTION="${EARND_ACTION:-com.earnd.app.REMOTE}"
+RECEIVER="${EARND_RECEIVER:-$PKG/com.earnd.app.remote.RemoteReceiver}"
 TEXT_KEYS=" title notes name unit message label "
 
 die() { printf '{"ok":false,"error":"%s","message":"%s"}\n' "$1" "$2"; exit 2; }
 
 usage() {
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
   exit 0
 }
 
@@ -112,7 +121,7 @@ for kv in "$@"; do
   esac
 done
 
-remote_cmd="am broadcast -n $PKG/.remote.RemoteReceiver -a $PKG.REMOTE $extras"
+remote_cmd="am broadcast -n $RECEIVER -a $ACTION $extras"
 if [ "${EARND_DRY_RUN:-}" = "1" ]; then
   printf '%s\n' "$remote_cmd"
   exit 0
