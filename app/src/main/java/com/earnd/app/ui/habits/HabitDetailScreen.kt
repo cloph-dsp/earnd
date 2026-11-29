@@ -1,5 +1,6 @@
 package com.earnd.app.ui.habits
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -67,6 +69,9 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.delay
+import com.earnd.app.focus.FocusMath
+import com.earnd.app.ui.theme.OutlinedButton
 
 private const val WEEKS = 12
 
@@ -85,6 +90,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     var reload by remember { mutableIntStateOf(0) }
     var confirmArchive by remember { mutableStateOf(false) }
     var hardBlocked by remember { mutableStateOf(false) }
+    var calibrate by remember { mutableStateOf(false) }
     // Reload whenever today's check-ins change (undo here, or check-in elsewhere).
     val todays by remember { sl.db.checkInDao().observeForDay(today.toEpochDay()) }.collectAsState(initial = emptyList())
     LaunchedEffect(habitId, reload, todays.size) {
@@ -130,6 +136,10 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             confirmButton = { TextButton(onClick = { confirmArchive = false; launchUi { sl.habitService.archive(h.id); onBack() } }) { Text(stringResource(R.string.habits_archive)) } },
             dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text(stringResource(R.string.habits_cancel)) } },
         )
+        if (calibrate) CalibrateDialog(
+            onDismiss = { calibrate = false },
+            onSave = { suggested -> launchUi { sl.habitService.save(h.copy(focusMinutes = suggested)); reload++ } },
+        )
         Text(
             when {
                 streak > 0 -> Str.plural(R.plurals.habits_streak_days, streak)
@@ -157,6 +167,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 onClick = { launchUi { com.earnd.app.focus.startFocus(context, h.id) } },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
             ) { Text(focusing ?: com.earnd.app.focus.startLabel(h, st)) }
+            OutlinedButton(onClick = { calibrate = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                Text(stringResource(R.string.habits_calibrate))
+            }
         }
 
         val byDay = year.groupBy { it.epochDay }
@@ -258,4 +271,65 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
             }
         }
     }
+}
+
+/** Calibration times a real trial without starting a focus session: no alarm, no block, no minutes earned. */
+// shortcut: elapsedRealtime keeps counting while the dialog is in the background; cap at 240 min, accumulate only while RESUMED if that ever matters.
+@Composable
+private fun CalibrateDialog(onDismiss: () -> Unit, onSave: (Int) -> Unit) {
+    val p = Earnd.palette
+    var running by remember { mutableStateOf(false) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    var elapsed by remember { mutableLongStateOf(0L) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    LaunchedEffect(running) {
+        while (running) {
+            elapsed = SystemClock.elapsedRealtime() - startedAt
+            delay(1_000)
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RectangleShape,
+        title = { Text(stringResource(R.string.habits_calibrate)) },
+        text = {
+            Column {
+                Text(stringResource(R.string.habits_calibrate_body), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+                Text(
+                    stringResource(R.string.focus_label_practising, FocusMath.clock(elapsed)),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                message?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = p.text, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                saved -> TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_ok)) }
+                running -> OutlinedButton(onClick = {
+                    elapsed = SystemClock.elapsedRealtime() - startedAt
+                    running = false
+                    val suggested = com.earnd.app.domain.TimedHabit.suggestFocusMinutes(elapsed)
+                    if (suggested == null) {
+                        message = Str.get(R.string.habits_calibrate_too_short)
+                    } else {
+                        onSave(suggested)
+                        message = Str.get(R.string.habits_calibrate_suggestion, suggested)
+                        saved = true
+                    }
+                }) { Text(stringResource(R.string.habits_calibrate_stop)) }
+                else -> OutlinedButton(onClick = {
+                    startedAt = SystemClock.elapsedRealtime()
+                    elapsed = 0L
+                    message = null
+                    saved = false
+                    running = true
+                }) { Text(stringResource(R.string.habits_calibrate_start)) }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
 }

@@ -16,6 +16,13 @@ object TimedHabit {
     const val DEFAULT_MIN_SESSION = 5
     const val MAX_OPTIONS = 6
 
+    /** Suggests a focus length from a calibration trial: nearest 5 minutes, half-up, clamped to 1..240; null under a minute. */
+    fun suggestFocusMinutes(elapsedMs: Long): Int? {
+        if (elapsedMs < 60_000L) return null
+        val rounded = ((elapsedMs / 60_000.0) / 5.0).roundToInt() * 5
+        return rounded.coerceIn(MINUTES_RANGE)
+    }
+
     /** "10:5,20,30:15" -> (10,5), (20,null), (30,15). Invalid entries throw. */
     fun parse(spec: String?): List<Pair<Int, Int?>> {
         if (spec.isNullOrBlank()) return emptyList()

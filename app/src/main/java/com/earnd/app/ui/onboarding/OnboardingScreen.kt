@@ -59,36 +59,36 @@ private val pages = listOf(
 fun OnboardingScreen(onFinished: () -> Unit) {
     var step by rememberSaveable { mutableIntStateOf(0) }
     val finish = { launchUi { Onboarding.markDone(); onFinished() } }
-    val lastStep = pages.size + 1
-    val total = lastStep + 1
+    val lastStep = pages.size
+    val total = pages.size + 1
+    // A saved step from the old 8-step intro can point past the permissions page.
+    val shownStep = step.coerceIn(0, lastStep)
     Column(Modifier.fillMaxSize()) {
-        // Progress line: the intro is eight steps long and nothing else says how far in you are.
+        // Progress line: the intro is seven steps long and nothing else says how far in you are.
         Box(Modifier.fillMaxWidth().height(2.dp).background(Earnd.palette.line)) {
-            Box(Modifier.fillMaxWidth((step + 1f) / total).height(2.dp).background(Earnd.palette.amber))
+            Box(Modifier.fillMaxWidth((shownStep + 1f) / total).height(2.dp).background(Earnd.palette.amber))
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(24.dp))
-            if (step < pages.size) {
-                val p = pages[step]
-                if (step == 0) Wordmark()
+            if (shownStep < pages.size) {
+                val p = pages[shownStep]
+                if (shownStep == 0) Wordmark()
                 Text(stringResource(p.titleRes), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(p.bodyRes), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
-            } else if (step == pages.size) {
+            } else if (shownStep == pages.size) {
                 Text(stringResource(R.string.onboarding_permissions_title), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.onboarding_permissions_later), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
                 PermissionCards()
-            } else {
-                KeepAliveGuide()
             }
         }
-        // Pinned: on the long permission and OEM pages the buttons would otherwise sit below the fold.
+        // Pinned: on the long permission page the buttons would otherwise sit below the fold.
         Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { finish() }) { Text(stringResource(R.string.onboarding_skip)) }
-            Button(onClick = { if (step < lastStep) step++ else finish() }) {
-                Text(stringResource(if (step < lastStep) R.string.onboarding_next else R.string.onboarding_get_started))
+            Button(onClick = { if (shownStep < lastStep) step = shownStep + 1 else finish() }) {
+                Text(stringResource(if (shownStep < lastStep) R.string.onboarding_next else R.string.onboarding_get_started))
             }
         }
     }

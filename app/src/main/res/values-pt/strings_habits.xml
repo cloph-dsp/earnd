@@ -106,6 +106,12 @@
     <string name="habits_timed_focus">Foco com tempo</string>
     <string name="habits_timed_focus_off_hint">O registo passa a ser um temporizador que mantém as outras apps fechadas até terminar.</string>
     <string name="habits_timed_focus_on_hint">Cancelar perde o progresso. Chamadas, mensagens e mapas continuam abertos.</string>
+    <string name="habits_calibrate">Calibrar duração do foco</string>
+    <string name="habits_calibrate_body">Faça o hábito durante o tempo que fizer sentido e depois pare. Sugerimos uma duração de foco. Não ganha minutos durante a calibração.</string>
+    <string name="habits_calibrate_start">Iniciar teste</string>
+    <string name="habits_calibrate_stop">Parar e guardar</string>
+    <string name="habits_calibrate_suggestion">Sugestão: %1$d min. Guardada como duração de foco deste hábito.</string>
+    <string name="habits_calibrate_too_short">Demasiado curto para sugerir uma duração. Tente novamente com mais alguns minutos.</string>
     <string name="habits_minutes">Minutos</string>
     <string name="habits_stopwatch_switch">Sem limite (cronómetro)</string>
     <string name="habits_stopwatch_off_hint">Contagem crescente, por exemplo para treino de música. As outras apps ficam fechadas até ao toque em Terminar.</string>

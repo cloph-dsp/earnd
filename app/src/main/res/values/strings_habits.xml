@@ -106,6 +106,12 @@
     <string name="habits_timed_focus">Timed focus</string>
     <string name="habits_timed_focus_off_hint">Check-in becomes a timer that keeps other apps closed until it ends.</string>
     <string name="habits_timed_focus_on_hint">Cancelling loses the progress. Calls, messages and maps stay open.</string>
+    <string name="habits_calibrate">Calibrate focus length</string>
+    <string name="habits_calibrate_body">Do the habit for as long feels right, then stop. We\'ll suggest a focus length. No minutes are earned while calibrating.</string>
+    <string name="habits_calibrate_start">Start trial</string>
+    <string name="habits_calibrate_stop">Stop and save</string>
+    <string name="habits_calibrate_suggestion">Suggested: %1$d min. Saved as this habit\'s focus length.</string>
+    <string name="habits_calibrate_too_short">Too short to suggest a length. Try again with a few more minutes.</string>
     <string name="habits_minutes">Minutes</string>
     <string name="habits_stopwatch_switch">Open-ended (stopwatch)</string>
     <string name="habits_stopwatch_off_hint">Count up instead, e.g. music practice. Other apps stay closed until you tap Finish.</string>

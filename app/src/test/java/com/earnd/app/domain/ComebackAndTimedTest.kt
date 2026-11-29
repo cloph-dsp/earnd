@@ -86,6 +86,23 @@ class ComebackAndTimedTest {
         assertEquals(2, TimedHabit.stopwatchReward(habit().copy(stopwatch = true), 5 * 60_000L)) // defaults 0.5, min 5
     }
 
+    @Test fun suggestFocusMinutesRoundsHalfUpToNearestFive() {
+        assertEquals(10, TimedHabit.suggestFocusMinutes(12 * 60_000L))
+        assertEquals(15, TimedHabit.suggestFocusMinutes(13 * 60_000L))
+    }
+
+    @Test fun suggestFocusMinutesClampsToRange() {
+        assertEquals(240, TimedHabit.suggestFocusMinutes(300 * 60_000L))
+    }
+
+    @Test fun suggestFocusMinutesRejectsUnderAMinute() {
+        assertNull(TimedHabit.suggestFocusMinutes(30_000L))
+    }
+
+    @Test fun suggestFocusMinutesRejectsNegative() {
+        assertNull(TimedHabit.suggestFocusMinutes(-60_000L))
+    }
+
     @Test fun turningComebackOnIsWeakening() {
         assertTrue(SettingsChanges.isWeakening(Settings(comebackBonus = false), Settings(comebackBonus = true)))
         assertFalse(SettingsChanges.isWeakening(Settings(comebackBonus = true), Settings(comebackBonus = false)))
