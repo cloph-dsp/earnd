@@ -72,6 +72,9 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     val snackbar = remember { SnackbarHostState() }
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
     var askDuration by remember { mutableStateOf<HabitEntity?>(null) }
+    // One write at a time: two fast taps would otherwise pay the same act twice (the service must accept
+    // repeated check-ins, so it cannot dedupe on its own). Same guard as TodayScreen.
+    var checkInFlight by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit
@@ -81,9 +84,17 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             durations.size > 1 || h.stopwatch -> askDuration = h
             HabitRules.needsPhoto(h, settings) -> onPhotoCheckIn(h.id)
             h.targetQuantity != null -> askAmount = h
-            else -> launchUi {
-                val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = durations.firstOrNull()?.reward)
-                com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) }
+            checkInFlight -> Unit
+            else -> {
+                checkInFlight = true
+                launchUi {
+                    try {
+                        val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = durations.firstOrNull()?.reward)
+                        com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) }
+                    } finally {
+                        checkInFlight = false
+                    }
+                }
             }
         }
     }

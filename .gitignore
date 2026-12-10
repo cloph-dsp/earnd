@@ -8,3 +8,6 @@ local.properties
 
 # gauntlet working evidence
 .gauntlet/
+
+# research notes for the design swarm
+.research/
