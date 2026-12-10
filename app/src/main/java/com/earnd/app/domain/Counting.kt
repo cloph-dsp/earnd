@@ -105,6 +105,13 @@ object MeterIdle {
 /** Pure rule for OPEN-1: a bought SPEND pass idling on the table ends (refunding unused minutes); ALL_DONE and counting sessions never end this way. */
 object PassIdle {
     fun shouldEnd(isSpend: Boolean, counting: Boolean): Boolean = isSpend && !counting
+
+    /**
+     * Milliseconds until the idle grace expires, or null when no touch has been seen yet (just-opened counts,
+     * with no deadline to schedule). Zero once the grace has already passed.
+     */
+    fun waitMs(lastTouch: Long?, now: Long, graceMs: Long): Long? =
+        lastTouch?.let { (it + graceMs - now).coerceAtLeast(0) }
 }
 
 object OverlayMath {

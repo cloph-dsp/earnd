@@ -75,6 +75,10 @@ class GuardAccessibilityService : AccessibilityService() {
     private var overlay: MeterOverlay? = null
     private var ticker: Job? = null
     private var zeroJob: Job? = null
+    /** Fires at idle-grace expiry to end an idling SPEND pass; non-null only while armed (see [scheduleIdleEnd]). */
+    private var idleJob: Job? = null
+    /** A SPEND session was confirmed at the last recheck: touches re-arm [idleJob] without another DB read. */
+    private var idleEndArmed = false
     /** Rule key of the leisure target in front (its grant stops running down while it is). */
     private var grantKey: String? = null
     /** A leisure target is in front (counting, or paused by a call). */
@@ -196,6 +200,9 @@ class GuardAccessibilityService : AccessibilityService() {
                 }
                 // A pause ended: resume at once instead of waiting for the next tick.
                 schedule(force = true)
+            } else if (idleEndArmed) {
+                // Still counting: push the idle deadline out to this touch.
+                scheduleIdleEnd()
             }
             return
         }
@@ -206,6 +213,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 // Opening or switching to an app is itself a touch: a fresh app gets its full grace.
                 lastTouch = elapsedNow()
                 if (pkg != foregroundPkg) { foregroundPkg = pkg; lastUrl = null }
+                if (idleEndArmed) scheduleIdleEnd()
                 if (BrowserUrls.isBrowser(pkg)) lastUrl = BrowserUrls.extract(rootInActiveWindow, pkg)
                 schedule()
                 val t = System.currentTimeMillis()
@@ -328,6 +336,15 @@ class GuardAccessibilityService : AccessibilityService() {
             val ruleKey = (decision as? BlockDecision.Metered)?.key
             grantKey?.let { if (it != ruleKey) ServiceLocator.grants.leave(it, now) }
             grantKey = ruleKey
+            // Arm the proactive idle-end only for a confirmed SPEND session; anything else cancels it.
+            // A SPEND pass decides Allow above, so this cannot hang off the counting ticker.
+            val passSession = attempt { ServiceLocator.timeBank.activeSession(now) }.getOrNull()
+            if (passSession?.reason == SessionReason.SPEND && !MeterIdle.passive(foregroundPkg)) {
+                idleEndArmed = true
+                scheduleIdleEnd()
+            } else {
+                cancelIdleEnd()
+            }
             var primary: Counted? = null
             when (decision) {
                 is BlockDecision.Block -> {
@@ -473,6 +490,30 @@ class GuardAccessibilityService : AccessibilityService() {
         }
     }
 
+    /**
+     * Proactive idle-end for a bought pass. A timer is needed because no accessibility event arrives while
+     * the phone sits idle, so nothing would evaluate at grace expiry and the pass would burn by the clock.
+     * Re-armed on every touch; when it fires it re-verifies idleness and that the session is still SPEND.
+     */
+    private fun scheduleIdleEnd() {
+        idleJob?.cancel()
+        if (MeterIdle.passive(foregroundPkg)) return
+        val wait = PassIdle.waitMs(lastTouch, elapsedNow(), MeterIdle.GRACE_MS) ?: return
+        idleJob = scope.launch {
+            delay(wait + 50)
+            idleJob = null
+            idleEndArmed = false
+            val active = attempt { ServiceLocator.timeBank.activeSession() }.getOrNull()
+            if (PassIdle.shouldEnd(active?.reason == SessionReason.SPEND, counting = !idleNow())) {
+                attempt { ServiceLocator.timeBank.endSession() }
+            }
+        }
+    }
+
+    private fun cancelIdleEnd() {
+        idleJob?.cancel(); idleJob = null; idleEndArmed = false
+    }
+
     private fun startTicker() {
         if (ticker?.isActive == true) return
         ticker = scope.launch {
@@ -536,6 +577,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private suspend fun pauseCounting(now: Long, elapsed: Long) {
         attempt { ServiceLocator.meterEngine.stop(elapsed) }
         armed = false
+        cancelIdleEnd()
         stopTicker()
         hideOverlay()
         grantKey?.let { ServiceLocator.grants.leave(it, now) }
