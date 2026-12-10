@@ -52,6 +52,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.LedgerKind
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.ui.common.formatElapsed
 import com.earnd.app.ui.common.formatMinuteOfDay
@@ -75,6 +78,7 @@ import com.earnd.app.domain.WakeDay
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.today
+import com.earnd.app.domain.localDate
 import com.earnd.app.ui.common.ChoiceChips
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.launchUi
@@ -116,6 +120,15 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val balance by remember { sl.timeBank.observeBalance() }.collectAsState(initial = null)
     val session by remember { sl.timeBank.observeActiveSession() }.collectAsState(initial = null)
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
+    val ledger by remember { sl.db.ledgerDao().observeRecent(1000) }.collectAsState(initial = emptyList())
+    // Same kinds and 7-day window as StatsScreen: UNDO minutes are negative and each day clamps at 0.
+    val earned7 = (6 downTo 0).sumOf { offset ->
+        val day = LocalDate.ofEpochDay(todayDay).minusDays(offset.toLong())
+        ledger.filter {
+            (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
+                sl.clock.localDate(it.at) == day
+        }.sumOf { it.minutes }.coerceAtLeast(0)
+    }
     val snackbar = remember { SnackbarHostState() }
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
@@ -139,6 +152,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
+        rolling = settings.resetPeriod == ResetPeriod.ROLLING, earned7 = earned7,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0)
     val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true
 
@@ -152,6 +166,15 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     LaunchedEffect(Unit) { while (true) { nowMs = sl.clock.now(); delay(15_000) } }
 
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    // Every successful check-in announces what it paid (bonus text wins); haptic only here, never on tap-down.
+    val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val msg = com.earnd.app.focus.bonusText(r)
+            ?: cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.home_earned_cued, r.checkIn.minutesEarned, it) }
+            ?: context.getString(R.string.home_earned_banked, r.checkIn.minutesEarned)
+        snackbar.showSnackbar(msg)
+    }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit
         val durations = com.earnd.app.domain.TimedHabit.options(h, settings)
@@ -168,7 +191,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 checkInFlight = true
                 launchUi {
                     runCatching { sl.habitService.checkInWithBonus(h.id, rewardOverride = durations.firstOrNull()?.reward, onDay = backfillDay) }
-                        .onSuccess { r -> com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) } }
+                        .onSuccess { r -> announce(r, h.reminderMessage) }
                         .onFailure { snackbar.showSnackbar(context.getString(R.string.home_check_in_failed)) }
                     checkInFlight = false
                 }
@@ -248,6 +271,25 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 lastAt?.let { at ->
                     Num(stringResource(R.string.home_since_check_in, formatElapsed(nowMs - at)), color = p.muted)
                 }
+                WakeDay.startedAt(settings, sl.clock, nowMs)?.let { at ->
+                    Num(stringResource(R.string.home_awake_for, formatElapsed(nowMs - at)), color = p.muted)
+                }
+            }
+            if (backfillDay != null) {
+                item(key = "backfill") {
+                    RowDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.home_backfill_banner),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Earnd.palette.muted,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
             if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
                 item(key = "wake") {
@@ -270,6 +312,24 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     }
                 }
             }
+            item {
+                HealthBanner(onOpenPermissions)
+                TimeBankCard(
+                    state = bank,
+                    onSpend = openPass,
+                    onStop = { launchUi { sl.timeBank.endSession() } },
+                    onAllDoneUnlock = { launchUi { sl.timeBank.startAllDoneUnlock() } },
+                    onOpen = openPass,
+                )
+                if (inBedtime && session == null) {
+                    TextButton(onClick = {
+                        launchUi {
+                            val r = sl.timeBank.startBedtimeGrace()
+                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
+                        }
+                    }) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
+                }
+            }
             if (nextHabit != null || nextTask != null) {
                 item(key = "next") {
                     val p = Earnd.palette
@@ -282,7 +342,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.headlineSmall, color = p.text)
+                                        Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     }
                                     Row {
                                         if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
@@ -301,7 +361,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         } else if (nextTask != null) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenTask(nextTask.id) }.padding(vertical = 8.dp)) {
-                                    Text(nextTask.title, style = MaterialTheme.typography.headlineSmall, color = p.text)
+                                    Text(nextTask.title, style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     Num(stringResource(R.string.home_task), color = p.secondary)
                                 }
                                 Spacer(Modifier.width(12.dp))
@@ -309,24 +369,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             }
                         }
                     }
-                }
-            }
-            item {
-                HealthBanner(onOpenPermissions)
-                TimeBankCard(
-                    state = bank,
-                    onSpend = openPass,
-                    onStop = { launchUi { sl.timeBank.endSession() } },
-                    onAllDoneUnlock = { launchUi { sl.timeBank.startAllDoneUnlock() } },
-                    onOpen = openPass,
-                )
-                if (inBedtime && session == null) {
-                    TextButton(onClick = {
-                        launchUi {
-                            val r = sl.timeBank.startBedtimeGrace()
-                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
-                        }
-                    }) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
                 }
             }
             if (shownHabits.isNotEmpty()) {
@@ -407,7 +449,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             askDuration = null
             launchUi {
                 val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward, onDay = backfillDay)
-                com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) }
+                announce(r, h.reminderMessage)
             }
         }
     }

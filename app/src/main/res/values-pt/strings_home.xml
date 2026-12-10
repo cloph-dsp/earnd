@@ -94,6 +94,7 @@
     <string name="home_bank_debt">%1$d min em dívida; os próximos check-ins pagam primeiro</string>
     <string name="home_bank_debt_dormant">%1$d min em dívida; é paga quando voltares ao modo Contínua</string>
     <string name="home_bank_reserve">%1$d min na reserva</string>
+    <string name="home_bank_reserve_zero">Reserva vazia — só salva minutos de uma semana com ganhos.</string>
     <string name="health_missing_title">Há algo desligado</string>
     <string name="health_missing_tap">Toca para rever as permissões.</string>
     <string name="health_alarm_muted_title">O volume do alarme está a zero</string>
@@ -106,4 +107,8 @@
     <string name="home_check_in_failed">Não foi possível guardar o registo. Tenta outra vez.</string>
     <string name="home_wake_pending">O dia ainda não começou</string>
     <string name="home_wake_start">Começar</string>
+    <string name="home_backfill_banner">Ontem — os registos contam para ontem.</string>
+    <string name="home_awake_for">Acordado há %1$s</string>
+    <string name="home_earned_banked">+%1$d min guardados · prontos a gastar</string>
+    <string name="home_earned_cued">+%1$d min guardados · %2$s</string>
 </resources>

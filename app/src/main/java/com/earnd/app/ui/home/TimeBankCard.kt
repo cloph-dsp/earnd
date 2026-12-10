@@ -47,7 +47,6 @@ import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.data.entity.UnlockSessionEntity
 import com.earnd.app.ui.common.UiFormats
 import com.earnd.app.ui.common.formatMinutes
-import com.earnd.app.ui.common.formatRemaining
 import kotlinx.coroutines.delay
 
 data class BankState(
@@ -69,9 +68,17 @@ data class BankState(
     val creditMin: Int = 0,
     /** Rolling mode: minutes kept back from expiry, spent after everything else. */
     val reserveMin: Int = 0,
+    /** Rolling mode has a reserve at all; the other reset modes have nothing that expires to keep. */
+    val rolling: Boolean = false,
+    /** Minutes earned in the last 7 days (StatsScreen kinds/window); a dead week pays no purse. */
+    val earned7: Int = 0,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
     val loading: Boolean = false,
 )
+
+/** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week is explained, not silent. */
+fun reserveZeroVisible(rolling: Boolean, reserveMin: Int, earned7: Int): Boolean =
+    rolling && reserveMin == 0 && earned7 == 0
 
 /** Scale for the drain ruler when no unlock cap is set. */
 private const val DRAIN_REFERENCE_MIN = 60
@@ -101,7 +108,7 @@ fun TimeBankCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val s = state.session
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            LaunchedEffect(s?.id) { while (s != null) { now = System.currentTimeMillis(); delay(1000) } }
+            LaunchedEffect(s?.id) { while (s != null) { now = System.currentTimeMillis(); delay(30_000) } }
             if (s != null && s.plannedEndAt > now) {
                 val leftMs = s.plannedEndAt - now
                 val total = (s.plannedEndAt - s.startedAt).coerceAtLeast(1L)
@@ -112,8 +119,6 @@ fun TimeBankCard(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text("${((leftMs + 59_999) / 60_000).toInt()}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
                     Text(" min", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = p.secondary)
-                    Spacer(Modifier.weight(1f))
-                    Num(formatRemaining(leftMs), Modifier.padding(bottom = 8.dp), color = p.secondary)
                 }
                 DrainRuler(leftMs.toFloat() / total)
                 Num(stringResource(R.string.home_bank_until, UiFormats.value.formatTime(s.plannedEndAt, java.time.ZoneId.systemDefault())), color = p.secondary)
@@ -152,6 +157,7 @@ fun TimeBankCard(
                     )
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
+                if (!state.loading && reserveZeroVisible(state.rolling, state.reserveMin, state.earned7)) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 when {
                     state.allDone && state.allDoneUnlock -> {
                         Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
