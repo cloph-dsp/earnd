@@ -6,11 +6,16 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LedgerDao {
-    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey")
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
     fun observeSum(periodKey: Long): Flow<Int?>
 
-    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey")
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
     suspend fun sum(periodKey: Long): Int
+
+    /** Minutes really earned in a window: what sizes the reserve. */
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE minutes > 0 AND at >= :since " +
+        "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'COMEBACK')")
+    suspend fun earnedSince(since: Long): Int
 
     @Insert
     suspend fun insert(e: LedgerEntryEntity): Long
@@ -21,6 +26,15 @@ interface LedgerDao {
     /** Earned entries that still have unspent minutes and have not expired at [now], oldest first. */
     @Query("SELECT * FROM ledger WHERE expiresAt IS NOT NULL AND remaining > 0 AND expiresAt > :now ORDER BY at, id")
     suspend fun unexpiredLots(now: Long): List<LedgerEntryEntity>
+
+    /** Minutes kept back from expiry: a reserved lot has no expiry and is spent after every other lot. */
+    @Query("SELECT * FROM ledger WHERE kind = 'RESERVE' AND remaining > 0")
+    suspend fun reserveLots(): List<LedgerEntryEntity>
+
+    /** Lots whose window closed after [after] and no later than [now]: what the reserve may keep, once each. */
+    @Query("SELECT * FROM ledger WHERE expiresAt IS NOT NULL AND remaining > 0 AND expiresAt > :after " +
+        "AND expiresAt <= :now ORDER BY expiresAt, id")
+    suspend fun expiredBetween(after: Long, now: Long): List<LedgerEntryEntity>
 
     @Query("UPDATE ledger SET remaining = :remaining WHERE id = :id")
     suspend fun setRemaining(id: Long, remaining: Int)

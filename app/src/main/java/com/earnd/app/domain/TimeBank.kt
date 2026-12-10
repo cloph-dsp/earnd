@@ -33,6 +33,8 @@ data class Balance(
     val debt: Int = 0,
     /** Rolling mode: minutes the bank can still advance (borrow cap minus what is owed). */
     val credit: Int = 0,
+    /** Rolling mode: minutes kept back from expiry, spent after everything else. */
+    val reserve: Int = 0,
 )
 
 sealed interface SpendResult {
@@ -82,19 +84,21 @@ class TimeBank(
                 }
             }
 
-    suspend fun balance(now: Long = clock.now()): Balance {
+    suspend fun balance(now: Long = clock.now()): Balance = tx.run {
         val s = settings.current()
         val key = periodKey(s, now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
+            sweep(now, s)
             val lots = lots(now)
             val next = ExpiryLedger.nextExpiry(lots, now)
             val owed = debt()
-            return Balance(
+            return@run Balance(
                 ExpiryLedger.balance(lots, now), key, null, next?.at, next?.minutes ?: 0, owed,
                 credit = if (gatePending(s, now)) 0 else (s.borrowCapMin - owed).coerceAtLeast(0),
+                reserve = bag(),
             )
         }
-        return Balance(ledger.sum(key), key, resetsAt(s, now), debt = debt())
+        Balance(ledger.sum(key), key, resetsAt(s, now), debt = debt())
     }
 
     /** The gate is due: no credit is offered before the user says the day has begun. */
@@ -109,7 +113,73 @@ class TimeBank(
 
     private suspend fun setDebt(minutes: Int) = settings.rawPut(DEBT_KEY, minutes.coerceAtLeast(0).toString())
 
-    private suspend fun lots(now: Long): List<Lot> = ledger.unexpiredLots(now).map { it.toLot() }
+    private suspend fun bag(): Int = ledger.reserveLots().sumOf { it.remaining }
+
+    /**
+     * Wasted minutes are not all lost: they become savings at 1 in [BAG_DIVISOR], held in lots that
+     * never expire and spent after everything else. Two things keep the purse earned rather than free:
+     * it never exceeds [Settings.reserveMax], and never more than a third of the last week's earnings;
+     * and each day it loses ceil(bag / daysLeftInWeek), reaching zero on Sunday night. So it takes a
+     * week of real earning plus real waste to fill, and it cannot become a standing balance.
+     */
+    private suspend fun sweep(now: Long, s: Settings) {
+        if (s.resetPeriod != ResetPeriod.ROLLING) return
+        drainBag(now)
+        sweepExpired(now, s)
+        trimBag(bagCapacity(s, now))
+    }
+
+    private suspend fun bagCapacity(s: Settings, now: Long): Int {
+        if (s.reserveMax <= 0) return 0
+        val week = ledger.earnedSince(now - 7 * DAY)
+        return minOf(s.reserveMax, week / BAG_DIVISOR)
+    }
+
+    private suspend fun sweepExpired(now: Long, s: Settings) {
+        // A watermark, not a rewrite: an expired lot keeps its remaining minutes, which an undo of its
+        // own source still has to take back. Each expiry therefore counts for the purse exactly once.
+        val after = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
+        val expired = ledger.expiredBetween(after, now)
+        if (expired.isEmpty()) return
+        settings.rawPut(BAG_SWEPT_KEY, now.toString())
+        val wasted = expired.sumOf { it.remaining }
+        val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
+        settings.rawPut(BAG_CARRY_KEY, (carry % BAG_DIVISOR).toString())
+        val add = minOf(carry / BAG_DIVISOR, bagCapacity(s, now) - bag())
+        if (add > 0) {
+            ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
+                periodKey = 0, remaining = add))
+            bus.emit(ChangeKind.BALANCE)
+        }
+    }
+
+    /** A day's share of the week's savings is gone: ceil(bag / days left), so Sunday empties it. */
+    private suspend fun drainBag(now: Long) {
+        val today = clock.localDate(now).toEpochDay()
+        if (settings.rawGet(BAG_DAY_KEY)?.toLongOrNull() == today) return
+        settings.rawPut(BAG_DAY_KEY, today.toString())
+        val current = bag()
+        if (current <= 0) return
+        val daysLeft = 7 - clock.localDate(now).dayOfWeek.value + 1
+        trimBag(current - (current + daysLeft - 1) / daysLeft)
+    }
+
+    private suspend fun trimBag(target: Int) {
+        var over = bag() - target
+        if (over <= 0) return
+        for (row in ledger.reserveLots().sortedBy { it.at }) {
+            if (over <= 0) break
+            val take = minOf(over, row.remaining)
+            ledger.setRemaining(row.id, row.remaining - take)
+            over -= take
+        }
+        bus.emit(ChangeKind.BALANCE)
+    }
+
+    private suspend fun lots(now: Long): List<Lot> =
+        ledger.unexpiredLots(now).map { it.toLot() } +
+            // The reserve is always the last thing spent, whatever was earned after it.
+            ledger.reserveLots().map { it.toLot().copy(at = Long.MAX_VALUE) }
 
     private fun LedgerEntryEntity.toLot() = Lot(id, at, expiresAt ?: Long.MAX_VALUE, remaining, sourceKind, sourceId)
 
@@ -142,6 +212,7 @@ class TimeBank(
         val s = settings.current()
         val key = periodKey(s, now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
+            sweep(now, s)
             val entries = ledger.forSource(sourceKind, sourceId)
             val net = rollingNet(entries)
             if (net <= 0) return@run 0
@@ -192,11 +263,12 @@ class TimeBank(
         // shortcut: a refused spend has already ended that pass; no production caller uses spend(), upgrade if one appears.
         endSessionLocked(now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
+            sweep(now, s)
             val plan = ExpiryLedger.spend(lots(now), now, minutes) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
             applyChanges(plan)
             // expiresAt on a SPEND row remembers the lot the last spent minutes came from, for refunds.
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key,
-                expiresAt = plan.lastExpiresAt))
+                expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
         } else {
             if (ledger.sum(key) < minutes) return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key))
@@ -218,6 +290,7 @@ class TimeBank(
         if (capped <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
         val key = periodKey(s, now)
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
+        if (rolling) sweep(now, s)
         val gatePending = gatePending(s, now)
         var banked = (if (rolling) ExpiryLedger.balance(lots(now), now) else ledger.sum(key)).coerceAtLeast(0)
         var borrowable = if (rolling && !gatePending) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
@@ -237,7 +310,7 @@ class TimeBank(
                 applyChanges(plan)
                 // expiresAt on a SPEND row remembers the lot it drew from, for refunds.
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank,
-                    periodKey = key, expiresAt = plan.lastExpiresAt))
+                    periodKey = key, expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
             } else {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank, periodKey = key))
             }
@@ -463,6 +536,11 @@ class TimeBank(
         private const val TICK_MS = 30_000L
         private const val LAST_PERIOD_KEY = "bank.lastPeriodKey"
         private const val DEBT_KEY = "bank.debt"
+        private const val BAG_CARRY_KEY = "bank.bagCarry"
+        private const val BAG_DAY_KEY = "bank.bagDay"
+        private const val BAG_SWEPT_KEY = "bank.bagSwept"
+        private const val BAG_DIVISOR = 3
+        private const val DAY = 24 * HOUR
 
         fun bedtimeWindow(s: Settings): DailyWindow? =
             if (s.bedtimeEnabled) DailyWindow(s.bedtimeStartMin, s.bedtimeEndMin) else null

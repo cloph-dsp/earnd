@@ -625,6 +625,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         fun chk(k: String, v: Int?, r: IntRange) { if (v != null && v !in r) bad("$k must be ${r.first}..${r.last}") }
         chk("unlockCapMin", s.unlockCapMin, 1..1440)
         chk("borrowCapMin", s.borrowCapMin, 0..120)
+        chk("reserveMax", s.reserveMax, 0..30)
         chk("rollingExpiryHours", s.rollingExpiryHours, 1..336)
         chk("weakenCooldownMin", s.weakenCooldownMin, 0..1440)
         chk("bedtimeStartMin", s.bedtimeStartMin, 0..1439)
@@ -683,7 +684,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             "hardMode", "blockingEnabled", "allDoneUnlock", "resetPeriod", "weakenCooldownMin",
             "bedtimeEnabled", "bedtimeStartMin", "bedtimeEndMin", "bedtimeGraceMin",
             "defaultTaskRewardMin", "defaultHabitRewardMin", "rewardMode", "photoRequiredDefault",
-            "unlockCapMin", "borrowCapMin", "removalPuzzle", "comebackBonus", "rollingExpiryHours",
+            "unlockCapMin", "borrowCapMin", "reserveMax", "removalPuzzle", "comebackBonus", "rollingExpiryHours",
         )
 
         private val PACKAGE_SHAPE = Regex("[A-Za-z][A-Za-z0-9_]*([.][A-Za-z][A-Za-z0-9_]*)+")

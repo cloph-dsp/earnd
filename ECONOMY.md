@@ -27,6 +27,9 @@ app enforces today; every one names the code that holds it, so a change can be c
 - Debt is visible in every reset mode, not just rolling, and it survives leaving rolling so it
   cannot be forgotten by switching periods (`Balance.debt`).
 
+- Prefer the reserve (§7) to the loan: it costs no debt. With `reserveMax > 0` and `borrowCapMin = 0`
+  the purse replaces the credit line entirely.
+
 ## 4. Punishment is announced when it happens
 - Undoing a check-in whose minutes were already spent does not mint a silent debt: the caller
   returns what is owed and the UI says it in the same breath (`TimeBank.reverse` → `Undone.owedMin`
@@ -41,6 +44,22 @@ app enforces today; every one names the code that holds it, so a change can be c
 - Doing nothing is allowed: days off, vacation, the bonus flag, and "all done today" exist so a
   hard day never requires inventing a fake task to extract minutes.
 - The wake gate is dismissible by design ("Not now"): the app asks, it does not detain.
+
+## 7. The reserve is earned, not granted
+- Minutes that would expire are not all lost: one in three is kept in `LedgerKind.RESERVE` lots that
+  never expire (`TimeBank.sweepExpired`). The rest is really gone, and the ledger keeps the record.
+- It is capped twice: by `reserveMax` and by a third of the last seven days of earnings, so a dead
+  week pays no purse (`TimeBank.bagCapacity`). It is a return on a good week, not a morning gift.
+- It drains by itself: each day it loses `ceil(bag / daysLeftInWeek)`, reaching zero on Sunday night
+  (`TimeBank.drainBag`). Nothing is ever held long enough to become a standing balance.
+- It is spent **last**, after every other lot (`TimeBank.lots`), and the lock screen says how many
+  reserve minutes a pass will use (`blocking_using_reserve`).
+- Rolling only: the other reset modes have nothing that expires, so there is nothing to keep.
+- Why this shape and not a decay curve: scarcity taxes working memory and self-control (Mani,
+  Mullainathan & Shafir 2013); the what-the-hell effect is the belief that the day is already broken,
+  not the slip itself (Herman & Polivy; Tomiyama et al. 2009 found no real-world cascade); and
+  compliance follows perceived fairness of the procedure (Tyler). A purse that is explained, earned
+  and bounded keeps the rule legitimate; a balance that dies by degrees is only felt as loss.
 
 ## Open policy questions (not bugs, decide consciously)
 - **All-done cliff**: with the all-done unlock on and several habits flagged bonus, one core habit

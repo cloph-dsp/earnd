@@ -25,6 +25,7 @@ object SettingsChanges {
             segmentLoosened(old, new) ||
             capLoosened(old.unlockCapMin, new.unlockCapMin) ||
             new.borrowCapMin > old.borrowCapMin ||
+            new.reserveMax > old.reserveMax ||
             new.removalPuzzle.ordinal < old.removalPuzzle.ordinal ||
             (!old.comebackBonus && new.comebackBonus) ||
             (old.wakeGate && !new.wakeGate)

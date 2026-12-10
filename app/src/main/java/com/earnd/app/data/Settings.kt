@@ -51,6 +51,11 @@ data class Settings(
      * exceeds this, and new earnings pay it first. 0 turns borrowing off.
      */
     val borrowCapMin: Int = 15,
+    /**
+     * Rolling mode: minutes that would expire are kept (1 in 3) up to this, never more than a third of
+     * the last week's earnings, and they drain to zero by Sunday. The emergency purse behind the gate.
+     */
+    val reserveMax: Int = 15,
     val removalPuzzle: PuzzleKind = PuzzleKind.NONE,
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val dateFormat: DateFormatPref = DateFormatPref.DMY,

@@ -42,6 +42,7 @@ internal object SettingsCodec {
         put("themeMode", s.themeMode.name)
         put("unlockCapMin", s.unlockCapMin?.toString() ?: "")
         put("borrowCapMin", s.borrowCapMin.toString())
+        put("reserveMax", s.reserveMax.toString())
         put("removalPuzzle", s.removalPuzzle.name)
         put("listDensity", s.listDensity.name)
         put("dateFormat", s.dateFormat.name)
@@ -98,6 +99,8 @@ internal object SettingsCodec {
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
             unlockCapMin = optInt("unlockCapMin", d.unlockCapMin),
             borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),
+            // The purse keeps minutes rather than granting them, so it defaults on for existing installs.
+            reserveMax = int("reserveMax", d.reserveMax).coerceIn(0, 30),
             removalPuzzle = m["removalPuzzle"]?.let { v -> PuzzleKind.entries.find { it.name == v } } ?: d.removalPuzzle,
             listDensity = m["listDensity"]?.let { v -> ListDensity.entries.find { it.name == v } } ?: d.listDensity,
             dateFormat = m["dateFormat"]?.let { v -> DateFormatPref.entries.find { it.name == v } } ?: d.dateFormat,

@@ -121,6 +121,13 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
             if (it == 0) Str.get(R.string.settings_bank_credit_off) else Str.get(R.string.settings_bank_credit_min, it)
         }) { v -> change { it.copy(borrowCapMin = v) } }
         Helper(stringResource(R.string.settings_bank_credit_helper))
+
+        Label(stringResource(R.string.settings_bank_reserve_label))
+        ChoiceChips(listOf(0, 5, 15, 30), cur.reserveMax, {
+            if (it == 0) Str.get(R.string.settings_bank_reserve_off)
+            else Str.get(R.string.settings_bank_reserve_min, it)
+        }) { v -> change { it.copy(reserveMax = v) } }
+        Helper(stringResource(R.string.settings_bank_reserve_helper))
     }
 
     SectionTitle(stringResource(R.string.settings_bank_rewards_section))

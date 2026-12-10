@@ -22,7 +22,10 @@ class RollingBankTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
     private val ledger = FakeLedgerDao()
     private val sessions = FakeSessionDao()
-    private val settings = SettingsRepository(FakeSettingDao(), clock)
+    // These tests read the expiry rule on its own; the reserve is covered by ReserveTest.
+    private val settings = SettingsRepository(
+        FakeSettingDao().apply { rows.value = mapOf("s.reserveMax" to "0") }, clock,
+    )
     private val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
 
     private suspend fun earn(m: Int, src: Long) = bank.earn(m, LedgerKind.EARN_HABIT, OwnerKind.HABIT, src)

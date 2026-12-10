@@ -66,6 +66,12 @@ tier.
   made outside rolling. Leaving rolling keeps the debt visible and dormant (earnings there bank normally);
   returning to rolling collects it from the carried minutes, except the share a running pass repays when it ends.
   Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure counts advances only).
+  Reserve (rolling, `reserveMax`, default 15, `0` = off): when a lot expires with part of it unspent,
+  one minute in three is kept in a `RESERVE` lot that never expires, the rest is really gone. The purse
+  never holds more than `reserveMax`, nor more than a third of the last seven days of earnings, and it is
+  spent after every other lot. Each day it loses `ceil(bag / daysLeftInWeek)`, so Sunday night empties it.
+  The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`); the Today card
+  shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
   Credit waits for the day: with the wake gate on and the day not started, `open()` refuses with
   `wake_gate_pending` and the balance reports no credit line. Banked minutes still spend normally.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit

@@ -4,6 +4,7 @@ import com.earnd.app.data.dao.LedgerDao
 import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.data.dao.SettingDao
 import com.earnd.app.data.entity.LedgerEntryEntity
+import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.SettingEntity
 import com.earnd.app.data.entity.UnlockSessionEntity
@@ -28,8 +29,15 @@ fun utc(t: LocalDateTime): Long = t.toInstant(ZoneOffset.UTC).toEpochMilli()
 class FakeLedgerDao : LedgerDao {
     val rows = MutableStateFlow<List<LedgerEntryEntity>>(emptyList())
     override fun observeSum(periodKey: Long): Flow<Int?> =
-        rows.map { l -> l.filter { it.periodKey == periodKey }.sumOf { it.minutes } }
-    override suspend fun sum(periodKey: Long) = rows.value.filter { it.periodKey == periodKey }.sumOf { it.minutes }
+        rows.map { l -> l.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes } }
+    override suspend fun sum(periodKey: Long) = rows.value.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes }
+    override suspend fun earnedSince(since: Long) = rows.value
+        .filter { it.minutes > 0 && it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK) }
+        .sumOf { it.minutes }
+    override suspend fun reserveLots() = rows.value.filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 }
+    override suspend fun expiredBetween(after: Long, now: Long) = rows.value
+        .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now }
+        .sortedWith(compareBy({ it.expiresAt }, { it.id }))
     override suspend fun insert(e: LedgerEntryEntity): Long {
         val id = rows.value.size + 1L
         rows.value = rows.value + e.copy(id = id)

@@ -65,6 +65,8 @@ data class BankState(
     val debtDormant: Boolean = false,
     /** Rolling mode: minutes the bank can still advance. */
     val creditMin: Int = 0,
+    /** Rolling mode: minutes kept back from expiry, spent after everything else. */
+    val reserveMin: Int = 0,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
     val loading: Boolean = false,
 )
@@ -147,6 +149,7 @@ fun TimeBankCard(
                         color = p.red,
                     )
                 }
+                if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
                 when {
                     state.allDone && state.allDoneUnlock -> {
                         Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)

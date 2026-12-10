@@ -35,6 +35,8 @@ data class LockedUi(
     val unlockCapMin: Int? = null,
     /** The wake gate is due: credit is refused, so the lock screen offers the day's start instead of a pass. */
     val wakePending: Boolean = false,
+    /** Minutes kept back from expiry; a pass that needs them spends them last. */
+    val reserveMinutes: Int = 0,
     val items: List<EarnItem> = emptyList(),
 )
 
@@ -71,7 +73,10 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
         val clock = ServiceLocator.clock
         val today = clock.today().toEpochDay()
         val pending = s.wakeGate && !s.onVacation(today) && !s.onOffDay(today) && !WakeDay.started(s, clock)
-        LockedUi(bal.minutes, bal.credit, s.hardMode, s.unlockCapMin, pending, h + t)
+        LockedUi(
+            balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
+            unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
+        )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
 

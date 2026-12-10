@@ -32,7 +32,7 @@ object ExpiryLedger {
 
     /** The soonest expiry and how many minutes lapse within that same minute, or null if nothing is banked. */
     fun nextExpiry(lots: List<Lot>, now: Long): NextExpiry? {
-        val l = live(lots, now)
+        val l = live(lots, now).filter { it.expiresAt != Long.MAX_VALUE }
         val first = l.minOfOrNull { it.expiresAt } ?: return null
         val bucket = first / MINUTE
         return NextExpiry(first, l.filter { it.expiresAt / MINUTE == bucket }.sumOf { it.remaining })

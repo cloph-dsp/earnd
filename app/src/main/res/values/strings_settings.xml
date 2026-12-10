@@ -88,6 +88,10 @@
     <string name="settings_bank_credit_label">Credit when the bank is empty</string>
     <string name="settings_bank_credit_off">None</string>
     <string name="settings_bank_credit_min">%1$d min</string>
+    <string name="settings_bank_reserve_label">Reserve</string>
+    <string name="settings_bank_reserve_off">Off</string>
+    <string name="settings_bank_reserve_min">%1$d min</string>
+    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here, one in three, up to this limit and a third of the week of earnings. Spent last, and gone by Sunday.</string>
     <string name="settings_bank_credit_helper">Rolling mode only. The bank may advance up to this many unearned minutes, never more, and the next minutes you earn pay it back first.</string>
     <string name="settings_bank_rewards_section">Reward defaults</string>
     <string name="settings_bank_habit_paid">Habit minutes are paid</string>

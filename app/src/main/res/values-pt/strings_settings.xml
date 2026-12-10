@@ -88,6 +88,10 @@
     <string name="settings_bank_credit_label">Crédito quando o banco está vazio</string>
     <string name="settings_bank_credit_off">Nenhum</string>
     <string name="settings_bank_credit_min">%1$d min</string>
+    <string name="settings_bank_reserve_label">Reserva</string>
+    <string name="settings_bank_reserve_off">Desligada</string>
+    <string name="settings_bank_reserve_min">%1$d min</string>
+    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada três, até este limite e um terço do que ganhaste na semana. Gastam-se por último e desaparecem ao domingo.</string>
     <string name="settings_bank_credit_helper">Só no modo contínuo. O banco pode adiantar até estes minutos ainda não ganhos, nunca mais, e os próximos minutos ganhos pagam-no primeiro.</string>
     <string name="settings_bank_rewards_section">Recompensas predefinidas</string>
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>

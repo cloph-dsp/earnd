@@ -158,6 +158,12 @@ fun LockedScreen(
                         title = if (confirm) stringResource(R.string.blocking_gate_pass) else stringResource(R.string.blocking_use_time),
                         skip = if (confirm) null else need)
                 }
+                // Spending the reserve is announced: these are minutes kept back from expiry, not fresh earnings.
+                val fromReserve = (need - (ui.balanceMinutes - ui.reserveMinutes)).coerceIn(0, ui.reserveMinutes)
+                if (!confirm && fromReserve > 0) {
+                    Text(stringResource(R.string.blocking_using_reserve, fromReserve),
+                        style = MaterialTheme.typography.bodySmall, color = Earnd.palette.amber)
+                }
                 if (!ui.hardMode && !enough && !confirm && ui.creditMinutes > 0) {
                     Text(stringResource(R.string.blocking_credit_note), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
