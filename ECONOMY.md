@@ -1,0 +1,53 @@
+# The economy — why a minute is worth a minute
+
+Written after auditing the live database and the reward code (2026-12-10). These are the rules the
+app enforces today; every one names the code that holds it, so a change can be checked against them.
+
+## 1. A minute of effort earns about a minute
+- Timed focus pays 1:1 by default (`TimedHabit`, `FocusMath`); a task focus pays **at most** one
+  minute per focused minute (`FocusManager.startTask`), so a one-minute timer cannot cash a
+  thirty-minute task reward.
+- A tap-paid habit pays its configured minutes because the habit is the established unit of effort.
+  That is a judgement, not a measurement: the app does not pretend to verify it.
+- The stopwatch pays a rate per counted minute (default 0.5); it is the only source whose reward
+  scales with measured time in both directions.
+
+## 2. No source is a faucet
+- Every earning door is bounded: overflow is capped at +50 % of the target (`HabitProgress`,
+  rounded up so the promise is exact), a check-in pays once, an undo reverses exactly what it paid.
+- Rewards never grow with taps: extra taps past the target stop paying at the cap.
+- What this forbids: a short timer multiplied by a large reward, and any loop whose yield grows
+  with repetition rather than effort.
+
+## 3. Credit is the only advance, and it is priced
+- The bank may advance unearned minutes up to `borrowCapMin`, never past it, and the next earnings
+  pay the debt before anything banks (`TimeBank.open/earn`).
+- Credit is refused in hard mode, and refused **before the day starts**: borrowing in bed is the
+  habit the wake gate exists to break (`TimeBank.gatePending`).
+- Debt is visible in every reset mode, not just rolling, and it survives leaving rolling so it
+  cannot be forgotten by switching periods (`Balance.debt`).
+
+## 4. Punishment is announced when it happens
+- Undoing a check-in whose minutes were already spent does not mint a silent debt: the caller
+  returns what is owed and the UI says it in the same breath (`TimeBank.reverse` → `Undone.owedMin`
+  → `home_undo_owed`). A delayed, invisible penalty reads as "my minutes disappeared".
+- Expired minutes are shown where the balance lives, with the amount expiring next.
+
+## 5. No verification theatre
+- A photo is a commitment device, not a check; there is no AI judging it (`HabitService`). The
+  system makes the honest path the easy one and does not pretend to catch lies.
+
+## 6. The escape hatch is legitimate
+- Doing nothing is allowed: days off, vacation, the bonus flag, and "all done today" exist so a
+  hard day never requires inventing a fake task to extract minutes.
+- The wake gate is dismissible by design ("Not now"): the app asks, it does not detain.
+
+## Open policy questions (not bugs, decide consciously)
+- **All-done cliff**: with the all-done unlock on and several habits flagged bonus, one core habit
+  closes the day. That is intentional configuration, but it is the strongest free unlock in the app;
+  if it becomes a loophole, cap the all-done session length instead of "rest of day".
+- **Same reward for different effort**: a one-tap habit and a 20-minute focus can both pay 5 min.
+  The rate rules bound the abuse; they do not make the reward proportional. Raising `rewardMinutes`
+  on the harder habit is the user's lever.
+- **Self-report** is trusted by design. The only real defence is that farming it costs more attention
+  than doing the thing.
