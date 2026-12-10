@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -48,7 +49,6 @@ import com.earnd.app.ui.common.formatDay
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.domain.minuteOfDay
-import com.earnd.app.domain.localDate
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -70,8 +70,11 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import com.earnd.app.domain.HabitProgress
+import com.earnd.app.domain.ScoreMath
 import com.earnd.app.focus.FocusMath
 import com.earnd.app.ui.theme.OutlinedButton
+import kotlin.math.roundToInt
 
 private const val WEEKS = 12
 
@@ -82,9 +85,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     var habit by remember { mutableStateOf<HabitEntity?>(null) }
     var history by remember { mutableStateOf<List<CheckInEntity>>(emptyList()) }
     var streak by remember { mutableIntStateOf(0) }
-    var activeDays by remember { mutableIntStateOf(0) }
     var best by remember { mutableIntStateOf(0) }
-    var perfect by remember { mutableIntStateOf(0) }
+    var last7Pair by remember { mutableStateOf(0 to 0) }
+    var strengthScore by remember { mutableDoubleStateOf(0.0) }
     var year by remember { mutableStateOf<List<CheckInEntity>>(emptyList()) }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var reload by remember { mutableIntStateOf(0) }
@@ -98,18 +101,17 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         val start = today.minusWeeks(WEEKS.toLong()).minusDays(6)
         history = sl.habitService.history(habitId, start, today)
         streak = sl.habitService.streak(habitId, today)
-        activeDays = sl.habitService.activeStreak(habitId, today)
         val yearStart = today.minusDays(365)
         year = sl.habitService.history(habitId, yearStart, today)
         habit?.let { hh ->
             val s = sl.settings.current()
             val byDay = year.groupBy { it.epochDay }
-            val created = sl.clock.localDate(hh.createdAt)
-            val days = generateSequence(maxOf(yearStart, created)) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }.toList()
-            val complete = { d: LocalDate -> HabitRules.dayComplete(hh, byDay[d.toEpochDay()].orEmpty()) }
-            val scheduled = { d: LocalDate -> sl.habitService.isScheduled(hh, d) }
             best = maxOf(streak, sl.habitService.bestStreak(hh.id, today))
-            perfect = HabitCalendar.perfectDays(days.filterNot { s.onVacation(it.toEpochDay()) }, scheduled, complete)
+            // Strength/last-7 read completed days (doneUnits), never the reward path.
+            val counts = byDay.mapValues { (_, cs) -> HabitProgress.doneUnits(hh, cs) }
+            val skip = { d: LocalDate -> s.onVacation(d.toEpochDay()) }
+            strengthScore = ScoreMath.strength(hh, today, counts, skip)
+            last7Pair = ScoreMath.last7(hh, today, counts, skip)
         }
     }
     val h = habit
@@ -140,19 +142,20 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             onDismiss = { calibrate = false },
             onSave = { suggested -> launchUi { sl.habitService.save(h.copy(focusMinutes = suggested)); reload++ } },
         )
-        Text(
-            when {
-                streak > 0 -> Str.plural(R.plurals.habits_streak_days, streak)
-                activeDays > 0 -> Str.plural(R.plurals.habits_active_days, activeDays)
-                else -> stringResource(R.string.habits_streak_zero)
-            },
-            style = MaterialTheme.typography.titleMedium,
-        )
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Stat(stringResource(R.string.habits_stat_current), streak, Modifier.weight(1f))
-            Stat(stringResource(R.string.habits_stat_best), best, Modifier.weight(1f))
-            Stat(stringResource(R.string.habits_stat_days_done), perfect, Modifier.weight(1f))
+            Stat(stringResource(R.string.habits_stat_current), "$streak", Modifier.weight(1f), streak > 0)
+            Stat(stringResource(R.string.habits_stat_best), "$best", Modifier.weight(1f), best > 0)
+            Stat(stringResource(R.string.habits_stat_last7), "${last7Pair.first}/${last7Pair.second}", Modifier.weight(1f), last7Pair.first > 0)
+            Stat(stringResource(R.string.habits_strength), "${(strengthScore * 100).roundToInt()}%", Modifier.weight(1f), strengthScore > 0.0)
         }
+        h.reminderMessage?.takeIf { it.isNotBlank() }?.let { cue ->
+            Text(cue, style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 8.dp))
+        }
+        Text(
+            stringResource(R.string.habits_strength_note),
+            style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted,
+            modifier = Modifier.padding(top = 8.dp),
+        )
         Text(
             stringResource(R.string.habits_horizon_note),
             style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted,
@@ -211,9 +214,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 }
 
 @Composable
-private fun Stat(label: String, value: Int, modifier: Modifier = Modifier) {
+private fun Stat(label: String, value: String, modifier: Modifier = Modifier, active: Boolean) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("$value", color = if (value > 0) Earnd.palette.amber else Earnd.palette.secondary, style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, lineHeight = 36.sp))
+        Text(value, color = if (active) Earnd.palette.amber else Earnd.palette.secondary, style = NumberStyle.copy(fontSize = 32.sp, lineHeight = 36.sp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary)
     }
 }

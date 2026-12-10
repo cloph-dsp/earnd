@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import com.earnd.app.ui.theme.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import com.earnd.app.ui.theme.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -144,8 +145,9 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         if (h.reminderDays != 0) WeekdayPicker(h.reminderDays) { m -> set(h.copy(reminderDays = m.takeIf { it != 0 } ?: h.reminderDays)) }
         OutlinedTextField(
             h.reminderMessage.orEmpty(), { set(h.copy(reminderMessage = it.take(120).ifBlank { null })) },
-            label = { Text(stringResource(R.string.habits_reminder_message)) },
-            placeholder = { Text(h.name.ifBlank { stringResource(R.string.habits_reminder_message_hint) }) },
+            label = { Text(stringResource(R.string.habits_cue_label)) },
+            placeholder = { Text(h.name) },
+            supportingText = { Text(stringResource(R.string.habits_cue_hint)) },
             singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         )
         SwitchRow(stringResource(R.string.habits_custom_reminder), alarm != null, { on ->
@@ -169,21 +171,31 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             HabitLook.icons.forEach { (key, icon) ->
                 val on = key == h.iconKey
+                // 48dp touch target around the 40dp visual, as QuietChip does.
                 Box(
-                    Modifier.size(40.dp)
-                        .border(1.dp, if (on) Earnd.palette.text else Earnd.palette.line, RectangleShape)
-                        .clickable { set(h.copy(iconKey = key)) },
+                    Modifier.minimumInteractiveComponentSize().clickable { set(h.copy(iconKey = key)) },
                     contentAlignment = Alignment.Center,
-                ) { Icon(icon, HabitLook.iconLabel(key), tint = if (on) Color(h.colorArgb) else Earnd.palette.muted, modifier = Modifier.size(20.dp)) }
+                ) {
+                    Box(
+                        Modifier.size(40.dp)
+                            .border(1.dp, if (on) Earnd.palette.text else Earnd.palette.line, RectangleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(icon, HabitLook.iconLabel(key), tint = if (on) Color(h.colorArgb) else Earnd.palette.muted, modifier = Modifier.size(20.dp)) }
+                }
             }
         }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HabitLook.colors.forEach { c ->
+                // 48dp touch target around the 28dp visual, as QuietChip does.
                 Box(
-                    Modifier.size(28.dp).background(Color(c), RectangleShape)
-                        .then(if (c == h.colorArgb) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, RectangleShape) else Modifier)
-                        .clickable { set(h.copy(colorArgb = c)) },
-                )
+                    Modifier.minimumInteractiveComponentSize().clickable { set(h.copy(colorArgb = c)) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier.size(28.dp).background(Color(c), RectangleShape)
+                            .then(if (c == h.colorArgb) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, RectangleShape) else Modifier),
+                    )
+                }
             }
         }
 

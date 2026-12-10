@@ -46,6 +46,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -115,6 +117,7 @@ private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, on
 @Composable
 fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit) {
     val done = t.completedAt != null
+    val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(t.id) },
         verticalAlignment = Alignment.CenterVertically,
@@ -122,7 +125,12 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit) {
         Checkbox(
             checked = done,
             onCheckedChange = { c ->
-                launchUi { if (c) ServiceLocator.taskService.complete(t.id) else ServiceLocator.taskService.uncomplete(t.id) }
+                launchUi {
+                    if (c) {
+                        ServiceLocator.taskService.complete(t.id)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    } else ServiceLocator.taskService.uncomplete(t.id)
+                }
             },
             reward = false,
             modifier = Modifier.offset(x = (-17).dp),

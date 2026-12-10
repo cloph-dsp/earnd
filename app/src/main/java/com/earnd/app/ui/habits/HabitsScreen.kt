@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import com.earnd.app.R
 import androidx.compose.ui.unit.dp
@@ -76,6 +78,15 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     // repeated check-ins, so it cannot dedupe on its own). Same guard as TodayScreen.
     var checkInFlight by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    // Every successful check-in announces what it paid (bonus text wins); haptic only here, never on tap-down.
+    val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        val msg = com.earnd.app.focus.bonusText(r)
+            ?: cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.habits_earned_cued, r.checkIn.minutesEarned, it) }
+            ?: context.getString(R.string.habits_earned_banked, r.checkIn.minutesEarned)
+        snackbar.showSnackbar(msg)
+    }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit
         val durations = com.earnd.app.domain.TimedHabit.options(h, settings)
@@ -90,7 +101,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                 launchUi {
                     try {
                         val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = durations.firstOrNull()?.reward)
-                        com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) }
+                        announce(r, h.reminderMessage)
                     } finally {
                         checkInFlight = false
                     }
@@ -178,7 +189,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
             askAmount = null
-            launchUi { sl.habitService.checkIn(h.id, quantity = amount) }
+            launchUi { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) }
         }
     }
     askDuration?.let { h ->
@@ -186,7 +197,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             askDuration = null
             launchUi {
                 val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward)
-                com.earnd.app.focus.bonusText(r)?.let { snackbar.showSnackbar(it) }
+                announce(r, h.reminderMessage)
             }
         }
     }

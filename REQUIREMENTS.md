@@ -200,8 +200,8 @@ Described in our own words; design independently.
 - Daily report: optional evening notification with what was done/missed and leisure time used.
 - Screen-time report screen: using Usage Access (optional permission), show today's most-used apps and
   an hour-by-hour bar chart of phone use, plus earned vs spent minutes.
-- Habit detail: calendar/history of check-ins, current and best streak, "perfect days" count (days
-  where everything scheduled was done).
+- Habit detail: calendar/history of check-ins, current and best streak, last-7 scheduled completion,
+  and a decaying strength score that never pays minutes.
 - "Blocking is off" safeguard: if the accessibility service gets disabled (or after an app update
   resets it), post a persistent notification that opens the right settings screen, and remind again
   after ~30 minutes if still off.
