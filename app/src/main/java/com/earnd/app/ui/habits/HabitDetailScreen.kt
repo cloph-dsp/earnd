@@ -169,6 +169,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             com.earnd.app.ui.theme.Button(
                 onClick = { launchUi { com.earnd.app.focus.startFocus(context, h.id) } },
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = Earnd.palette.amberFill, contentColor = Earnd.palette.onAmber,
+                ),
             ) { Text(focusing ?: com.earnd.app.focus.startLabel(h, st)) }
             OutlinedButton(onClick = { calibrate = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 Text(stringResource(R.string.habits_calibrate))

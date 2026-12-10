@@ -48,11 +48,6 @@ private data class Page(@StringRes val titleRes: Int, @StringRes val bodyRes: In
 
 private val pages = listOf(
     Page(R.string.onboarding_p1_title, R.string.onboarding_p1_body),
-    Page(R.string.onboarding_p2_title, R.string.onboarding_p2_body),
-    Page(R.string.onboarding_p3_title, R.string.onboarding_p3_body),
-    Page(R.string.onboarding_p4_title, R.string.onboarding_p4_body),
-    Page(R.string.onboarding_p5_title, R.string.onboarding_p5_body),
-    Page(R.string.onboarding_p6_title, R.string.onboarding_p6_body),
 )
 
 @Composable

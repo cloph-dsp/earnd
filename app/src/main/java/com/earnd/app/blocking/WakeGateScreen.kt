@@ -66,7 +66,7 @@ fun WakeGateScreen(onStart: () -> Unit, onDismiss: () -> Unit) {
                 // Amber: starting the day is the earned move, not a danger.
                 Button(
                     onStart, Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = p.amber, contentColor = p.onAmber),
+                    colors = ButtonDefaults.buttonColors(containerColor = p.amberFill, contentColor = p.onAmber),
                 ) {
                     Text(stringResource(R.string.wake_gate_start))
                 }

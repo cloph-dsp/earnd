@@ -121,6 +121,13 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
 
     SectionTitle(stringResource(R.string.settings_bank_unlocking_section))
     SwitchRow(stringResource(R.string.settings_bank_all_done_unlock), cur.allDoneUnlock, { v -> change { it.copy(allDoneUnlock = v) } })
+    SectionTitle(stringResource(R.string.settings_bank_spec_section))
+    specRows(cur).forEach { (res, args) ->
+        Text(
+            stringResource(res, *args), style = MaterialTheme.typography.bodySmall,
+            color = Earnd.palette.secondary, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
     if (cur.resetPeriod == ResetPeriod.ROLLING) {
         Label(stringResource(R.string.settings_bank_credit_label))
         ChoiceChips(listOf(0, 15, 30, 60, 120), cur.borrowCapMin, {
@@ -156,6 +163,19 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
         hint = stringResource(R.string.settings_bank_comeback_hint),
     )
 }
+
+/** The published rates, rendered from live [Settings] so the panel can never go stale. */
+fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = listOf(
+    R.string.settings_spec_focus to emptyArray<Any>(),
+    R.string.settings_spec_stopwatch to emptyArray<Any>(),
+    R.string.settings_spec_overflow to emptyArray<Any>(),
+    R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours),
+    R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax),
+    R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin),
+    (if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>(),
+    (if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to emptyArray<Any>(),
+    R.string.settings_spec_debt to emptyArray<Any>(),
+)
 
 @Composable
 internal fun SchedulePage(cur: Settings, change: Change) {

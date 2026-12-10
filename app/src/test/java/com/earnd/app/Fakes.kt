@@ -59,6 +59,7 @@ class FakeSessionDao : SessionDao {
     override fun observeActive() = rows.map { l -> l.lastOrNull { it.endedAt == null } }
     override suspend fun active() = rows.value.lastOrNull { it.endedAt == null }
     override suspend fun lastWithReason(reason: String) = rows.value.lastOrNull { it.reason == reason }
+    override suspend fun countSince(reason: String, since: Long) = rows.value.count { it.reason == reason && it.startedAt >= since }
     override suspend fun insert(s: UnlockSessionEntity): Long {
         val id = rows.value.size + 1L
         rows.value = rows.value + s.copy(id = id)

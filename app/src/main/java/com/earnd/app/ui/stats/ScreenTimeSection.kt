@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.material3.MaterialTheme
 import com.earnd.app.ui.theme.OutlinedButton
 import androidx.compose.material3.Text
@@ -85,8 +85,8 @@ fun ScreenTimeSection() {
                 com.earnd.app.ui.theme.Num(formatMinutes((ms / 60_000).toInt()))
             }
             Box(
-                Modifier.padding(top = 3.dp).fillMaxWidth(ms.toFloat() / max).height(4.dp)
-                    .background(p.muted, RoundedCornerShape(1.dp)),
+                Modifier.padding(top = 3.dp).fillMaxWidth(ms.toFloat() / max).height(3.dp)
+                    .background(p.muted, RectangleShape),
             )
         }
     }
@@ -107,7 +107,7 @@ private fun HourBars(perHour: LongArray) {
                 Modifier.weight(1f).height((80f * v / max).dp.coerceAtLeast(1.dp))
                     .background(
                         if (v == 0L) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.secondary,
-                        RoundedCornerShape(1.dp),
+                        RectangleShape,
                     ),
             )
         }

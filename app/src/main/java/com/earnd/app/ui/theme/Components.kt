@@ -41,14 +41,15 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 
 private val ButtonPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
 
-/** The one primary action on a screen: signal red, chamfered. */
+/** The one primary action on a screen: neutral by default (text fill, bg content), chamfered.
+ *  Set amber explicitly only where a button earns time or demands attention. */
 @Composable
 fun Button(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     colors: ButtonColors = ButtonDefaults.buttonColors(
-        containerColor = Earnd.palette.red, contentColor = Earnd.palette.onRed,
+        containerColor = Earnd.palette.text, contentColor = Earnd.palette.bg,
         disabledContainerColor = Earnd.palette.line, disabledContentColor = Earnd.palette.muted,
     ),
     content: @Composable RowScope.() -> Unit,

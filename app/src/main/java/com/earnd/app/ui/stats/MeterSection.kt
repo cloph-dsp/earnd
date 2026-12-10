@@ -16,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -48,16 +49,9 @@ fun MeterSection(days: Int = 7) {
         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
-                if (u.rawMs > 0) {
-                    Text(
-                        stringResource(R.string.stats_meter_charged_screen, formatMinutes(u.minutes), formatMinutes((u.rawMs / 60_000).toInt())),
-                        style = MaterialTheme.typography.bodyMedium, color = p.secondary,
-                    )
-                } else {
-                    Num(formatMinutes(u.minutes))
-                }
+                Num(formatMinutes(u.minutes))
             }
-            Box(Modifier.padding(top = 3.dp).fillMaxWidth(u.minutes.toFloat() / max).height(4.dp).background(p.secondary))
+            Box(Modifier.padding(top = 3.dp).fillMaxWidth(u.minutes.toFloat() / max).height(3.dp).background(p.secondary, RectangleShape))
         }
     }
 }

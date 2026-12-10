@@ -77,7 +77,12 @@ internal fun AlarmScreen(
                 }
             }
             Spacer(Modifier.height(40.dp))
-            Button(onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
+            Button(
+                onClick = onDone, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = Earnd.palette.amberFill, contentColor = Earnd.palette.onAmber,
+                ),
+            ) {
                 Text(stringResource(R.string.alarms_ring_done), style = MaterialTheme.typography.headlineSmall)
             }
             Spacer(Modifier.height(16.dp))

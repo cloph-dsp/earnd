@@ -228,6 +228,9 @@ private fun FocusScreen(
                 com.earnd.app.ui.theme.Button(
                     onClick = { if (FocusMath.elapsedMs(s, now) / 60_000L < minSession) askFinish = true else onFinish() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = p.amberFill, contentColor = p.onAmber,
+                    ),
                 ) { Text(stringResource(R.string.focus_finish)) }
             }
             TextButton(onClick = { onAskCancel(true) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.focus_cancel), color = p.secondary) }

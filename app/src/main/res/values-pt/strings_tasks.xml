@@ -66,6 +66,12 @@
     <string name="stats_paid_other">Outros hábitos</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expiraram sem uso esta semana</string>
+    <string name="stats_exceptions">Exceções esta semana: %1$d desbloqueios por tudo feito · %2$d dias de férias</string>
+    <string name="stats_share_week">Partilhar esta semana</string>
+    <string name="stats_share_self_reported">Auto-registado — não verificado</string>
+    <string name="stats_share_expired">Expirado sem uso</string>
+    <string name="stats_share_all_done">Desbloqueios por tudo feito</string>
+    <string name="stats_share_vacation">Dias de férias</string>
     <string name="stats_section_done_per_day">Feito por dia</string>
     <string name="stats_row_check_ins">Registos</string>
     <string name="stats_row_tasks">Tarefas</string>

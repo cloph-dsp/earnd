@@ -66,6 +66,12 @@
     <string name="stats_paid_other">Other habits</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expired unused this week</string>
+    <string name="stats_exceptions">Exceptions this week: %1$d all-done unlocks · %2$d vacation days</string>
+    <string name="stats_share_week">Share this week</string>
+    <string name="stats_share_self_reported">Self-reported — not verified</string>
+    <string name="stats_share_expired">Expired unused</string>
+    <string name="stats_share_all_done">All-done unlocks</string>
+    <string name="stats_share_vacation">Vacation days</string>
     <string name="stats_section_done_per_day">Done per day</string>
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>

@@ -15,7 +15,7 @@ magenta gradients, glows).
 
 ## Palette (dark default) — 5 roles
 - Graphite bg #121110, raised #1D1B18, line #2B2824 / divider #24211E (warm, not blue-black).
-- Text #E9E4DA, secondary #A39C8F, muted #8F887B, done #6F695F, edge #7A7368 (borders on quiet controls).
+- Text #E9E4DA, secondary #A39C8F, muted #8F887B, edge #7A7368 (borders on quiet controls).
 - Amber #FFB000 = earned time, rewards, habit checkboxes, progress. Large filled amber areas use
   amberFill #E9A412 (slightly less saturated); amber stays on numerals and text.
 - Signal red #FF4A3D = locked state, debt and permission failures, "ignored N×" only. The one primary action per screen uses amberFill #E9A412 with onAmber content when it earns time; no red in neutral states, and amber never means "selected".

@@ -40,7 +40,7 @@ object HabitLook {
     )
 
     val colors: List<Int> = listOf(
-        0xFFFFB000, 0xFFFF4A3D, 0xFFD9822B, 0xFFB5651D, 0xFF9C8B3A,
+        0xFFFFB000, 0xFFD9822B, 0xFFB5651D, 0xFF9C8B3A,
         0xFF6F8F4E, 0xFFC8B89A, 0xFFA39C8F, 0xFF7A7368,
     ).map { it.toInt() }
 

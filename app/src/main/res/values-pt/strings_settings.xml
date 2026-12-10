@@ -106,6 +106,18 @@
     <string name="settings_bank_comeback_section">Boas-vindas</string>
     <string name="settings_bank_comeback_bonus">Bónus de boas-vindas</string>
     <string name="settings_bank_comeback_hint">Após uma pausa, o primeiro registo ganha um bónus de boas-vindas até ao dobro. Fazer sempre compensa mais.</string>
+    <string name="settings_bank_spec_section">Taxas</string>
+    <string name="settings_spec_focus">Foco (hábitos e tarefas): no máximo 1 minuto ganho por minuto de foco.</string>
+    <string name="settings_spec_stopwatch">Hábitos com cronómetro ganham 0,5 minutos por minuto por predefinição; um hábito pode definir a sua própria taxa.</string>
+    <string name="settings_spec_overflow">Registos extra além da meta do dia podem ganhar um excesso até +50% da recompensa do dia, se o hábito o permitir.</string>
+    <string name="settings_spec_expiry">Os minutos ganhos expiram após %1$d h (modo contínuo).</string>
+    <string name="settings_spec_reserve">Reserva: 1 em cada 3 minutos que expirariam ficam guardados, até %1$d min e um terço dos ganhos dos últimos 7 dias; esgota até domingo.</string>
+    <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e antes de o dia começar.</string>
+    <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
+    <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
+    <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer pelo resto do dia.</string>
+    <string name="settings_spec_alldone_off">Desbloqueio por tudo feito desligado: concluir os hábitos de hoje não abre as apps de lazer pelo resto do dia.</string>
+    <string name="settings_spec_debt">Um hábito falhado nunca cria dívida. Só anular um registo pode retirar minutos, e isso é anunciado.</string>
 
     <!-- Schedule -->
     <string name="settings_sched_day_start_section">Início do dia</string>
@@ -226,7 +238,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>
-    <string name="onboarding_p1_body">Escolher as apps que distraem. O Earnd mantém-nas fechadas até ser feito um pouco do que realmente importa.</string>
+    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. O lazer fica bloqueado a zero e conta minuto a minuto enquanto está aberto.</string>
     <string name="onboarding_p2_title">Ganhar tempo</string>
     <string name="onboarding_p2_body">Cada registo de hábito e cada tarefa concluída acrescenta minutos ao banco. Iniciar uma sessão a qualquer momento abre as apps até ela terminar.</string>
     <string name="onboarding_p3_title">Como funciona: hábitos</string>

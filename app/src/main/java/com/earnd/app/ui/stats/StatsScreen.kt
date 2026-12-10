@@ -1,7 +1,12 @@
 package com.earnd.app.ui.stats
 
+import android.content.Intent
 import com.earnd.app.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.TextButton
+import com.earnd.app.data.entity.SessionReason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +55,27 @@ import java.util.Locale
 
 private const val DAYS = 7
 
+/** Exceptions are all-done unlocks and vacation days only; 0 when neither happened this week. */
+internal fun exceptionsRes(allDone: Int, vacationDays: Int): Int =
+    if (allDone <= 0 && vacationDays <= 0) 0 else allDone.coerceAtLeast(0) + vacationDays.coerceAtLeast(0)
+
+/** Plain-text week summary for the share sheet: the self-reported label plus every figure. */
+internal fun shareWeekText(
+    selfReported: String,
+    earned: Pair<String, Int>, spent: Pair<String, Int>, expired: Pair<String, Int>,
+    borrowed: Pair<String, Int>, comeback: Pair<String, Int>,
+    allDone: Pair<String, Int>, vacation: Pair<String, Int>,
+): String = listOf(
+    selfReported,
+    "${earned.first}: ${earned.second} min",
+    "${spent.first}: ${spent.second} min",
+    "${expired.first}: ${expired.second} min",
+    "${borrowed.first}: ${borrowed.second} min",
+    "${comeback.first}: ${comeback.second} min",
+    "${allDone.first}: ${allDone.second}",
+    "${vacation.first}: ${vacation.second}",
+).joinToString("\n")
+
 /** One week at a glance: earned against spent, then check-ins and tasks per day. No scores. */
 @Composable
 fun StatsScreen() {
@@ -70,6 +96,12 @@ fun StatsScreen() {
     }
     val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
         value = sl.db.habitDao().all().associate { it.id to it.name }
+    }
+    val settings by produceState(com.earnd.app.data.Settings(), ledger.size) {
+        value = sl.settings.current()
+    }
+    val allDone by produceState(0, ledger.size) {
+        value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
     }
     val earnedByDay = days.associate { d ->
         d.toEpochDay() to ledger.filter {
@@ -110,6 +142,9 @@ fun StatsScreen() {
         e.remaining > 0 && exp <= nowMs && sl.clock.localDate(exp).toEpochDay() in weekRange
     }.sumOf { it.remaining }
     val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback).max()
+    val vacationDays = days.count { settings.onVacation(it.toEpochDay()) }
+    val exceptions = exceptionsRes(allDone, vacationDays)
+    val context = LocalContext.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text(stringResource(R.string.home_tab_stats), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp))
@@ -117,8 +152,8 @@ fun StatsScreen() {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Figure(formatMinutes(earned), stringResource(R.string.stats_earned), p.amber, Modifier.weight(1f))
             Figure(formatMinutes(spent), stringResource(R.string.stats_spent), p.text, Modifier.weight(1f))
-            Figure("${checkIns.values.sum()}", stringResource(R.string.stats_check_ins), p.text, Modifier.weight(0.8f))
-            Figure("${tasksByDay.values.sum()}", stringResource(R.string.stats_tasks), p.text, Modifier.weight(0.6f))
+            Figure("${checkIns.values.sum()}", stringResource(R.string.stats_check_ins), p.muted, Modifier.weight(0.8f), big = false)
+            Figure("${tasksByDay.values.sum()}", stringResource(R.string.stats_tasks), p.muted, Modifier.weight(0.6f), big = false)
         }
 
         SectionTitle(stringResource(R.string.stats_section_earned_spent))
@@ -135,6 +170,33 @@ fun StatsScreen() {
             if (expiredUnused > 0) {
                 Num(stringResource(R.string.stats_expired_unused, expiredUnused), Modifier.padding(top = 12.dp), color = p.secondary)
             }
+        }
+
+        if (exceptions != 0) {
+            Text(
+                stringResource(R.string.stats_exceptions, allDone, vacationDays),
+                style = MaterialTheme.typography.bodySmall, color = p.muted,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
+        val shareText = shareWeekText(
+            stringResource(R.string.stats_share_self_reported),
+            stringResource(R.string.stats_earned) to earned,
+            stringResource(R.string.stats_spent) to spent,
+            stringResource(R.string.stats_share_expired) to expiredUnused,
+            stringResource(R.string.stats_paid_borrowed) to borrowed,
+            stringResource(R.string.stats_paid_comeback) to paidComeback,
+            stringResource(R.string.stats_share_all_done) to allDone,
+            stringResource(R.string.stats_share_vacation) to vacationDays,
+        )
+        TextButton(onClick = {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, shareText)
+            }
+            context.startActivity(Intent.createChooser(send, null))
+        }, modifier = Modifier.padding(top = 4.dp)) {
+            Text(stringResource(R.string.stats_share_week))
         }
 
         SectionTitle(stringResource(R.string.stats_section_done_per_day))
@@ -159,9 +221,9 @@ private fun dayLabel(d: LocalDate): String =
         .replaceFirstChar { it.titlecase(Locale.getDefault()) }
 
 @Composable
-private fun Figure(value: String, label: String, color: Color, modifier: Modifier) {
+private fun Figure(value: String, label: String, color: Color, modifier: Modifier, big: Boolean = true) {
     Column(modifier) {
-        Text(value, style = NumberStyle.copy(fontSize = 20.sp, lineHeight = 24.sp), color = color, maxLines = 1)
+        Text(value, style = NumberStyle.copy(fontSize = if (big) 20.sp else 13.sp, lineHeight = if (big) 24.sp else 16.sp), color = color, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary, maxLines = 1)
     }
 }
@@ -249,7 +311,7 @@ private fun PaidRow(label: String, minutes: Int, top: Int, color: Color) {
             Num(stringResource(R.string.stats_paid_min, minutes), color = color)
         }
         Spacer(Modifier.height(4.dp))
-        Box(Modifier.fillMaxWidth((minutes.toFloat() / top).coerceIn(0.02f, 1f)).height(3.dp).background(color))
+        Box(Modifier.fillMaxWidth((minutes.toFloat() / top).coerceIn(0.02f, 1f)).height(3.dp).background(color, RectangleShape))
     }
 }
 
@@ -257,7 +319,7 @@ private fun PaidRow(label: String, minutes: Int, top: Int, color: Color) {
 private fun Bar(label: String, height: Dp, color: Color, modifier: Modifier = Modifier, labelColor: Color = color) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Num(label, color = labelColor, style = NumberStyle.copy(fontSize = 12.sp))
-        Box(Modifier.fillMaxWidth().height(height).background(color))
+        Box(Modifier.fillMaxWidth().height(height).background(color, RectangleShape))
     }
 }
 

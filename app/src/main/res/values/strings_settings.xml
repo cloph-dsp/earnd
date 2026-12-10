@@ -106,6 +106,18 @@
     <string name="settings_bank_comeback_section">Welcome back</string>
     <string name="settings_bank_comeback_bonus">Welcome back bonus</string>
     <string name="settings_bank_comeback_hint">After a gap, your first check-in earns a welcome-back credit up to double. Doing it all along still pays more.</string>
+    <string name="settings_bank_spec_section">Rates</string>
+    <string name="settings_spec_focus">Focus (habits and tasks): at most 1 earned minute per minute focused.</string>
+    <string name="settings_spec_stopwatch">Stopwatch habits earn 0.5 minutes per minute by default; a habit may set its own rate.</string>
+    <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50% of the day\'s reward, if the habit allows it.</string>
+    <string name="settings_spec_expiry">Earned minutes expire after %1$d h (rolling mode).</string>
+    <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by Sunday.</string>
+    <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode and before the day starts.</string>
+    <string name="settings_spec_comeback_on">Comeback bonus on: after a gap, the first earning check-in earns an extra bonus no larger than the habit\'s base reward.</string>
+    <string name="settings_spec_comeback_off">Comeback bonus off: returning after a gap earns no extra bonus.</string>
+    <string name="settings_spec_alldone_on">All-done unlock on: finishing today\'s habits opens leisure apps for the rest of the day.</string>
+    <string name="settings_spec_alldone_off">All-done unlock off: finishing today\'s habits does not open leisure apps for the rest of the day.</string>
+    <string name="settings_spec_debt">A missed habit never creates debt. Only undoing a check-in can claw minutes back, and that is announced.</string>
 
     <!-- Schedule -->
     <string name="settings_sched_day_start_section">Day start</string>
@@ -224,7 +236,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>
-    <string name="onboarding_p1_body">"Pick the apps that pull you away. Earnd keeps them closed until you've done a little of what matters to you."</string>
+    <string name="onboarding_p1_body">Earn minutes with habits and tasks. Leisure apps stay locked at zero and count minute-by-minute while open.</string>
     <string name="onboarding_p2_title">Earn your time</string>
     <string name="onboarding_p2_body">Each habit check-in and finished task adds minutes to your bank. Start a session whenever you like, and the apps open until it ends.</string>
     <string name="onboarding_p3_title">How it works: habits</string>
