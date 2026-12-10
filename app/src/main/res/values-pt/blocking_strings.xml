@@ -50,6 +50,7 @@
     <string name="blocking_rate_1x">taxa 1×</string>
     <string name="blocking_rate_2x">taxa 2×</string>
     <string name="blocking_rate_pct">taxa %1$d%%</string>
+    <string name="meter_paused">em pausa</string>
     <string name="meter_streak_note">%1$d min seguidos</string>
     <string name="wake_gate_title">O dia ainda não começou.</string>
     <string name="wake_gate_body">Os hábitos com hora ficam calados até começares o dia. Os definidos a partir do acordar contam desse momento.</string>

@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
 import com.earnd.app.R
+import com.earnd.app.i18n.Str
 import com.earnd.app.domain.OverlayMath
 
 /** Debug-visible state of the overlay. */
@@ -53,7 +54,8 @@ class MeterOverlay(private val context: Context, private val wm: WindowManager) 
         if (view == null || stale || this.pkg != pkg) { hide(); create(pkg) }
         if (view == null) return
         this.label = label
-        text = OverlayMath.text(remainingMs, ratePct)
+        text = if (remainingMs == OverlayMath.PAUSED_MS) Str.get(R.string.meter_paused)
+        else OverlayMath.text(remainingMs, ratePct)
         low = OverlayMath.isLow(remainingMs)
         render()
     }

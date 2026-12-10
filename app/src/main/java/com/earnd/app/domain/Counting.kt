@@ -69,8 +69,44 @@ class Grants(private val graceMs: Long = GRACE_MS) {
 }
 
 /** Pure helpers for the on-screen counter. */
+/**
+ * A metered app counts while it is being used. Watching a video is use without touch, so video players keep
+ * counting; everything else pauses after [GRACE_MS] with no touch, so an app left open on a table costs nothing.
+ */
+object MeterIdle {
+    /** No touch, scroll or typing for this long: the phone is not being used. */
+    const val GRACE_MS = 2 * 60_000L
+
+    /** Video players: a video that plays by itself is being watched, touch or not. */
+    private val VIDEO = setOf(
+        "com.google.android.youtube",
+        "com.google.android.apps.youtube.music",
+        "com.zhiliaoapp.musically", // TikTok
+        "com.ss.android.ugc.trill", // TikTok, other build
+        "com.netflix.mediaclient",
+        "com.amazon.avod.thirdpartyclient",
+        "com.disney.disneyplus",
+        "com.wbd.stream",
+        "com.hbo.hbonow",
+        "tv.twitch.android.app",
+        "com.google.android.videos",
+        "org.videolan.vlc",
+        "com.plexapp.android",
+        "com.mxtech.videoplayer.ad",
+    )
+
+    fun passive(pkg: String?): Boolean = pkg != null && pkg in VIDEO
+
+    /** [lastTouch] null means the app was only just opened, which is itself the touch. */
+    fun counting(now: Long, lastTouch: Long?, passive: Boolean, graceMs: Long = GRACE_MS): Boolean =
+        passive || lastTouch == null || now - lastTouch < graceMs
+}
+
 object OverlayMath {
     const val LOW_MS = 120_000L
+
+    /** [text] sentinel: the meter is paused for lack of touch. */
+    const val PAUSED_MS = -1L
     const val VIBRATE_AT_MS = 60_000L
 
     /** "23:41" (minutes:seconds, rounded up to the second), or "1:05:00" from an hour up. */

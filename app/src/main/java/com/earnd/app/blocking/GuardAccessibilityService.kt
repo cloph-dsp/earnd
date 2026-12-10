@@ -28,6 +28,7 @@ import com.earnd.app.domain.Charging
 import com.earnd.app.domain.CountRules
 import com.earnd.app.domain.Counted
 import com.earnd.app.domain.ForegroundRules
+import com.earnd.app.domain.MeterIdle
 import com.earnd.app.domain.OverlayMath
 import com.earnd.app.domain.meterActiveFor
 import com.earnd.app.domain.streakDelta
@@ -52,6 +53,8 @@ class GuardAccessibilityService : AccessibilityService() {
     // Every assignment goes through the setter, so the alarm ring knows what it would interrupt.
     private var foregroundPkg: String? = null
         set(v) { field = v; ForegroundTracker.set(v) }
+    /** Monotonic time of the last touch, scroll or typing; null until the first one is seen. */
+    private var lastTouch: Long? = null
     private var lastUrl: String? = null
     private var lastCheckKey: String? = null
     private var lastCheckAt = 0L
@@ -93,6 +96,8 @@ class GuardAccessibilityService : AccessibilityService() {
         ServiceLocator.init(applicationContext)
         GuardWatch.clear(this)
         overlay = MeterOverlay(this, getSystemService(WindowManager::class.java))
+        // Without this a rebind would count forever with no touch: null means "just opened".
+        lastTouch = elapsedNow()
         registerScreenReceiver()
         // After a rebind (process killed, service toggled) no window event has arrived yet: read the app in front now.
         val root = runCatching { rootInActiveWindow }.getOrNull()
@@ -173,10 +178,21 @@ class GuardAccessibilityService : AccessibilityService() {
             if (now - lastWinAt >= WINDOWS_MS) { lastWinAt = now; schedule(force = true) }
             return
         }
-        val pkg = event.packageName?.toString() ?: return
+        val pkgName = event.packageName?.toString()
+        if (event.eventType in TOUCH_EVENTS) {
+            val elapsed = elapsedNow()
+            val wasIdle = !MeterIdle.counting(elapsed, lastTouch, MeterIdle.passive(foregroundPkg))
+            lastTouch = elapsed
+            // A pause ended: resume at once instead of waiting for the next tick.
+            if (wasIdle) schedule(force = true)
+            return
+        }
+        val pkg = pkgName ?: return
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (ForegroundRules.isTransientSystemUi(pkg)) return
+                // Opening or switching to an app is itself a touch: a fresh app gets its full grace.
+                lastTouch = elapsedNow()
                 if (pkg != foregroundPkg) { foregroundPkg = pkg; lastUrl = null }
                 if (BrowserUrls.isBrowser(pkg)) lastUrl = BrowserUrls.extract(rootInActiveWindow, pkg)
                 schedule()
@@ -197,6 +213,13 @@ class GuardAccessibilityService : AccessibilityService() {
             }
         }
     }
+
+    /**
+     * Nobody is using the phone: no touch for the grace window and the app is not a video player.
+     * The meter then charges nothing, so an app left open costs no minutes.
+     */
+    private fun idleNow(): Boolean =
+        !MeterIdle.counting(elapsedNow(), lastTouch, MeterIdle.passive(foregroundPkg))
 
     /** Monotonic time for metering intervals: an NTP correction must never look like app usage. */
     private fun elapsedNow(): Long = SystemClock.elapsedRealtime()
@@ -285,7 +308,7 @@ class GuardAccessibilityService : AccessibilityService() {
             val env = envNow
             if (!env.screenUsable) { pauseCounting(now, elapsed); return }
             // The state before this pass owns the interval just ended: a call starting now must not erase the time used before it.
-            attempt { ServiceLocator.meterEngine.advance(elapsed, prevAllowed) }
+            attempt { ServiceLocator.meterEngine.advance(elapsed, prevAllowed && !idleNow()) }
             prevAllowed = env.allowed
             // A broken DB must not silently turn the guard off: fail closed.
             val decision = attempt { ServiceLocator.blockPolicy.decide(pkg, url, now) }
@@ -320,7 +343,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 val from = shadeSince ?: elapsed
                 shadeSince = from
                 if (elapsed - from >= SHADE_GRACE_MS) {
-                    attempt { ServiceLocator.meterEngine.advance(elapsed, env.allowed) }
+                    attempt { ServiceLocator.meterEngine.advance(elapsed, env.allowed && !idleNow()) }
                     applyCounting(null, env, now, elapsed)
                     return
                 }
@@ -427,7 +450,7 @@ class GuardAccessibilityService : AccessibilityService() {
         zeroJob = scope.launch {
             delay(wait)
             val t = elapsedNow()
-            attempt { ServiceLocator.meterEngine.advance(t, env().allowed) }
+            attempt { ServiceLocator.meterEngine.advance(t, env().allowed && !idleNow()) }
             // Separate jobs: the re-check cancels and re-creates this one.
             scope.launch { recheck(force = true) }
             scope.launch { AlarmsModule.actions.nagPass(NagTrigger.BALANCE_ZERO) }
@@ -451,7 +474,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 }
                 if (elapsed - lastTickAdvance >= TICK_MS) {
                     lastTickAdvance = elapsed
-                    attempt { ServiceLocator.meterEngine.advance(elapsed, e.allowed) }
+                    attempt { ServiceLocator.meterEngine.advance(elapsed, e.allowed && !idleNow()) }
                 }
                 renderOverlay(elapsed)
             }
@@ -467,6 +490,11 @@ class GuardAccessibilityService : AccessibilityService() {
         val a = ServiceLocator.meterEngine.current()
         val rem = ServiceLocator.meterEngine.remainingMs(elapsed)
         if (a == null || rem == null || a.ratePct == 0) { hideOverlay(); return }
+        if (idleNow()) {
+            // Nothing is being spent: say so where the countdown was, and let no streak note fire.
+            overlay?.show(a.pkg, label, OverlayMath.PAUSED_MS, a.ratePct)
+            return
+        }
         if (OverlayMath.crossedVibrate(prevRemaining, rem)) vibrate()
         prevRemaining = rem
         overlay?.show(a.pkg, label, rem, a.ratePct)
@@ -549,6 +577,19 @@ class GuardAccessibilityService : AccessibilityService() {
         const val SAME_KEY_MS = 1_500L
         const val URL_SCAN_MS = 700L
         const val TICK_MS = 30_000L
+
+    /** Accessibility events that prove a person touched the phone. */
+    private val TOUCH_EVENTS = setOf(
+        AccessibilityEvent.TYPE_VIEW_CLICKED,
+        AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
+        AccessibilityEvent.TYPE_VIEW_SCROLLED,
+        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+        AccessibilityEvent.TYPE_VIEW_FOCUSED,
+        AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
+        AccessibilityEvent.TYPE_TOUCH_INTERACTION_END,
+        AccessibilityEvent.TYPE_GESTURE_DETECTION_START,
+        AccessibilityEvent.TYPE_GESTURE_DETECTION_END,
+    )
         const val WINDOWS_MS = 1_500L
         const val EXTRA_LOCK_MS = 60_000L
         const val SHADE_GRACE_MS = 5_000L
