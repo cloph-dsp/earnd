@@ -58,12 +58,13 @@ tier.
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
 - Rolling expiry options: 12/15/24/36/48/72/168 h; `settings.tighten rollingExpiryHours=<lower>` works remotely.
 - Credit (rolling mode, `borrowCapMin`, default 15, `0` = off): the bank may advance unearned minutes when it
-  cannot cover a session, but total debt never exceeds the cap and the next earnings pay it before anything
-  banks. Credit is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). Undone check-ins
-  whose minutes were already spent share the same debt bucket. A session records `borrowedMinutes`, so ending it
-  early repays credit before returning anything to a lot. Leaving rolling keeps the debt dormant (earnings there
-  bank normally) and returning to rolling pays it from the carried minutes first, so switching the reset mode
-  cannot wipe the loan.
+  cannot cover a session, but the credit line never advances past the cap and the next earnings pay the debt
+  before anything banks. Undoing a check-in whose minutes were already spent can leave a debt larger than the
+  cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit is phone-only
+  (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records `borrowedMinutes`, so
+  ending it early repays credit before returning anything to a lot. Leaving rolling keeps the debt visible and
+  dormant (earnings there bank normally); returning to rolling pays it from the carried minutes first, with a
+  positive `BORROW` row so history and the week's borrowed total agree.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
 - Tasks earn minutes only if the task has a reward set (default reward configurable); tasks never lock

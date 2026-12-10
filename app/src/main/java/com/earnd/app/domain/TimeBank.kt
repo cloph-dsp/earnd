@@ -91,7 +91,7 @@ class TimeBank(
                 credit = (s.borrowCapMin - owed).coerceAtLeast(0),
             )
         }
-        return Balance(ledger.sum(key), key, resetsAt(s, now))
+        return Balance(ledger.sum(key), key, resetsAt(s, now), debt = debt())
     }
 
     private suspend fun debt(): Int = settings.rawGet(DEBT_KEY)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -384,10 +384,18 @@ class TimeBank(
             val carried = if (oldRolling) ExpiryLedger.balance(live, now) else ledger.sum(oldKey)
             var carry = carried
             // Debt survives modes that cannot repay it (earnings in them are not charged), so leaving
-            // rolling cannot reset the credit line; entering rolling pays it from the carried minutes first.
+            // rolling cannot reset the credit line; entering rolling collects what no running pass will repay.
             if (newRolling && debt() > 0) {
-                val pay = minOf(carry, debt())
-                setDebt(debt() - pay)
+                // A running pass repays its own borrowed share when it ends, so only collect the rest here.
+                val running = sessions.active()?.takeIf { it.reason == SessionReason.SPEND && now < it.plannedEndAt }
+                val pending = running?.borrowedMinutes ?: 0
+                // A negative carry is possible (an undo of minutes already spent); it must not grow the debt.
+                val pay = minOf(carry.coerceAtLeast(0), (debt() - pending).coerceAtLeast(0))
+                if (pay > 0) {
+                    setDebt(debt() - pay)
+                    // A positive BORROW row records the repayment, so history and the week's borrowed total agree.
+                    ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.BORROW, minutes = pay, periodKey = newKey))
+                }
                 carry -= pay
             }
             if (oldRolling) live.forEach { ledger.setRemaining(it.id, 0) }

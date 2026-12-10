@@ -101,6 +101,7 @@ class CreditTest {
         val (bank, settings) = env()
         bank.open(15)
         assertEquals(15, bank.balance().debt)
+        clock.advanceMin(16) // the pass expires with nothing refunded, so the debt is all that is left
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
         assertEquals(0, bank.balance().credit)
         assertTrue(bank.open(5) is SpendResult.Refused)
@@ -111,6 +112,46 @@ class CreditTest {
         assertEquals(0, bank.balance().minutes)
         assertEquals(5, bank.balance().debt)
         assertEquals(10, bank.balance().credit)
+    }
+
+    @Test fun aCarriedRemainderPaysTheDebtAndBanksTheRest() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.open(15)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertEquals(30, bank.balance().minutes)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        // The running pass still owes its 15 when it ends, so the carry banks untouched for now.
+        assertEquals(30, bank.balance().minutes)
+        assertEquals(15, bank.balance().debt)
+        bank.endSession()
+        assertEquals(30, bank.balance().minutes)
+        assertEquals(0, bank.balance().debt)
+        assertEquals(15, bank.balance().credit)
+    }
+
+    @Test fun aNegativeCarryDoesNotGrowTheDebt() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.open(15)
+        clock.advanceMin(16) // the pass expires: no refund, the debt stays
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        bank.open(10) // spends the daily 10
+        bank.reverse(OwnerKind.HABIT, 1) // leaves the day at -10
+        assertEquals(15, bank.balance().debt)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        assertEquals(0, bank.balance().minutes)
+        assertEquals(15, bank.balance().debt) // a negative carry cannot add to the debt
+        assertEquals(0, bank.balance().credit)
+    }
+
+    @Test fun dormancyIsVisibleOutsideRolling() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.open(15)
+        clock.advanceMin(16)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        assertEquals(15, bank.balance().debt)
+        assertEquals(0, bank.balance().credit)
     }
 
     @Test fun hardModeRefusesWithoutEndingTheActivePass() = kotlinx.coroutines.runBlocking {
