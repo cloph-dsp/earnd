@@ -115,8 +115,8 @@ fun LockedScreen(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (confirm) GateHeader(target, gate!!, shownBalance, ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, ui.creditMinutes)
+            if (confirm) GateHeader(target, gate!!, shownBalance, if (ui.hardMode) 0 else ui.creditMinutes)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)

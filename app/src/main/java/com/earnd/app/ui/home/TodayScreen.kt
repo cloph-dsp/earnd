@@ -186,6 +186,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
+        // The card's picker and its credit offer open the same kind of pass.
+        val openPass: (Int) -> Unit = { m ->
+            launchUi {
+                val r = sl.timeBank.open(m)
+                if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
+            }
+        }
         LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
             val byIgnored = compareBy<HabitDay> { it.habit.bonus }.thenByDescending { ignored[it.habit.id] ?: 0 }
             val pendingHabits = shownHabits.filterNot(doneOf).sortedWith(byIgnored)
@@ -274,20 +281,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 HealthBanner(onOpenPermissions)
                 TimeBankCard(
                     state = bank,
-                    onSpend = { m ->
-                        launchUi {
-                            val r = sl.timeBank.open(m)
-                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
-                        }
-                    },
+                    onSpend = openPass,
                     onStop = { launchUi { sl.timeBank.endSession() } },
                     onAllDoneUnlock = { launchUi { sl.timeBank.startAllDoneUnlock() } },
-                    onOpen = { m ->
-                        launchUi {
-                            val r = sl.timeBank.open(m)
-                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
-                        }
-                    },
+                    onOpen = openPass,
                 )
                 if (inBedtime && session == null) {
                     TextButton(onClick = {
