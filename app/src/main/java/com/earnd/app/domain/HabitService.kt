@@ -29,6 +29,9 @@ data class HabitDay(val habit: HabitEntity, val done: Int, val required: Int, va
 /** A saved check-in and the comeback bonus it earned on top of `minutesEarned`. */
 data class CheckInResult(val checkIn: CheckInEntity, val bonus: Int)
 
+/** What an undone check-in left behind: its photo (to delete) and minutes already spent, now owed again. */
+data class Undone(val photoPath: String?, val owedMin: Int)
+
 open class HabitService(
     private val habits: HabitDao,
     private val checkIns: CheckInDao,
@@ -177,14 +180,14 @@ open class HabitService(
         CheckInResult(saved, bonus)
     }
 
-    /** Removes a check-in and reverses the minutes it earned. Returns its photo path, if any. */
-    suspend fun undoCheckIn(checkInId: Long): String? = tx.run {
-        val c = checkIns.get(checkInId) ?: return@run null
+    /** Removes a check-in and reverses the minutes it earned. Returns the photo path (if any) and what is now owed. */
+    suspend fun undoCheckIn(checkInId: Long): Undone = tx.run {
+        val c = checkIns.get(checkInId) ?: return@run Undone(null, 0)
         checkIns.deleteById(checkInId)
-        bank.reverse(OwnerKind.HABIT, checkInId)
+        val owed = bank.reverse(OwnerKind.HABIT, checkInId)
         settleDayBonus(LocalDate.ofEpochDay(c.epochDay), settingsNow(), allowPayout = false)
         bus.emit(ChangeKind.CHECKINS)
-        c.photoPath
+        Undone(c.photoPath, owed)
     }
 
     /** Credits or takes back the "all done" lump sum so it matches the day's state. */

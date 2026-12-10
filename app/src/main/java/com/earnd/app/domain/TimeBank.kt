@@ -137,14 +137,14 @@ class TimeBank(
      * Undoes what a check-in or task earned. Only entries in the current period are reversed;
      * minutes from a period that already reset are gone anyway.
      */
-    suspend fun reverse(sourceKind: OwnerKind, sourceId: Long): Unit = tx.run {
+    suspend fun reverse(sourceKind: OwnerKind, sourceId: Long): Int = tx.run {
         val now = clock.now()
         val s = settings.current()
         val key = periodKey(s, now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             val entries = ledger.forSource(sourceKind, sourceId)
             val net = rollingNet(entries)
-            if (net <= 0) return@run
+            if (net <= 0) return@run 0
             val sourceLots = entries.filter { it.expiresAt != null }.map { it.toLot() }
             val all = (lots(now) + sourceLots).distinctBy { it.id }
             val undone = ExpiryLedger.undo(all, now, sourceKind, sourceId, net)
@@ -153,13 +153,15 @@ class TimeBank(
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.UNDO, minutes = -net,
                 sourceKind = sourceKind, sourceId = sourceId, periodKey = key))
             bus.emit(ChangeKind.BALANCE)
-            return@run
+            // Minutes already spent cannot be un-spent: they come back as debt, and the caller says so.
+            return@run undone.uncovered
         }
         val net = ledger.forSource(sourceKind, sourceId).filter { it.periodKey == key }.sumOf { it.minutes }
-        if (net == 0) return@run
+        if (net == 0) return@run 0
         ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.UNDO, minutes = -net,
             sourceKind = sourceKind, sourceId = sourceId, periodKey = key))
         bus.emit(ChangeKind.BALANCE)
+        0
     }
 
     /** Net minutes credited to a source in the current period. */

@@ -70,6 +70,7 @@
     <string name="home_refuse_hard_mode">Hard mode is on, so minutes can\'t be spent by hand.</string>
     <string name="home_refuse_not_enough">Not quite enough minutes saved yet.</string>
     <string name="home_refuse_wake_gate">Start the day first; credit is for later.</string>
+    <string name="home_undo_owed">Undone. %1$d min were already spent, so you owe them again.</string>
     <string name="home_refuse_grace_used">Tonight\'s grace has already been used.</string>
     <string name="home_refuse_not_bedtime">It isn\'t bedtime right now.</string>
     <string name="home_refuse_other">That didn\'t work. Try a different amount.</string>

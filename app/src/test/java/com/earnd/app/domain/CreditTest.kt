@@ -207,4 +207,14 @@ class CreditTest {
         assertTrue(bank.open(9) is SpendResult.Started)
         assertEquals(0, bank.balance().debt)
     }
+
+    @Test fun undoingMinutesThatWereAlreadySpentReturnsThemAsDebt() = kotlinx.coroutines.runBlocking {
+        val (bank, _) = env()
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(10) is SpendResult.Started)
+        clock.advanceMin(10)
+        bank.endSession() // the pass used every minute, so nothing is refunded
+        assertEquals(10, bank.reverse(OwnerKind.HABIT, 1))
+        assertEquals(10, bank.balance().debt)
+    }
 }

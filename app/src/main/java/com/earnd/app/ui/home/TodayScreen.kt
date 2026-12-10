@@ -183,7 +183,12 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 if (backfillDay != null) launchUi { snackbar.showSnackbar(context.getString(R.string.home_backfill_focus_unavailable)) }
                 else launchUi { com.earnd.app.focus.startFocus(context, hd.habit.id) }
             },
-            onUndo = { c -> launchUi { HabitActions.undo(c.id) } },
+            onUndo = { c ->
+                launchUi {
+                    val owed = HabitActions.undo(c.id)
+                    if (owed > 0) snackbar.showSnackbar(context.getString(R.string.home_undo_owed, owed))
+                }
+            },
         )
         // Same flat row chrome as the task lists: one list model across the app.
         RowDivider()

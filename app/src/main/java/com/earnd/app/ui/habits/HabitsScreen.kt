@@ -88,7 +88,12 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         }
     }
     val doUndo: (HabitDay) -> Unit = { hd ->
-        todays.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }?.let { c -> launchUi { HabitActions.undo(c.id) } }
+        todays.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }?.let { c ->
+            launchUi {
+                val owed = HabitActions.undo(c.id)
+                if (owed > 0) snackbar.showSnackbar(context.getString(R.string.home_undo_owed, owed))
+            }
+        }
     }
     val rows by remember { sl.habitService.observeAllActive() }.collectAsState(initial = null)
     val archived by remember { sl.habitService.observeArchived() }.collectAsState(initial = emptyList())

@@ -95,7 +95,7 @@ class ServiceRemoteBackend(
     override suspend fun checkIn(habitId: Long, quantity: Double?) = habitsSvc.checkIn(habitId, quantity, creditBank = false)
 
     override suspend fun undoCheckIn(checkInId: Long) {
-        val photo = habitsSvc.undoCheckIn(checkInId) ?: return
+        val photo = habitsSvc.undoCheckIn(checkInId).photoPath ?: return
         photoDir?.let { File(it, photo).delete() }
     }
 
