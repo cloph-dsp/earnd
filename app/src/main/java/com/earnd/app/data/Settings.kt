@@ -46,11 +46,14 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Longest single unlock session in minutes, or null for no cap. Unused minutes stay banked. */
     val unlockCapMin: Int? = null,
+    /** Buy a block of minutes before using (5/10/15). Off: leisure counts minute by minute as it is used. */
+    val passes: Boolean = false,
     /**
      * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never
      * exceeds this, and new earnings pay it first. 0 turns borrowing off.
      */
-    val borrowCapMin: Int = 15,
+    /** Credit beyond the bank. Off by default: the reserve is the one purse, and it owes nothing. */
+    val borrowCapMin: Int = 0,
     /**
      * Rolling mode: minutes that would expire are kept (1 in 3) up to this, never more than a third of
      * the last week's earnings, and they drain to zero by Sunday. The emergency purse behind the gate.

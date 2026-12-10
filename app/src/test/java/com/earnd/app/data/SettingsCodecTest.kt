@@ -49,9 +49,18 @@ class SettingsCodecTest {
     fun borrowCapRoundTripsDefaultsAndClamps() {
         assertEquals("30", SettingsCodec.encode(Settings(borrowCapMin = 30))["borrowCapMin"])
         assertEquals(30, SettingsCodec.decode(mapOf("borrowCapMin" to "30")).borrowCapMin)
-        assertEquals(15, SettingsCodec.decode(emptyMap()).borrowCapMin)
+        assertEquals(0, SettingsCodec.decode(emptyMap()).borrowCapMin)
         assertEquals(120, SettingsCodec.decode(mapOf("borrowCapMin" to "500")).borrowCapMin)
         assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "-4")).borrowCapMin)
+    }
+
+    @Test
+    fun passesDefaultOffAndRoundTrip() {
+        // Buying a block is opt-in: the meter counts as the app is used, so an old document must not
+        // resurrect the 5/10/15 gate.
+        assertEquals(false, SettingsCodec.decode(emptyMap()).passes)
+        assertFalse(SettingsCodec.decode(SettingsCodec.encode(Settings())).passes)
+        assertTrue(SettingsCodec.decode(SettingsCodec.encode(Settings(passes = true))).passes)
     }
 
     @Test

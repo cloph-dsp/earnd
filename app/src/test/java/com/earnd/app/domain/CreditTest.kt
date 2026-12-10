@@ -20,14 +20,23 @@ class CreditTest {
     private fun env(): Pair<TimeBank, SettingsRepository> {
         // A normal day: the gate has been answered, so the credit line is open.
         val dao = FakeSettingDao().apply {
-            rows.value = mapOf("s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString())
+            // Credit is off by default now; these tests are about the credit line, so they opt in.
+            rows.value = mapOf(
+                "s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString(),
+                "s.borrowCapMin" to "15",
+            )
         }
         val settings = SettingsRepository(dao, clock)
         return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
     }
 
     private fun unstartedEnv(): Pair<TimeBank, SettingsRepository> {
-        val settings = SettingsRepository(FakeSettingDao(), clock)
+        // Same opt-in, without the wake answer: the credit must still be refused before the day starts.
+        val settings = SettingsRepository(FakeSettingDao().apply {
+            // The gate must be ON for this to be an unstarted day: without the row an empty document
+            // decodes wakeGate=false, and the test would prove nothing.
+            rows.value = mapOf("s.borrowCapMin" to "15", "s.wakeGate" to "true")
+        }, clock)
         return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
     }
 

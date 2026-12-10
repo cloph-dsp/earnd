@@ -55,6 +55,8 @@ data class BankState(
     val session: UnlockSessionEntity?,
     val hardMode: Boolean,
     val unlockCapMin: Int? = null,
+    /** Buying a block before using; off by default, since the meter counts as it goes. */
+    val passes: Boolean = false,
     val allDone: Boolean,
     val allDoneUnlock: Boolean,
     val nextExpiryAt: Long? = null,
@@ -160,10 +162,12 @@ fun TimeBankCard(
                         stringResource(R.string.home_bank_hard_mode),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
-                    state.balance >= 5 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
+                    state.passes && state.balance >= 5 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
                     state.creditMin > 0 -> CreditBlock(state.balance, state.creditMin, onOpen)
-                    state.balance > 0 -> Text(stringResource(R.string.home_bank_short_hint),
-                        style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+                    state.balance > 0 -> Text(
+                        stringResource(if (state.passes) R.string.home_bank_short_hint else R.string.home_bank_meter_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = p.secondary,
+                    )
                     else -> Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 }
             }

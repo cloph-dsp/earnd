@@ -60,6 +60,7 @@ internal object SettingsCodec {
         put("wakeStartDay", s.wakeStartDay?.toString() ?: "")
         put("wakeStartedAt", s.wakeStartedAt?.toString() ?: "")
         put("wakeGate", s.wakeGate.toString())
+        put("passes", s.passes.toString())
     }
 
     fun decode(m: Map<String, String>): Settings {
@@ -120,6 +121,7 @@ internal object SettingsCodec {
             // An absent key means the document predates the gate (a new install saves nothing): an
             // upgrade must not put a full-screen question in front of someone who never chose it.
             wakeGate = bool("wakeGate", if (m.isEmpty()) d.wakeGate else false),
+            passes = bool("passes", d.passes),
         )
     }
 }

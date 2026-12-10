@@ -137,6 +137,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
         loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
+        passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0)
     val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true

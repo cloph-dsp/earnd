@@ -324,7 +324,11 @@ class GuardAccessibilityService : AccessibilityService() {
                     return
                 }
                 is BlockDecision.Metered -> {
-                    if (ServiceLocator.grants.active(decision.key, now)) {
+                    // Without passes there is nothing to confirm: leisure counts as it is used, and the lock
+                    // screen appears at zero. With passes, the gate offers a block to buy first.
+                    val mayCount = ServiceLocator.grants.active(decision.key, now) ||
+                        !ServiceLocator.settings.current().passes
+                    if (mayCount) {
                         ServiceLocator.grants.enter(decision.key)
                         primary = Counted(decision.key, pkg, decision.ratePct, primary = true)
                     } else {

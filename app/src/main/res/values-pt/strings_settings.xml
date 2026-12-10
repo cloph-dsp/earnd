@@ -62,6 +62,8 @@
     <string name="settings_blocking_lock_leisure">Bloquear apps de lazer</string>
     <string name="settings_blocking_choose_apps">Escolher apps, sites e apps sempre abertas</string>
     <string name="settings_blocking_unlock_section">Janela de desbloqueio</string>
+    <string name="settings_blocking_passes">Blocos de minutos</string>
+    <string name="settings_blocking_passes_hint">Comprar 5/10/15 min antes de abrir uma app de lazer. Desligado: conta à medida que usas.</string>
     <string name="settings_blocking_longest">Desbloqueio único mais longo</string>
     <string name="settings_blocking_no_cap">Sem limite</string>
     <string name="settings_blocking_cap_helper">Os desbloqueios terminam após este tempo. Os minutos não usados ficam guardados para o seguinte.</string>

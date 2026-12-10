@@ -66,11 +66,17 @@ internal fun BlockingPage(cur: Settings, change: Change, onOpenApps: () -> Unit)
     OutlinedButton(onClick = onOpenApps) { Text(stringResource(R.string.settings_blocking_choose_apps)) }
 
     SectionTitle(stringResource(R.string.settings_blocking_unlock_section))
-    Label(stringResource(R.string.settings_blocking_longest))
-    ChoiceChips(UnlockCap.CHOICES, UnlockCap.normalize(cur.unlockCapMin), { it?.let { m -> Str.get(R.string.settings_minutes_short, m) } ?: Str.get(R.string.settings_blocking_no_cap) }) { v ->
-        change { it.copy(unlockCapMin = v) }
+    SwitchRow(
+        stringResource(R.string.settings_blocking_passes), cur.passes, { v -> change { it.copy(passes = v) } },
+        hint = stringResource(R.string.settings_blocking_passes_hint),
+    )
+    if (cur.passes) {
+        Label(stringResource(R.string.settings_blocking_longest))
+        ChoiceChips(UnlockCap.CHOICES, UnlockCap.normalize(cur.unlockCapMin), { it?.let { m -> Str.get(R.string.settings_minutes_short, m) } ?: Str.get(R.string.settings_blocking_no_cap) }) { v ->
+            change { it.copy(unlockCapMin = v) }
+        }
+        Helper(stringResource(R.string.settings_blocking_cap_helper))
     }
-    Helper(stringResource(R.string.settings_blocking_cap_helper))
 
     SectionTitle(stringResource(R.string.settings_blocking_puzzle_section))
     Label(stringResource(R.string.settings_blocking_puzzle_label))
