@@ -43,7 +43,8 @@ tier.
 - Gate: opening a leisure app/site without a counting grant shows a confirmation ("<App>, 23 min left, counts at
   50 % while open") with "Open (start counting)", "Back to home", the same earn rows and a fixed-pass option.
   Accepting grants that app/site; after leaving it the grant lasts 2 minutes (return within 2 min = no
-  re-confirm). Balance 0 shows the lock screen instead.
+  re-confirm). Balance 0 shows the lock screen instead; in rolling mode the lock screen offers bank credit when
+  the bank is empty (see the credit line below).
 - Overlay while counting: a small draggable pill (about 26 dp, mono 11 sp, e.g. "23:41 \½" = real time left at the
   current rate, no app name; long-press shows the name) in an accessibility overlay window; amber, red in the last
   2 minutes, one short vibration at 1 minute left. Drag snaps to the nearest side edge; tap collapses to a ~12 dp
@@ -55,7 +56,12 @@ tier.
   card notes apps charged at other than 100 %. Lowering a rate is a weakening (puzzle and hard-mode cooldown on
   the phone, refused remotely: `rules.set_charging` only goes stricter). Remote `status` reports
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
-- Rolling expiry options: 12/15/24/36/48/72 h; `settings.tighten rollingExpiryHours=<lower>` works remotely.
+- Rolling expiry options: 12/15/24/36/48/72/168 h; `settings.tighten rollingExpiryHours=<lower>` works remotely.
+- Credit (rolling mode, `borrowCapMin`, default 15, `0` = off): the bank may advance unearned minutes when it
+  cannot cover a session, but total debt never exceeds the cap and the next earnings pay it before anything
+  banks. Credit is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). Undone check-ins
+  whose minutes were already spent share the same debt bucket. A session records `borrowedMinutes`, so ending it
+  early repays credit before returning anything to a lot.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
 - Tasks earn minutes only if the task has a reward set (default reward configurable); tasks never lock
@@ -111,8 +117,8 @@ tier.
 - Ordered by how many times an item has been nagged (most ignored first); header shows short labels
   with counts.
 - Default cadence: first nag 10 min after due, then progressively spaced (e.g. 15, 25, 40, 60, 90, 120,
-  180, 240 min). Quiet hours (default 00:00–08:00). Items more than a week overdue collapse into at most
-  one daily digest.
+  180, 240 min). Quiet hours (default 00:00–08:00). Items more than a week overdue, or after 6 unanswered nags,
+  collapse into at most one daily digest.
 - Per item (task, habit reminder) the user can customize: alarm times (at due and/or offsets before),
   style (silent / notification / full-screen alarm that keeps ringing), nagging (off / progressive /
   fixed every N min, optional max), sound and vibration.

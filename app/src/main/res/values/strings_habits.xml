@@ -123,6 +123,7 @@
     <string name="habits_default_reward">Use the default reward</string>
     <string name="habits_default_reward_hint">%1$d min per check-in, set in Settings.</string>
     <string name="habits_minutes_per_checkin">Minutes earned per check-in</string>
+    <string name="habits_reward_day_max">Pays up to %1$d min a day</string>
     <string name="habits_reward_beyond">Reward beyond target</string>
     <string name="habits_reward_beyond_on_hint" formatted="false">Check-ins beyond the daily target earn a little extra (up to +50%).</string>
     <string name="habits_reward_beyond_off_hint">Check-ins beyond the daily target are recorded but earn 0 minutes.</string>

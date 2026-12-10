@@ -4,7 +4,9 @@ import com.earnd.app.FakeClock
 import com.earnd.app.FakeSettingDao
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
 
@@ -13,6 +15,13 @@ class SettingsWeakeningTest {
     private val repo = SettingsRepository(FakeSettingDao(), clock)
 
     private suspend fun hard() = repo.update { it.copy(hardMode = true, weakenCooldownMin = 30, unlockCapMin = 15) }
+
+    @Test fun raisingTheCreditLineIsWeakening() {
+        assertTrue(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(borrowCapMin = 15), Settings(borrowCapMin = 30)))
+        assertFalse(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(borrowCapMin = 15), Settings(borrowCapMin = 5)))
+    }
 
     @Test fun aQueuedChangeDoesNotUndoTighteningMadeMeanwhile() = runTest {
         hard()

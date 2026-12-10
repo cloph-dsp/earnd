@@ -46,6 +46,11 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Longest single unlock session in minutes, or null for no cap. Unused minutes stay banked. */
     val unlockCapMin: Int? = null,
+    /**
+     * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never
+     * exceeds this, and new earnings pay it first. 0 turns borrowing off.
+     */
+    val borrowCapMin: Int = 15,
     val removalPuzzle: PuzzleKind = PuzzleKind.NONE,
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val dateFormat: DateFormatPref = DateFormatPref.DMY,

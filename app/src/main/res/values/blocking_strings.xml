@@ -34,6 +34,9 @@
     <string name="blocking_have_headline">You have %1$d min</string>
     <string name="blocking_bedtime_headline">Time to rest</string>
     <string name="blocking_open_pass">Open %1$s (%2$d min)</string>
+    <string name="blocking_open_on_credit">Open %1$s (borrow %2$d min)</string>
+    <string name="blocking_credit_left">%1$d min of credit left</string>
+    <string name="blocking_credit_note">Credit is paid back from the next minutes you earn.</string>
     <string name="blocking_open_gate">Open %1$s</string>
     <string name="blocking_checkin_primary">Check in: %1$s</string>
     <string name="blocking_checkin_primary_min">Check in: %1$s (+%2$d min)</string>

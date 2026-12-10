@@ -20,7 +20,7 @@ object LockControl {
     }
 
     /** Starts a paid unlock session; respects hard mode and balance. */
-    suspend fun unlockFor(minutes: Int): SpendResult = ServiceLocator.timeBank.spend(minutes)
+    suspend fun unlockFor(minutes: Int): SpendResult = ServiceLocator.timeBank.open(minutes)
 
     /** Ends the current session early (TimeBank refunds unused whole minutes). */
     suspend fun lockNow() = ServiceLocator.timeBank.endSession()

@@ -31,6 +31,7 @@
     <string name="settings_sum_resets_weekly">Resets weekly</string>
     <string name="settings_sum_expires_after">Expires after %1$d h</string>
     <string name="settings_sum_min_per_habit">%1$d min per habit</string>
+    <string name="settings_sum_credit">%1$d min credit</string>
     <string name="settings_sum_day_starts">Day starts %1$s</string>
     <string name="settings_sum_day_starts_weekend">Day starts %1$s, weekends %2$s</string>
     <string name="settings_sum_bedtime">Bedtime %1$s-%2$s</string>
@@ -84,6 +85,10 @@
     <string name="settings_bank_week_starts">Week starts on</string>
     <string name="settings_bank_unlocking_section">Unlocking</string>
     <string name="settings_bank_all_done_unlock">"Open everything when today's habits are done"</string>
+    <string name="settings_bank_credit_label">Credit when the bank is empty</string>
+    <string name="settings_bank_credit_off">None</string>
+    <string name="settings_bank_credit_min">%1$d min</string>
+    <string name="settings_bank_credit_helper">Rolling mode only. The bank may advance up to this many unearned minutes, never more, and the next minutes you earn pay it back first.</string>
     <string name="settings_bank_rewards_section">Reward defaults</string>
     <string name="settings_bank_habit_paid">Habit minutes are paid</string>
     <string name="settings_bank_paid_each">With each check-in</string>

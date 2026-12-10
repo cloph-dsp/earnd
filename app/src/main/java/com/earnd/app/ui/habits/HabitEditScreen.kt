@@ -240,6 +240,13 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         h.rewardMinutes?.let { r ->
             NumberField(stringResource(R.string.habits_minutes_per_checkin), r, { set(h.copy(rewardMinutes = (it ?: 0).coerceIn(0, 600))) })
         }
+        run {
+            // The day's ceiling as it now stands, so a habit is priced honestly before it is saved.
+            val day = com.earnd.app.domain.HabitProgress.dayValue(h, settings)
+            Text(stringResource(R.string.habits_reward_day_max, day + if (h.overTargetReward) day / 2 else 0),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp))
+        }
         SwitchRow(
             stringResource(R.string.habits_reward_beyond), h.overTargetReward, { on -> set(h.copy(overTargetReward = on)) },
             hint = stringResource(if (h.overTargetReward) R.string.habits_reward_beyond_on_hint else R.string.habits_reward_beyond_off_hint),

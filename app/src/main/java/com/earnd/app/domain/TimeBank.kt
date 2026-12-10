@@ -29,8 +29,10 @@ data class Balance(
     val resetsAt: Long?,
     val nextExpiryAt: Long? = null,
     val minutesExpiringNext: Int = 0,
-    /** Rolling mode: minutes still owed from undone check-ins whose minutes were already spent; new earnings pay it first. */
+    /** Rolling mode: minutes still owed from undone check-ins or bank credit; new earnings pay it first. */
     val debt: Int = 0,
+    /** Rolling mode: minutes the bank can still advance (borrow cap minus what is owed). */
+    val credit: Int = 0,
 )
 
 sealed interface SpendResult {
@@ -83,7 +85,11 @@ class TimeBank(
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             val lots = lots(now)
             val next = ExpiryLedger.nextExpiry(lots, now)
-            return Balance(ExpiryLedger.balance(lots, now), key, null, next?.at, next?.minutes ?: 0, debt())
+            val owed = debt()
+            return Balance(
+                ExpiryLedger.balance(lots, now), key, null, next?.at, next?.minutes ?: 0, owed,
+                credit = (s.borrowCapMin - owed).coerceAtLeast(0),
+            )
         }
         return Balance(ledger.sum(key), key, resetsAt(s, now))
     }
@@ -184,6 +190,47 @@ class TimeBank(
     }
 
     /**
+     * Opens a session, paying with saved minutes first and bank credit for the shortfall. Credit is
+     * rolling-mode only, capped at `borrowCapMin` total, and repaid before anything is banked again.
+     * A request longer than the cap (or than the minutes plus credit available) starts a shorter session.
+     */
+    suspend fun open(requested: Int): SpendResult = tx.run {
+        val now = clock.now()
+        val s = settings.current()
+        if (s.hardMode) return@run SpendResult.Refused(RefuseReason.HARD_MODE)
+        // A running pass returns its unused minutes before the next one is sized.
+        endSessionLocked(now)
+        val capped = UnlockCap.clamp(requested, s.unlockCapMin)
+        if (capped <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
+        val key = periodKey(s, now)
+        val rolling = s.resetPeriod == ResetPeriod.ROLLING
+        val banked = (if (rolling) ExpiryLedger.balance(lots(now), now) else ledger.sum(key)).coerceAtLeast(0)
+        val borrowable = if (rolling) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
+        if (banked + borrowable <= 0) return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
+        val minutes = minOf(capped, banked + borrowable)
+        val fromBank = minOf(banked, minutes)
+        if (fromBank > 0) {
+            if (rolling) {
+                val plan = ExpiryLedger.spend(lots(now), now, fromBank) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
+                applyChanges(plan)
+                // expiresAt on a SPEND row remembers the lot it drew from, for refunds.
+                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank,
+                    periodKey = key, expiresAt = plan.lastExpiresAt))
+            } else {
+                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank, periodKey = key))
+            }
+        }
+        val borrowed = minutes - fromBank
+        if (borrowed > 0) {
+            setDebt(debt() + borrowed)
+            // A liability row, so history shows where the minutes came from; rolling balance ignores it.
+            ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.BORROW, minutes = -borrowed, periodKey = key))
+        }
+        bus.emit(ChangeKind.BALANCE)
+        startSessionLocked(minutes, SessionReason.SPEND, borrowed)
+    }
+
+    /**
      * Debits up to [minutes] whole minutes for metered foreground use, FIFO like a spend. Takes what is there when the
      * balance is smaller (the shortfall is forgiven). Returns the minutes actually debited. Does not start a session.
      */
@@ -208,13 +255,15 @@ class TimeBank(
     }
 
     /** Starts a session without touching the ledger; ends any running one first. */
-    suspend fun startSession(minutes: Int, reason: String): SpendResult = tx.run { startSessionLocked(minutes, reason) }
+    suspend fun startSession(minutes: Int, reason: String, borrowed: Int = 0): SpendResult =
+        tx.run { startSessionLocked(minutes, reason, borrowed) }
 
-    private suspend fun startSessionLocked(minutes: Int, reason: String): SpendResult {
+    private suspend fun startSessionLocked(minutes: Int, reason: String, borrowed: Int = 0): SpendResult {
         if (minutes <= 0) return SpendResult.Refused(RefuseReason.INVALID)
         val now = clock.now()
         endSessionLocked(now)
-        val s = UnlockSessionEntity(startedAt = now, plannedEndAt = now + minutes * MINUTE, reason = reason)
+        val s = UnlockSessionEntity(startedAt = now, plannedEndAt = now + minutes * MINUTE,
+            reason = reason, borrowedMinutes = borrowed.coerceIn(0, minutes))
         val saved = s.copy(id = sessions.insert(s))
         bus.emit(ChangeKind.SESSION)
         return SpendResult.Started(saved)
@@ -251,16 +300,23 @@ class TimeBank(
             // Whole minutes left; a pass cancelled within seconds (a mis-tap) is refunded in full, anything longer rounds down.
             val unused = if (now - active.startedAt < MISTAP_MS) ((active.plannedEndAt - active.startedAt) / MINUTE).toInt()
             else ((active.plannedEndAt - now) / MINUTE).toInt()
-            if (unused > 0 && s.resetPeriod == ResetPeriod.ROLLING) {
+            // Credit is repaid first: it never expires, while a lot refund still would.
+            val toDebt = minOf(unused, active.borrowedMinutes)
+            if (toDebt > 0) {
+                setDebt(debt() - toDebt)
+                bus.emit(ChangeKind.BALANCE)
+            }
+            val back = unused - toDebt
+            if (back > 0 && s.resetPeriod == ResetPeriod.ROLLING) {
                 // Back into the lot the spend drew from; gone if that lot has expired in the meantime.
                 val exp = ExpiryLedger.refundExpiry(ledger.lastSpend()?.expiresAt, now)
                 if (exp != null) {
-                    ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = unused,
-                        periodKey = periodKey(s, now), expiresAt = exp, remaining = unused))
+                    ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
+                        periodKey = periodKey(s, now), expiresAt = exp, remaining = back))
                     bus.emit(ChangeKind.BALANCE)
                 }
-            } else if (unused > 0 && periodKey(s, active.startedAt) == periodKey(s, now)) {
-                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = unused,
+            } else if (back > 0 && periodKey(s, active.startedAt) == periodKey(s, now)) {
+                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
                     periodKey = periodKey(s, now)))
                 bus.emit(ChangeKind.BALANCE)
             }
@@ -317,10 +373,12 @@ class TimeBank(
         val oldRolling = old.resetPeriod == ResetPeriod.ROLLING
         val newRolling = new.resetPeriod == ResetPeriod.ROLLING
         if (oldRolling || newRolling) {
-            // Moving to or from rolling: carry the live balance across as one entry in the new mode (a debt does not travel).
-            setDebt(0)
+            // Moving to or from rolling: carry the live balance across as one entry in the new mode.
+            // Debt has no meaning outside rolling, so leaving rolling takes it off the carried balance.
+            val owed = if (oldRolling && !newRolling) debt() else 0
+            if (!newRolling) setDebt(0)
             val live = if (oldRolling) lots(now) else emptyList()
-            val carry = if (oldRolling) ExpiryLedger.balance(live, now) else ledger.sum(oldKey)
+            val carry = if (oldRolling) (ExpiryLedger.balance(live, now) - owed).coerceAtLeast(0) else ledger.sum(oldKey)
             if (oldRolling) live.forEach { ledger.setRemaining(it.id, 0) }
             else if (carry != 0) ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESET, minutes = -carry, periodKey = oldKey))
             if (!newRolling) {

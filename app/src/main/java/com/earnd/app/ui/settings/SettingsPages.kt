@@ -109,6 +109,13 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
 
     SectionTitle(stringResource(R.string.settings_bank_unlocking_section))
     SwitchRow(stringResource(R.string.settings_bank_all_done_unlock), cur.allDoneUnlock, { v -> change { it.copy(allDoneUnlock = v) } })
+    if (cur.resetPeriod == ResetPeriod.ROLLING) {
+        Label(stringResource(R.string.settings_bank_credit_label))
+        ChoiceChips(listOf(0, 15, 30, 60, 120), cur.borrowCapMin, {
+            if (it == 0) Str.get(R.string.settings_bank_credit_off) else Str.get(R.string.settings_bank_credit_min, it)
+        }) { v -> change { it.copy(borrowCapMin = v) } }
+        Helper(stringResource(R.string.settings_bank_credit_helper))
+    }
 
     SectionTitle(stringResource(R.string.settings_bank_rewards_section))
     Label(stringResource(R.string.settings_bank_habit_paid))
@@ -323,4 +330,4 @@ private fun EarndSliderThumb() {
 }
 
 private const val MIN_EXPIRY_H = 6
-private const val MAX_EXPIRY_H = 72
+private const val MAX_EXPIRY_H = 168

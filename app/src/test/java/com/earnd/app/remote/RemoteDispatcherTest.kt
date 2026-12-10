@@ -163,6 +163,10 @@ class RemoteDispatcherTest {
 
     @Test fun settingsCanOnlyTighten() = runTest {
         assertTrue(d.handle("settings.get", emptyMap()).contains("\"unlockCapMin\":null"))
+        assertTrue(d.handle("settings.get", emptyMap()).contains("\"borrowCapMin\":\"15\""))
+        assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "60")).contains("forbidden_weaken"))
+        assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "5")).contains("\"changed\":true"))
+        assertEquals(5, b.settings.borrowCapMin)
         assertTrue(d.handle("settings.tighten", mapOf("unlockCapMin" to "30", "hardMode" to "on")).contains("\"changed\":true"))
         assertEquals(30, b.settings.unlockCapMin)
         assertTrue(b.settings.hardMode)

@@ -58,6 +58,14 @@
     <string name="stats_check_ins">registos</string>
     <string name="stats_tasks">tarefas</string>
     <string name="stats_section_earned_spent">Ganho e gasto</string>
+    <string name="stats_section_paid_by">O que pagou</string>
+    <string name="stats_paid_hint">Minutos guardados esta semana, por origem.</string>
+    <string name="stats_paid_tasks">Tarefas</string>
+    <string name="stats_paid_comeback">Regresso</string>
+    <string name="stats_paid_borrowed">Emprestado</string>
+    <string name="stats_paid_other">Outros hábitos</string>
+    <string name="stats_paid_min">%1$d min</string>
+    <string name="stats_expired_unused">%1$d min expiraram sem uso esta semana</string>
     <string name="stats_section_done_per_day">Feito por dia</string>
     <string name="stats_row_check_ins">Registos</string>
     <string name="stats_row_tasks">Tarefas</string>

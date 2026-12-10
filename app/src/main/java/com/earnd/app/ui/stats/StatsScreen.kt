@@ -65,6 +65,12 @@ fun StatsScreen() {
     val answered by produceState(emptyMap<Long, Int>(), ledger.size) {
         value = NagHistory.rateFor(days.map { it.toEpochDay() })
     }
+    val weekCheckIns by produceState(emptyList<com.earnd.app.data.entity.CheckInEntity>(), ledger.size) {
+        value = sl.db.checkInDao().between(days.first().toEpochDay(), today.toEpochDay())
+    }
+    val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
+        value = sl.db.habitDao().all().associate { it.id to it.name }
+    }
     val earnedByDay = days.associate { d ->
         d.toEpochDay() to ledger.filter {
             (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
@@ -86,6 +92,23 @@ fun StatsScreen() {
     val p = Earnd.palette
     val earned = earnedByDay.values.sum()
     val spent = spentByDay.values.sum()
+    val weekRange = days.map { it.toEpochDay() }.toSet()
+    fun inWeek(at: Long) = sl.clock.localDate(at).toEpochDay() in weekRange
+    val byHabit = weekCheckIns.groupBy { it.habitId }
+        .map { (id, cs) -> (habitNames[id] ?: "?") to cs.sumOf { it.minutesEarned } }
+        .filter { it.second > 0 }
+        .sortedByDescending { it.second }
+    val paidHabits = if (byHabit.size > 4) byHabit.take(3) + (stringResource(R.string.stats_paid_other) to byHabit.drop(3).sumOf { it.second })
+    else byHabit
+    val paidTasks = ledger.filter { it.kind == LedgerKind.EARN_TASK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
+    val paidComeback = ledger.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
+    val borrowed = -ledger.filter { it.kind == LedgerKind.BORROW && inWeek(it.at) }.sumOf { it.minutes }
+    val nowMs = sl.clock.now()
+    val expiredUnused = ledger.filter { e ->
+        val exp = e.expiresAt ?: return@filter false
+        e.remaining > 0 && exp <= nowMs && sl.clock.localDate(exp).toEpochDay() in weekRange
+    }.sumOf { it.remaining }
+    val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback).max()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
         Text(stringResource(R.string.home_tab_stats), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp))
@@ -100,6 +123,18 @@ fun StatsScreen() {
         SectionTitle(stringResource(R.string.stats_section_earned_spent))
         Legend(hasEarned = earned > 0, hasSpent = spent > 0)
         PairedBars(days, earnedByDay, spentByDay, today)
+
+        if (paidHabits.isNotEmpty() || paidTasks > 0 || paidComeback > 0 || borrowed > 0) {
+            SectionTitle(stringResource(R.string.stats_section_paid_by))
+            Text(stringResource(R.string.stats_paid_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
+            paidHabits.forEach { (name, min) -> PaidRow(name, min, topPaid, p.amber) }
+            if (paidTasks > 0) PaidRow(stringResource(R.string.stats_paid_tasks), paidTasks, topPaid, p.amber)
+            if (paidComeback > 0) PaidRow(stringResource(R.string.stats_paid_comeback), paidComeback, topPaid, p.amber)
+            if (borrowed > 0) PaidRow(stringResource(R.string.stats_paid_borrowed), borrowed, topPaid, p.secondary)
+            if (expiredUnused > 0) {
+                Num(stringResource(R.string.stats_expired_unused, expiredUnused), Modifier.padding(top = 12.dp), color = p.secondary)
+            }
+        }
 
         SectionTitle(stringResource(R.string.stats_section_done_per_day))
         DayGrid(days, today, listOf(
@@ -205,6 +240,18 @@ private fun PairedBars(days: List<LocalDate>, earned: Map<Long, Int>, spent: Map
 }
 
 /** One bar with its value riding on top; large fills use amberFill while numerals stay amber. */
+@Composable
+private fun PaidRow(label: String, minutes: Int, top: Int, color: Color) {
+    Column(Modifier.padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Num(stringResource(R.string.stats_paid_min, minutes), color = color)
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth((minutes.toFloat() / top).coerceIn(0.02f, 1f)).height(3.dp).background(color))
+    }
+}
+
 @Composable
 private fun Bar(label: String, height: Dp, color: Color, modifier: Modifier = Modifier, labelColor: Color = color) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {

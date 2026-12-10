@@ -210,7 +210,8 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         ResetPeriod.WEEKLY -> Str.get(R.string.settings_sum_resets_weekly)
         ResetPeriod.ROLLING -> Str.get(R.string.settings_sum_expires_after, s.rollingExpiryHours)
     } +
-        " · " + Str.get(R.string.settings_sum_min_per_habit, s.defaultHabitRewardMin)
+        " · " + Str.get(R.string.settings_sum_min_per_habit, s.defaultHabitRewardMin) +
+        (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "")
     Page.SCHEDULE -> (
         if (s.laterWeekendStart) {
             Str.get(R.string.settings_sum_day_starts_weekend, formatMinuteOfDay(s.dayStartWeekdayMin), formatMinuteOfDay(s.dayStartWeekendMin))

@@ -25,6 +25,9 @@ magenta gradients, glows).
   focus draw in text/edge. Material's `primary` is text, not amber, so stock components cannot leak it.
 - Tasks use neutral text-colored checkboxes; amber only when they carry a reward. Priority "High" is
   secondary text, never red.
+- Credit is a loan, not a punishment: offered as a quiet outlined action only when the bank cannot cover
+  the smallest pass, stated with its cap, and repaid before anything banks. Debt text is red because it is
+  owed; the offer itself is never red.
 - Empty drain segments use drainEmpty #3F392E.
 - Light variant: paper #F2EFE8, surface #FFFFFF, line #C0B9A8, divider #CCC5B6, text #121110; amber → #855C00 (≥4.5:1 on paper and surface), done → #6F695D, edge → #7D7669, red → #C9281C. All light tokens checked with a WCAG script: body text ≥4.5:1, control outlines ≥3:1, hairlines and empty progress tracks ~1.7-2:1 so structure stays visible on cream.
 

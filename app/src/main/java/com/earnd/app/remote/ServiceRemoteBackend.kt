@@ -52,6 +52,8 @@ class ServiceRemoteBackend(
         return Json.obj(
             "now" to now,
             "balanceMinutes" to bal.minutes,
+            "creditMinutes" to bal.credit,
+            "debtMinutes" to bal.debt,
             "resetsAt" to bal.resetsAt,
             "resetMode" to s.resetPeriod.name,
             "nextExpiryAt" to bal.nextExpiryAt,

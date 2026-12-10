@@ -24,6 +24,7 @@ object SettingsChanges {
             (old.photoRequiredDefault && !new.photoRequiredDefault) ||
             segmentLoosened(old, new) ||
             capLoosened(old.unlockCapMin, new.unlockCapMin) ||
+            new.borrowCapMin > old.borrowCapMin ||
             new.removalPuzzle.ordinal < old.removalPuzzle.ordinal ||
             (!old.comebackBonus && new.comebackBonus)
 

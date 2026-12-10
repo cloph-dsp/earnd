@@ -59,8 +59,10 @@ data class BankState(
     val allDoneUnlock: Boolean,
     val nextExpiryAt: Long? = null,
     val minutesExpiringNext: Int = 0,
-    /** Minutes owed from undone check-ins whose minutes were already spent; the next earnings pay it first. */
+    /** Minutes owed from undone check-ins or credit; the next earnings pay it first. */
     val debtMin: Int = 0,
+    /** Rolling mode: minutes the bank can still advance. */
+    val creditMin: Int = 0,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
     val loading: Boolean = false,
 )
@@ -86,6 +88,7 @@ fun TimeBankCard(
     onStop: () -> Unit,
     onAllDoneUnlock: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpen: (Int) -> Unit = {},
 ) {
     val p = Earnd.palette
     ChamferPanel(modifier.fillMaxWidth()) {
@@ -146,7 +149,10 @@ fun TimeBankCard(
                         stringResource(R.string.home_bank_hard_mode),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
-                    state.balance > 0 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
+                    state.balance >= 5 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
+                    state.creditMin > 0 -> CreditBlock(state.balance, state.creditMin, onOpen)
+                    state.balance > 0 -> Text(stringResource(R.string.home_bank_short_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                     else -> Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 }
             }
@@ -174,6 +180,17 @@ private fun AmberPrimaryButton(
         ),
         content = content,
     )
+}
+
+/** Too little banked for the smallest pass: the credit line is the way out, stated plainly and repaid by the next check-ins. */
+@Composable
+private fun CreditBlock(balance: Int, credit: Int, onOpen: (Int) -> Unit) {
+    // The smallest use that clears the 5-minute pass; never more than the bank and credit together.
+    val m = minOf(10, balance + credit)
+    OutlinedButton(onClick = { onOpen(m) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Text(stringResource(R.string.home_bank_credit_open, m), style = MaterialTheme.typography.labelLarge)
+    }
+    Num(stringResource(R.string.home_bank_credit_hint, credit), color = Earnd.palette.secondary)
 }
 
 @Composable

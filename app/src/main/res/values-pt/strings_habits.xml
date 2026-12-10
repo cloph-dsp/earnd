@@ -123,6 +123,7 @@
     <string name="habits_default_reward">Usar a recompensa predefinida</string>
     <string name="habits_default_reward_hint">%1$d min por registo, definido nas Definições.</string>
     <string name="habits_minutes_per_checkin">Minutos ganhos por registo</string>
+    <string name="habits_reward_day_max">Vale até %1$d min por dia</string>
     <string name="habits_reward_beyond">Recompensa acima da meta</string>
     <string name="habits_reward_beyond_on_hint" formatted="false">Registos acima da meta diária ganham um pouco mais (até +50%).</string>
     <string name="habits_reward_beyond_off_hint">Registos acima da meta diária ficam guardados, mas ganham 0 minutos.</string>

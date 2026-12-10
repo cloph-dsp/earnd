@@ -12,6 +12,11 @@ import java.time.ZoneId
 object NagSchedule {
     /** Gap in minutes before nag #n (n = nagCount so far); last value repeats. */
     val PROGRESSIVE_GAPS_MIN = listOf(10, 15, 25, 40, 60, 90, 120, 180, 240)
+    /**
+     * After this many nags, an item falls to the once-a-day digest slot even when it is not a week
+     * overdue: six unanswered prompts is enough, and repeated buzzing stops paying attention.
+     */
+    const val DIGEST_AFTER_NAGS = 6
     const val DIGEST_AFTER_MS = 7L * 24 * 60 * 60 * 1000
     const val SNOOZE_MIN = 10
     /** Choices on the ringing screen; each one uses a snooze. */
@@ -37,7 +42,7 @@ object NagSchedule {
     fun next(state: NagStateEntity, cfg: AlarmConfigEntity?, now: Long, zone: ZoneId, quietFor: (LocalDate) -> DailyWindow): Long? {
         val gap = gapMin(state.nagCount, cfg) ?: return null
         cfg?.nagMaxCount?.let { if (state.nagCount >= it) return null }
-        if (isDigest(state, now)) {
+        if (isDigest(state, now) || state.nagCount >= DIGEST_AFTER_NAGS) {
             val after = maxOf(now, (state.lastNagAt ?: 0L) + 1)
             return nextDigestSlot(after, zone, quietFor, onlyAfterLast = state.lastNagAt)
         }

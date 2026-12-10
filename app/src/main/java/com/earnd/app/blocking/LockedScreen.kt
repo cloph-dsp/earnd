@@ -93,14 +93,21 @@ fun LockedScreen(
 ) {
     val confirm = cause == BlockCause.CONFIRM && gate != null
     val bedtime = cause == BlockCause.BEDTIME
-    // Smallest session the balance allows, else the smallest pass we ask the user to earn.
-    val passes = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, ui.balanceMinutes, ui.unlockCapMin)
-    val need = passes.firstOrNull() ?: LockedViewModel.SESSION_CHOICES.first()
-    val enough = !ui.hardMode && passes.isNotEmpty()
+    // Smallest session the bank plus its credit can cover, else the smallest pass we ask the user to earn.
+    val available = ui.balanceMinutes + ui.creditMinutes
+    val passes = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, available, ui.unlockCapMin)
+    // The smallest pass the bank plus its credit can cover; with less than a pass, whatever is left.
+    val need = passes.firstOrNull()
+        ?: LockedViewModel.SESSION_CHOICES.first().let { minOf(it, available) }.takeIf { it > 0 }
+        ?: LockedViewModel.SESSION_CHOICES.first()
+    // The primary action stays earning while the balance itself can pay; credit offers the way out below it.
+    val enough = !ui.hardMode && ui.balanceMinutes >= need
+    val shortfall = (need - ui.balanceMinutes).coerceAtLeast(0)
     // Most-ignored pending habit first (comeback misses), then any other earnable item.
     val habitsPending = ui.items.filterIsInstance<EarnItem.Habit>().sortedByDescending { it.day.comebackMissed }
     val primary: EarnItem? = if (confirm || bedtime || enough) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
     val rest = ui.items.filter { it !== primary }
+    val borrowOnly = !ui.hardMode && primary == null && ui.creditMinutes > 0 && available > 0
     val shownBalance = animatedBalance(ui.balanceMinutes)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -108,8 +115,8 @@ fun LockedScreen(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (confirm) GateHeader(target, gate!!, shownBalance)
-            else Header(cause, target, until, shownBalance, need, enough)
+            if (confirm) GateHeader(target, gate!!, shownBalance, ui.creditMinutes)
+            else Header(cause, target, until, shownBalance, need, enough, ui.creditMinutes)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
@@ -132,15 +139,22 @@ fun LockedScreen(
                     confirm -> Button(onOpen, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.blocking_open_gate, target))
                     }
+                    borrowOnly -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.blocking_open_on_credit, need, shortfall))
+                    }
                     enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.blocking_open_pass, target, need))
                     }
                 }
-                if (!ui.hardMode && (enough || confirm)) {
+                if (!ui.hardMode && (enough || confirm || borrowOnly)) {
                     // Outside confirm the primary covers the smallest pass; longer ones stay quiet.
                     SessionChoices(ui, onStartSession,
                         title = if (confirm) stringResource(R.string.blocking_gate_pass) else stringResource(R.string.blocking_use_time),
                         skip = if (confirm) null else need)
+                }
+                if (!ui.hardMode && !enough && !confirm && ui.creditMinutes > 0) {
+                    Text(stringResource(R.string.blocking_credit_note), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 SectionTitle(stringResource(R.string.blocking_earn_title))
                 LazyColumn(Modifier.weight(1f)) {
@@ -178,7 +192,7 @@ private fun progress(item: EarnItem.Habit): String =
     stringResource(R.string.blocking_habit_progress, item.day.done, item.day.required)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int) {
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
         Row(
@@ -211,8 +225,11 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                 style = MaterialTheme.typography.bodyMedium, color = p.secondary)
         } else {
             // The headline already states the balance when there is enough; only add it when it is the shortfall.
-            if (!enough) Text(pluralStringResource(R.plurals.blocking_balance, balance, balance),
-                style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+            if (!enough) {
+                Text(pluralStringResource(R.plurals.blocking_balance, balance, balance),
+                    style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+                if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
+            }
             DrainRuler(balance, need, Modifier.padding(top = 4.dp))
             // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
             DrainScale(need)
@@ -221,7 +238,7 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
 }
 
 @Composable
-private fun GateHeader(target: String, gate: GateInfo, balance: Int) {
+private fun GateHeader(target: String, gate: GateInfo, balance: Int, credit: Int) {
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
         Row(
@@ -239,6 +256,7 @@ private fun GateHeader(target: String, gate: GateInfo, balance: Int) {
             else stringResource(R.string.blocking_gate_rate_line, rateLabel(gate.ratePct), gate.realMinutes),
             color = p.secondary,
         )
+        if (gate.balance <= 0 && credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
     }
 }
 
@@ -254,9 +272,9 @@ private fun rateLabel(pct: Int): String = when (pct) {
 private fun SessionChoices(ui: LockedUi, onStart: (Int) -> Unit, title: String = stringResource(R.string.blocking_use_time), skip: Int? = null) {
     when {
         ui.hardMode -> Unit
-        ui.balanceMinutes <= 0 -> Unit
+        ui.balanceMinutes + ui.creditMinutes <= 0 -> Unit
         else -> {
-            val all = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, ui.balanceMinutes, ui.unlockCapMin)
+            val all = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, ui.balanceMinutes + ui.creditMinutes, ui.unlockCapMin)
             val shown = (all.dropLast(1).take(2) + all.last()).distinct().filter { it != skip }
             if (shown.isNotEmpty()) {
                 SectionTitle(title)

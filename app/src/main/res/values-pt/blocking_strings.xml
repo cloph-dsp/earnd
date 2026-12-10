@@ -34,6 +34,9 @@
     <string name="blocking_have_headline">Saldo: %1$d min</string>
     <string name="blocking_bedtime_headline">Hora de descansar</string>
     <string name="blocking_open_pass">Abrir %1$s (%2$d min)</string>
+    <string name="blocking_open_on_credit">Abrir %1$s (pedir %2$d min)</string>
+    <string name="blocking_credit_left">%1$d min de crédito</string>
+    <string name="blocking_credit_note">O crédito é pago com os próximos minutos que ganhares.</string>
     <string name="blocking_open_gate">Abrir %1$s</string>
     <string name="blocking_checkin_primary">Registar: %1$s</string>
     <string name="blocking_checkin_primary_min">Registar: %1$s (+%2$d min)</string>

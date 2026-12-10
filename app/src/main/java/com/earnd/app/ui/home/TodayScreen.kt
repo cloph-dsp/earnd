@@ -131,7 +131,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val shownCore = if (settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) shownHabits else shownHabits.filterNot { it.habit.bonus }
     val allDone = core.isNotEmpty() && core.all(doneOf)
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
-        loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0, minutesExpiringNext = balance?.minutesExpiringNext ?: 0)
+        loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0, creditMin = balance?.credit ?: 0, minutesExpiringNext = balance?.minutesExpiringNext ?: 0)
     val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true
 
     val nags by remember { sl.db.nagStateDao().observeAll() }.collectAsState(initial = emptyList())
@@ -276,12 +276,18 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     state = bank,
                     onSpend = { m ->
                         launchUi {
-                            val r = sl.timeBank.spend(m)
+                            val r = sl.timeBank.open(m)
                             if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
                         }
                     },
                     onStop = { launchUi { sl.timeBank.endSession() } },
                     onAllDoneUnlock = { launchUi { sl.timeBank.startAllDoneUnlock() } },
+                    onOpen = { m ->
+                        launchUi {
+                            val r = sl.timeBank.open(m)
+                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
+                        }
+                    },
                 )
                 if (inBedtime && session == null) {
                     TextButton(onClick = {

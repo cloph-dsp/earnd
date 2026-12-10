@@ -58,6 +58,14 @@
     <string name="stats_check_ins">check-ins</string>
     <string name="stats_tasks">tasks</string>
     <string name="stats_section_earned_spent">Earned and spent</string>
+    <string name="stats_section_paid_by">What paid for it</string>
+    <string name="stats_paid_hint">This week\'s banked minutes, by source.</string>
+    <string name="stats_paid_tasks">Tasks</string>
+    <string name="stats_paid_comeback">Comeback</string>
+    <string name="stats_paid_borrowed">Borrowed</string>
+    <string name="stats_paid_other">Other habits</string>
+    <string name="stats_paid_min">%1$d min</string>
+    <string name="stats_expired_unused">%1$d min expired unused this week</string>
     <string name="stats_section_done_per_day">Done per day</string>
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>

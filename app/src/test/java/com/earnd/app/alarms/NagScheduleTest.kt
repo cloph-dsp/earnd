@@ -26,7 +26,14 @@ class NagScheduleTest {
         assertEquals(due + min(10), NagSchedule.next(st(), null, due, z, quiet))
         val last = due + min(10)
         assertEquals(last + min(15), NagSchedule.next(st(1, last), null, last, z, quiet))
-        assertEquals(last + min(240), NagSchedule.next(st(20, last), null, last, z, quiet))
+        assertEquals(last + min(90), NagSchedule.next(st(5, last), null, last, z, quiet))
+    }
+
+    @Test fun sixUnansweredNagsFallToTheDailyDigest() {
+        val last = due + min(10)
+        assertEquals(last + min(90), NagSchedule.next(st(5, last), null, last, z, quiet))
+        val digest = utc(LocalDateTime.of(2026, 3, 5, 8, 0))
+        assertEquals(digest, NagSchedule.next(st(6, last), null, last, z, quiet))
     }
 
     @Test fun partialProgressRestartsTheLadder() {

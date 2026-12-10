@@ -31,6 +31,7 @@
     <string name="settings_sum_resets_weekly">Reposição semanal</string>
     <string name="settings_sum_expires_after">Expira após %1$d h</string>
     <string name="settings_sum_min_per_habit">%1$d min por hábito</string>
+    <string name="settings_sum_credit">%1$d min de crédito</string>
     <string name="settings_sum_day_starts">Início do dia %1$s</string>
     <string name="settings_sum_day_starts_weekend">Início do dia %1$s, fins de semana %2$s</string>
     <string name="settings_sum_bedtime">Hora de deitar %1$s-%2$s</string>
@@ -84,6 +85,10 @@
     <string name="settings_bank_week_starts">Início da semana</string>
     <string name="settings_bank_unlocking_section">Desbloqueio</string>
     <string name="settings_bank_all_done_unlock">Abrir tudo quando os hábitos de hoje estiverem feitos</string>
+    <string name="settings_bank_credit_label">Crédito quando o banco está vazio</string>
+    <string name="settings_bank_credit_off">Nenhum</string>
+    <string name="settings_bank_credit_min">%1$d min</string>
+    <string name="settings_bank_credit_helper">Só no modo contínuo. O banco pode adiantar até estes minutos ainda não ganhos, nunca mais, e os próximos minutos ganhos pagam-no primeiro.</string>
     <string name="settings_bank_rewards_section">Recompensas predefinidas</string>
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>
     <string name="settings_bank_paid_each">Com cada registo</string>

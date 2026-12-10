@@ -35,7 +35,7 @@ enum class Priority { NONE, LOW, MEDIUM, HIGH }
 enum class AlarmStyle { SILENT, NOTIFICATION, FULL_SCREEN }
 enum class NagMode { OFF, PROGRESSIVE, FIXED }
 enum class OwnerKind { TASK, HABIT }
-enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST }
+enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW }
 enum class ResetPeriod { DAILY, WEEKLY }
 enum class AppRule { LEISURE, ALLOWED }   // user-chosen; essentials are hardcoded, never stored
 
@@ -136,7 +136,8 @@ data class UnlockSessionEntity(
     val startedAt: Long,
     val plannedEndAt: Long,
     val endedAt: Long? = null,
-    val reason: String,              // "spend", "all_done", "bedtime_grace"
+    val reason: String,              // "spend", "all_done", "bedtime_grace", "grace"
+  val borrowedMinutes: Int = 0,    // part paid by bank credit; repaid first on an early end
 )
 
 @Entity(tableName = "app_rule")
@@ -213,7 +214,9 @@ class SettingsRepository(dao: SettingDao) {
 ```kotlin
 interface Clock { fun now(): Long; fun zone(): ZoneId }   // SystemClock impl; fake in tests
 
-data class Balance(val minutes: Int, val periodKey: Long, val resetsAt: Long)
+data class Balance(val minutes: Int, val periodKey: Long, val resetsAt: Long?,
+                   val nextExpiryAt: Long? = null, val minutesExpiringNext: Int = 0,
+                   val debt: Int = 0, val credit: Int = 0)
 sealed interface SpendResult { data class Started(val session: UnlockSessionEntity) : SpendResult
   data class Refused(val reason: String) : SpendResult }
 
@@ -223,6 +226,7 @@ class TimeBank(ledger: LedgerDao, sessions: SessionDao, settings: SettingsReposi
   suspend fun earn(minutes: Int, kind: LedgerKind, sourceKind: OwnerKind?, sourceId: Long?): Long
   suspend fun reverse(sourceKind: OwnerKind, sourceId: Long)       // undo of a check-in / task
   suspend fun spend(minutes: Int): SpendResult                    // refused in hard mode / no balance
+  suspend fun open(requested: Int): SpendResult                   // bank first, then credit up to borrowCapMin
   suspend fun startSession(minutes: Int, reason: String): SpendResult
   suspend fun endSession(now: Long = clock.now())                 // refunds unused minutes when ended early
   fun observeActiveSession(): Flow<UnlockSessionEntity?>
