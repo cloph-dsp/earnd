@@ -61,7 +61,9 @@ tier.
   cannot cover a session, but total debt never exceeds the cap and the next earnings pay it before anything
   banks. Credit is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). Undone check-ins
   whose minutes were already spent share the same debt bucket. A session records `borrowedMinutes`, so ending it
-  early repays credit before returning anything to a lot.
+  early repays credit before returning anything to a lot. Leaving rolling keeps the debt dormant (earnings there
+  bank normally) and returning to rolling pays it from the carried minutes first, so switching the reset mode
+  cannot wipe the loan.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
 - Tasks earn minutes only if the task has a reward set (default reward configurable); tasks never lock

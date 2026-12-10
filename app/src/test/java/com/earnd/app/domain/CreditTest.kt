@@ -16,7 +16,7 @@ import java.time.LocalDateTime
 class CreditTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
 
-    private fun env(cap: Int = 15): Pair<TimeBank, SettingsRepository> {
+    private fun env(): Pair<TimeBank, SettingsRepository> {
         val settings = SettingsRepository(FakeSettingDao(), clock)
         return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
     }
@@ -84,6 +84,33 @@ class CreditTest {
         assertTrue(bank.open(5) is SpendResult.Started)
         assertEquals(5, bank.balance().minutes)
         assertEquals(0, bank.balance().debt)
+    }
+
+    @Test fun endingAPartiallyBorrowedPassRefundsTheBankedPart() = kotlinx.coroutines.runBlocking {
+        val (bank, _) = env()
+        bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        bank.open(10) // 5 banked + 5 credit
+        clock.advanceMin(2)
+        bank.endSession()
+        assertEquals(3, bank.balance().minutes)
+        assertEquals(0, bank.balance().debt)
+        assertEquals(15, bank.balance().credit)
+    }
+
+    @Test fun leavingRollingCannotResetTheCreditLine() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.open(15)
+        assertEquals(15, bank.balance().debt)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        assertEquals(0, bank.balance().credit)
+        assertTrue(bank.open(5) is SpendResult.Refused)
+        // Daily earnings bank normally; the debt waits for rolling, where it is paid from the carry first.
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertEquals(10, bank.balance().minutes)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        assertEquals(0, bank.balance().minutes)
+        assertEquals(5, bank.balance().debt)
+        assertEquals(10, bank.balance().credit)
     }
 
     @Test fun hardModeRefusesWithoutEndingTheActivePass() = kotlinx.coroutines.runBlocking {
