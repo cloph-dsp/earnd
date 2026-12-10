@@ -28,8 +28,10 @@ import com.earnd.app.domain.Charging
 import com.earnd.app.domain.CountRules
 import com.earnd.app.domain.Counted
 import com.earnd.app.domain.ForegroundRules
+import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.domain.MeterIdle
 import com.earnd.app.domain.OverlayMath
+import com.earnd.app.domain.PassIdle
 import com.earnd.app.domain.meterActiveFor
 import com.earnd.app.domain.streakDelta
 import com.earnd.app.domain.WinInfo
@@ -181,10 +183,20 @@ class GuardAccessibilityService : AccessibilityService() {
         val pkgName = event.packageName?.toString()
         if (event.eventType in TOUCH_EVENTS) {
             val elapsed = elapsedNow()
-            val wasIdle = !MeterIdle.counting(elapsed, lastTouch, MeterIdle.passive(foregroundPkg))
+            val counting = MeterIdle.counting(elapsed, lastTouch, MeterIdle.passive(foregroundPkg))
+            val wasIdle = !counting
             lastTouch = elapsed
-            // A pause ended: resume at once instead of waiting for the next tick.
-            if (wasIdle) schedule(force = true)
+            if (wasIdle) {
+                // The pause just ended: a bought SPEND pass left idling ends now and refunds its unused minutes.
+                scope.launch {
+                    val active = attempt { ServiceLocator.timeBank.activeSession() }.getOrNull()
+                    if (PassIdle.shouldEnd(active?.reason == SessionReason.SPEND, counting)) {
+                        attempt { ServiceLocator.timeBank.endSession() }
+                    }
+                }
+                // A pause ended: resume at once instead of waiting for the next tick.
+                schedule(force = true)
+            }
             return
         }
         val pkg = pkgName ?: return

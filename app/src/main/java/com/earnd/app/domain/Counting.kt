@@ -102,6 +102,11 @@ object MeterIdle {
         passive || lastTouch == null || now - lastTouch < graceMs
 }
 
+/** Pure rule for OPEN-1: a bought SPEND pass idling on the table ends (refunding unused minutes); ALL_DONE and counting sessions never end this way. */
+object PassIdle {
+    fun shouldEnd(isSpend: Boolean, counting: Boolean): Boolean = isSpend && !counting
+}
+
 object OverlayMath {
     const val LOW_MS = 120_000L
 

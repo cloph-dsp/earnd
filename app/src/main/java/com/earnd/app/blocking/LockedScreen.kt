@@ -10,7 +10,6 @@ import com.earnd.app.ui.theme.DrainRuler
 import com.earnd.app.ui.theme.DrainScale
 import com.earnd.app.domain.UnlockCap
 import com.earnd.app.ui.theme.Earnd
-import com.earnd.app.ui.theme.RowDivider
 import com.earnd.app.ui.theme.Chamfer
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.QuietButton
@@ -31,13 +30,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Bedtime
 import com.earnd.app.ui.theme.FilledTonalButton
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -104,13 +102,17 @@ fun LockedScreen(
     // The primary action stays earning while the balance itself can pay; credit offers the way out below it.
     val enough = !ui.hardMode && ui.balanceMinutes >= need
     val shortfall = (need - ui.balanceMinutes).coerceAtLeast(0)
-    // Most-ignored pending habit first (comeback misses), then any other earnable item.
+    // The one earn row (absent at bedtime): most-ignored pending habit first, else the first earnable item — regardless of enough/confirm.
     val habitsPending = ui.items.filterIsInstance<EarnItem.Habit>().sortedByDescending { it.day.comebackMissed }
-    val primary: EarnItem? = if (confirm || bedtime || enough) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
-    val rest = ui.items.filter { it !== primary }
-    val borrowOnly = !ui.hardMode && primary == null && ui.creditMinutes > 0 && available > 0
+    val earn: EarnItem? = if (bedtime) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
+    // Borrowing is the way out only when there is nothing left to earn and the bank alone cannot pay.
+    val borrowOnly = !ui.hardMode && earn == null && !enough && ui.creditMinutes > 0 && available > 0
     // Credit is refused until the day starts, so with an empty bank the only real way out is the start.
-    val wakeOnly = ui.wakePending && !ui.hardMode && primary == null && ui.balanceMinutes < need
+    val wakeOnly = ui.wakePending && !ui.hardMode && ui.balanceMinutes < need
+    // Explicit colours: never the theme default (another lane is changing it to neutral).
+    val p = Earnd.palette
+    val amberColors = ButtonDefaults.buttonColors(containerColor = p.amberFill, contentColor = p.onAmber)
+    val neutralColors = ButtonDefaults.buttonColors(containerColor = p.line, contentColor = p.text)
     val shownBalance = animatedBalance(ui.balanceMinutes)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -124,36 +126,54 @@ fun LockedScreen(
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
             }
+            if ((cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) && ui.attemptsToday > 0) {
+                Text(stringResource(R.string.blocking_attempts_today, ui.attemptsToday),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (bedtime) {
                 FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace)) }
                 Spacer(Modifier.weight(1f))
             } else {
                 if (ui.hardMode && !confirm) Text(stringResource(R.string.blocking_hard_mode_note),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Exactly one earn row; with nothing to earn, one muted line replaces it.
+                when (val e = earn) {
+                    is EarnItem.Habit -> EarnRow(e.day.habit.name, habitDetail(e), e.minutes,
+                        photo = e.needsPhoto) { onCheckIn(e) }
+                    is EarnItem.Task -> EarnRow(e.title,
+                        if (e.overdue) stringResource(R.string.blocking_task_overdue) else
+                            stringResource(R.string.blocking_task_today), e.minutes, photo = false) { onTask(e) }
+                    null -> Text(stringResource(R.string.blocking_nothing_to_earn),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 when {
-                    primary is EarnItem.Habit -> Button({ onCheckIn(primary) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(if (primary.minutes > 0)
-                            stringResource(R.string.blocking_checkin_primary_min, primary.day.habit.name, primary.minutes)
-                        else stringResource(R.string.blocking_checkin_primary, primary.day.habit.name))
+                    confirm -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onOpen, Modifier.weight(1f).height(56.dp), colors = amberColors) {
+                            Text(stringResource(R.string.blocking_open_gate, target))
+                        }
+                        OutlinedButton(onHome, Modifier.weight(1f).height(56.dp)) {
+                            Text(stringResource(R.string.blocking_go_home))
+                        }
                     }
-                    primary is EarnItem.Task -> Button({ onTask(primary) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.blocking_complete_primary, primary.title, primary.minutes))
-                    }
-                    confirm -> Button(onOpen, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.blocking_open_gate, target))
-                    }
-                    wakeOnly -> Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    wakeOnly -> Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = amberColors) {
                         Text(stringResource(R.string.blocking_start_day))
                     }
-                    borrowOnly -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        Text(stringResource(R.string.blocking_open_on_credit, need, shortfall))
-                    }
-                    enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = neutralColors) {
                         Text(stringResource(R.string.blocking_open_pass, target, need))
                     }
+                    borrowOnly -> {
+                        Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = neutralColors) {
+                            Text(stringResource(R.string.blocking_open_on_credit, need, shortfall))
+                        }
+                        Text(stringResource(R.string.blocking_credit_receipt, ui.creditMinutes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    // Insufficient with an earnable item: the earn row above is the only large action.
                 }
                 if (!ui.hardMode && (enough || confirm || borrowOnly)) {
-                    // Outside confirm the primary covers the smallest pass; longer ones stay quiet.
+                    // Outside confirm the pass button covers the smallest pass; longer ones stay quiet.
                     SessionChoices(ui, onStartSession,
                         title = if (confirm) stringResource(R.string.blocking_gate_pass) else stringResource(R.string.blocking_use_time),
                         skip = if (confirm) null else need)
@@ -164,44 +184,25 @@ fun LockedScreen(
                     Text(stringResource(R.string.blocking_using_reserve, fromReserve),
                         style = MaterialTheme.typography.bodySmall, color = Earnd.palette.amber)
                 }
-                if (!ui.hardMode && !enough && !confirm && ui.creditMinutes > 0) {
-                    Text(stringResource(R.string.blocking_credit_note), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                SectionTitle(stringResource(R.string.blocking_earn_title))
-                LazyColumn(Modifier.weight(1f)) {
-                    if (rest.isEmpty()) item {
-                        Text(stringResource(R.string.blocking_nothing_to_earn),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    items(rest, key = { it.key() }) { item ->
-                        when (item) {
-                            is EarnItem.Habit -> EarnRow(item.day.habit.name, progress(item), item.minutes,
-                                photo = item.needsPhoto) { onCheckIn(item) }
-                            is EarnItem.Task -> EarnRow(item.title,
-                                if (item.overdue) stringResource(R.string.blocking_task_overdue) else
-                                    stringResource(R.string.blocking_task_today), item.minutes, photo = false) { onTask(item) }
-                        }
-                        RowDivider()
-                    }
-                }
+                Spacer(Modifier.weight(1f))
             }
-            TextButton(onHome, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.blocking_go_home), color = Earnd.palette.secondary)
+            if (!confirm) {
+                TextButton(onHome, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(stringResource(R.string.blocking_go_home), color = Earnd.palette.secondary)
+                }
             }
         }
     }
 }
 
-private fun EarnItem.key(): String = when (this) {
-    is EarnItem.Habit -> "h${day.habit.id}"
-    is EarnItem.Task -> "t$id"
-}
-
 @Composable
 private fun progress(item: EarnItem.Habit): String =
     stringResource(R.string.blocking_habit_progress, item.day.done, item.day.required)
+
+/** The user's own cue line if set, else today's progress. */
+@Composable
+private fun habitDetail(item: EarnItem.Habit): String =
+    item.day.habit.reminderMessage?.takeIf { it.isNotBlank() } ?: progress(item)
 
 @Composable
 private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false) {
@@ -313,12 +314,6 @@ private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean,
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = p.secondary)
-        }
-        Num(stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber)
-        Spacer(Modifier.padding(6.dp))
         if (photo) {
             Icon(Icons.Outlined.CameraAlt, contentDescription = stringResource(R.string.blocking_check_in),
                 tint = p.amber, modifier = Modifier.size(16.dp))
@@ -326,6 +321,12 @@ private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean,
             // Same outline the task lists draw: the amber "+N" numeral already says this pays.
             Checkbox(false, null)
         }
+        Spacer(Modifier.padding(6.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = p.secondary)
+        }
+        Num(stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber)
     }
 }
 

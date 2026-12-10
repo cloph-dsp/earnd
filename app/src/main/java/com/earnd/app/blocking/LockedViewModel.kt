@@ -38,12 +38,34 @@ data class LockedUi(
     /** Minutes kept back from expiry; a pass that needs them spends them last. */
     val reserveMinutes: Int = 0,
     val items: List<EarnItem> = emptyList(),
+    /** Lock-screen shows today (NO_BALANCE/BEDTIME only); information only, charges nothing. */
+    val attemptsToday: Int = 0,
 )
+
+/** Day-keyed attempt count, process-lifetime (one shared instance in [LockedViewModel]'s companion). */
+class DayAttemptCounter {
+    private var day: Long = Long.MIN_VALUE
+    private var count = 0
+
+    @Synchronized fun hit(epochDay: Long): Int {
+        if (epochDay != day) { day = epochDay; count = 0 }
+        return ++count
+    }
+
+    @Synchronized fun current(epochDay: Long): Int = if (epochDay == day) count else 0
+}
 
 class LockedViewModel(val cause: BlockCause) : ViewModel() {
     private val bank = ServiceLocator.timeBank
     private val habits = ServiceLocator.habitService
     private val tasks = ServiceLocator.taskService
+
+    init {
+        // One hit per lock-screen showing, lock causes only — never the CONFIRM gate.
+        if (cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) {
+            attempts.hit(ServiceLocator.clock.today().toEpochDay())
+        }
+    }
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
@@ -76,6 +98,7 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
         LockedUi(
             balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
+            attemptsToday = attempts.current(today),
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
@@ -115,5 +138,7 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
         /** Sessions the lock screen offers, filtered to what the balance allows. */
         val SESSION_CHOICES = listOf(5, 10, 15, 30, 60)
 
+        /** Shared for the process lifetime: each new lock-screen VM adds one hit. */
+        val attempts = DayAttemptCounter()
     }
 }

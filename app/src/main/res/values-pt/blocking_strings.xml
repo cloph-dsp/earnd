@@ -37,7 +37,9 @@
     <string name="blocking_have_headline">Saldo: %1$d min</string>
     <string name="blocking_bedtime_headline">Hora de descansar</string>
     <string name="blocking_open_pass">Abrir %1$s (%2$d min)</string>
-    <string name="blocking_using_reserve">Este passe gasta %1$d min da tua reserva.</string>
+    <string name="blocking_using_reserve">Este passe gasta %1$d min da tua reserva — minutos teus salvados de lotes expirados.</string>
+    <string name="blocking_attempts_today">Tentativa %1$d hoje</string>
+    <string name="blocking_credit_receipt">Pede até %1$d min emprestados — os próximos ganhos pagam primeiro; a dívida sobrevive à mudança de período.</string>
     <string name="blocking_open_on_credit">Abrir %1$s (pedir %2$d min)</string>
     <string name="blocking_credit_left">%1$d min de crédito</string>
     <string name="blocking_credit_note">O crédito é pago com os próximos minutos que ganhares.</string>
