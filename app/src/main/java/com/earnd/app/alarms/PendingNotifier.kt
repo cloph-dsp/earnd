@@ -34,7 +34,9 @@ class PendingNotifier(private val context: Context) {
             return
         }
         val states = ServiceLocator.db.nagStateDao().all()
-        val digest = states.isNotEmpty() && states.filter { it.dueAt <= now }.all { NagSchedule.isDigest(it, now) }
+        val digest = states.isNotEmpty() && states.filter { it.dueAt <= now }.all {
+            NagSchedule.isDigest(it, now) || it.nagCount >= NagSchedule.DIGEST_AFTER_NAGS
+        }
         val needsApp = items.filter { it.ownerKind == com.earnd.app.data.entity.OwnerKind.HABIT && AlarmsModule.actions.needsApp(it.ownerKind, it.ownerId) }
             .map { it.ownerId }.toSet()
         nm.notify(AlarmKeys.NOTIF_PENDING, build(items, alert, digest, quiet, needsApp, offDay, capped))
