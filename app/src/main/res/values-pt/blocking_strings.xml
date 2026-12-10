@@ -22,6 +22,7 @@
     <string name="blocking_grace">Dois minutos para concluir</string>
     <string name="blocking_hard_mode_note">Modo rígido: as apps abrem depois de feitos os hábitos de hoje.</string>
     <string name="blocking_not_enough">Tempo guardado insuficiente.</string>
+    <string name="blocking_wake_gate_note">O crédito espera que comeces o dia.</string>
     <string name="blocking_grace_used">A tolerância desta noite já foi usada.</string>
     <string name="blocking_not_bedtime">A hora de deitar terminou.</string>
     <string name="blocking_try_again">Não funcionou. Tentar novamente.</string>
@@ -50,6 +51,6 @@
     <string name="wake_gate_title">O dia ainda não começou.</string>
     <string name="wake_gate_body">Os hábitos com hora ficam calados até começares o dia. Os definidos a partir do acordar contam desse momento.</string>
     <string name="wake_gate_start">Começar o dia</string>
-    <string name="wake_gate_later">Ainda não</string>
-    <string name="wake_gate_note">Este ecrã volta a aparecer ao desbloquear.</string>
+    <string name="wake_gate_later">Agora não</string>
+    <string name="wake_gate_note">Podes adiar. Este ecrã volta ao desbloquear.</string>
 </resources>

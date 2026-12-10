@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -21,25 +23,31 @@ import com.earnd.app.domain.DateTimeFormats
 import com.earnd.app.domain.today
 import com.earnd.app.ui.theme.Button
 import com.earnd.app.ui.theme.Earnd
-import com.earnd.app.ui.theme.Num
+
 import com.earnd.app.ui.theme.QuietButton
 import com.earnd.app.ui.theme.Wordmark
 
 /** The morning gate: one calm screen between unlocking the phone and beginning the day. */
 @Composable
-fun WakeGateScreen(now: Long, onStart: () -> Unit, onDismiss: () -> Unit) {
+fun WakeGateScreen(onStart: () -> Unit, onDismiss: () -> Unit) {
     val clock = ServiceLocator.clock
     val p = Earnd.palette
+    // The gate can sit open across midnight; the meta line must not lie about the time.
+    val now by produceState(clock.now()) {
+        while (true) {
+            value = clock.now()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 32.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp)) {
             Wordmark()
-            Spacer(Modifier.height(40.dp))
-            Num(DateTimeFormats.current.formatTime(now, clock.zone()), color = p.text, style = MaterialTheme.typography.displayMedium)
+            Spacer(Modifier.height(24.dp))
+            // One meta line: the time is context, not a hero. The statement below owns the screen.
             Text(
-                DateTimeFormats.current.formatDate(clock.today()),
+                "${DateTimeFormats.current.formatDate(clock.today())} · ${DateTimeFormats.current.formatTime(now, clock.zone())}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = p.muted,
-                modifier = Modifier.padding(top = 4.dp),
             )
             Spacer(Modifier.weight(1f))
             Text(
@@ -68,8 +76,8 @@ fun WakeGateScreen(now: Long, onStart: () -> Unit, onDismiss: () -> Unit) {
                 Text(
                     stringResource(R.string.wake_gate_note),
                     style = MaterialTheme.typography.bodySmall,
-                    color = p.muted,
-                    modifier = Modifier.padding(top = 2.dp),
+                    color = p.secondary,
+                    modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }

@@ -150,6 +150,14 @@ class AlarmRingService : Service() {
         /** The item that is ringing right now, if any. */
         fun ringingOwner(): Pair<OwnerKind, Long>? = ringing
 
+        /** Drops a ring notification left behind by a process that died mid-ring. */
+        fun sweepStaleNotification(context: Context) {
+            if (ringing != null) return
+            runCatching {
+                context.getSystemService(NotificationManager::class.java).cancel(AlarmKeys.NOTIF_RING)
+            }
+        }
+
         /** Starts ringing. Returns false if the system refused to start the service. */
         fun start(context: Context, kind: OwnerKind, id: Long, label: String, timeoutMs: Long = 0): Boolean = runCatching {
             val i = Intent(context, AlarmRingService::class.java).putOwner(kind, id)

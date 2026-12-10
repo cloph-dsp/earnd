@@ -66,7 +66,10 @@ tier.
   made outside rolling. Leaving rolling keeps the debt visible and dormant (earnings there bank normally);
   returning to rolling collects it from the carried minutes, except the share a running pass repays when it ends.
   Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure counts advances only).
-- Habit flag "Reward beyond target" (default on = +50 % overflow rule). Off: check-ins beyond `timesPerDay` are
+  Credit waits for the day: with the wake gate on and the day not started, `open()` refuses with
+  `wake_gate_pending` and the balance reports no credit line. Banked minutes still spend normally.
+- Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit
+  actually reaches +50 %). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
 - Tasks earn minutes only if the task has a reward set (default reward configurable); tasks never lock
   the phone on their own.
@@ -78,8 +81,11 @@ tier.
 - Check-in: quick tap, or photo-required (camera capture is the commitment device; no AI verification).
 - Undo a check-in (reverses the minutes it earned).
 - History per habit; streaks kept minimal (no heavy gamification).
-- Timed focus habits (optional focus length, 1-240 min, e.g. "Read 20 min"): the check-in becomes
-  "Start N min". Starting opens a full-screen timer (habit name, countdown, progress ring, Cancel; also
+- Timed focus habits (optional focus length, 1-240 min, e.g. "Read 20 min"): the row's chip becomes
+  "Start N min" and the timer's completion is the check-in. The row's tick still records a session done
+  away from the phone (the tick means "this happened", the chip means "run it now"); with several
+  lengths the tick asks which one. Starting opens a full-screen timer (habit name, countdown, progress
+  ring, Cancel; also
   over the lock screen). While it runs every app except Earnd, essentials (dialer/in-call, SMS, emergency,
   maps, system UI) and the user's always-open apps is sent back to the timer; the launcher and Settings
   are too. Unlock sessions are suspended meanwhile. Cancel asks first ("Cancel and lose 12 min of
@@ -112,6 +118,9 @@ tier.
   per-task alarm settings (see §5). Completing a recurring task creates the next occurrence.
 - Overdue recurring tasks never get stuck: an unfinished past occurrence of a recurring task rolls
   forward automatically to the next valid occurrence.
+- Focusing on a task pays at most one minute per focused minute (`min(rewardMinutes, focus length)`),
+  and never completes it; the reward is judged worth having, not a way to cash a long reward with a
+  one-minute timer.
 - Views: Overdue, Today, Upcoming, No date, Completed.
 
 ## 5. Alarms and nagging (ADHD-specific, learned from years of failed systems)
@@ -142,8 +151,11 @@ tier.
   45, 60), with the usual "minutes before" offsets subtracting from it. Those reminders are anchored to the
   stored start moment, so they survive reboots and only fire on a day that was actually started.
 - Tasks with explicit due times are untouched: they are commitments, not morning habits.
-- The gate is on by default, is skipped on vacation and off days, and turning it off is a weakening in hard
-  mode. The Today screen shows a "The day has not started" row with a Start action while it is pending.
+- The gate is on by default, is skipped on vacation and off days, during a phone call, and while an Earnd
+  alarm rings; turning it off is a weakening in hard mode. A settings document written before the gate
+  existed restores with it off, so an upgrade never blocks on a question the user never chose. The Today
+  screen shows a "The day has not started" row with a Start action while it is pending, and credit waits
+  for the start (see §2).
 
 ## 6. Widgets
 - (The 1x1 lock widget was removed; the overlay and the Today card show the balance.)

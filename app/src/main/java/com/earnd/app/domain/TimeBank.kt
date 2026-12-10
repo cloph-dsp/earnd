@@ -47,6 +47,8 @@ object RefuseReason {
     const val INVALID = "invalid_minutes"
     const val NOT_BEDTIME = "not_bedtime"
     const val GRACE_USED = "grace_used"
+    /** Credit is unavailable until the day is started: borrowing in bed is the habit the gate exists to break. */
+    const val WAKE_GATE = "wake_gate_pending"
 }
 
 /**
@@ -75,7 +77,8 @@ class TimeBank(
                 } else {
                     val now = clock.now()
                     val key = periodKey(s, now)
-                    ledger.observeSum(key).map { Balance(it ?: 0, key, resetsAt(s, now)) }
+                    // Re-read through balance() so a debt carried over from rolling stays visible.
+                    ledger.observeSum(key).map { balance(now) }
                 }
             }
 
@@ -88,10 +91,18 @@ class TimeBank(
             val owed = debt()
             return Balance(
                 ExpiryLedger.balance(lots, now), key, null, next?.at, next?.minutes ?: 0, owed,
-                credit = (s.borrowCapMin - owed).coerceAtLeast(0),
+                credit = if (gatePending(s, now)) 0 else (s.borrowCapMin - owed).coerceAtLeast(0),
             )
         }
         return Balance(ledger.sum(key), key, resetsAt(s, now), debt = debt())
+    }
+
+    /** The gate is due: no credit is offered before the user says the day has begun. */
+    private fun gatePending(s: Settings, now: Long): Boolean {
+        if (!s.wakeGate) return false
+        val today = clock.localDate(now).toEpochDay()
+        if (s.onVacation(today) || s.onOffDay(today)) return false
+        return !WakeDay.started(s, clock, now)
     }
 
     private suspend fun debt(): Int = settings.rawGet(DEBT_KEY)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -205,14 +216,17 @@ class TimeBank(
         if (capped <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
         val key = periodKey(s, now)
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
+        val gatePending = gatePending(s, now)
         var banked = (if (rolling) ExpiryLedger.balance(lots(now), now) else ledger.sum(key)).coerceAtLeast(0)
-        var borrowable = if (rolling) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
+        var borrowable = if (rolling && !gatePending) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
         // Refuse before ending a running pass: nothing is destroyed when the tap cannot go through.
-        if (banked + borrowable <= 0) return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
+        if (banked + borrowable <= 0) return@run SpendResult.Refused(
+            if (gatePending) RefuseReason.WAKE_GATE else RefuseReason.NOT_ENOUGH,
+        )
         // A running pass returns its unused minutes before the next one is sized; that only adds funds.
         endSessionLocked(now)
         banked = (if (rolling) ExpiryLedger.balance(lots(now), now) else ledger.sum(key)).coerceAtLeast(0)
-        borrowable = if (rolling) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
+        borrowable = if (rolling && !gatePending) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
         val minutes = minOf(capped, banked + borrowable)
         val fromBank = minOf(banked, minutes)
         if (fromBank > 0) {

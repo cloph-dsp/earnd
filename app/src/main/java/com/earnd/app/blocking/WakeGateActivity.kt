@@ -21,7 +21,6 @@ class WakeGateActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ServiceLocator.init(applicationContext)
-        WakeGate.setShowing(true)
         enableEdgeToEdge()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = dismiss()
@@ -29,12 +28,23 @@ class WakeGateActivity : ComponentActivity() {
         setContent {
             EarndTheme {
                 WakeGateScreen(
-                    now = ServiceLocator.clock.now(),
                     onStart = ::startDay,
                     onDismiss = ::dismiss,
                 )
             }
         }
+    }
+
+    // The flag follows what is actually on screen: a gate started behind the keyguard, or one the
+    // system paused, must not block the next unlock from asking again.
+    override fun onResume() {
+        super.onResume()
+        WakeGate.setShowing(true)
+    }
+
+    override fun onPause() {
+        WakeGate.setShowing(false)
+        super.onPause()
     }
 
     override fun onDestroy() {

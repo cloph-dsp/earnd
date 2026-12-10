@@ -41,6 +41,7 @@ object NagTicker {
         override suspend fun doWork(): Result {
             // First, so that a failing nag pass cannot also take the safety net away.
             runCatching { com.earnd.app.notify.Notify.init(applicationContext) } // re-arms the nudge and report if something cleared them
+            runCatching { AlarmRingService.sweepStaleNotification(applicationContext) }
             AlarmsModule.actions.nagPass()
             return Result.success()
         }

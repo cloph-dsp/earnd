@@ -44,13 +44,14 @@ object HabitProgress {
      * Minutes for the next counted check-in given the day's [before] check-ins and the per-check-in
      * [perCheckIn] reward. The first `timesPerDay` check-ins earn in full. Check-ins beyond the
      * target also earn, but the day's total overflow is capped at +50% of the target reward
-     * (`timesPerDay * perCheckIn / 2`), so spamming the button cannot farm minutes.
+     * (`ceil(timesPerDay * perCheckIn / 2)`), so spamming the button cannot farm minutes.
      */
     fun checkInReward(h: HabitEntity, before: List<CheckInEntity>, perCheckIn: Int): Int {
         val n = required(h)
         if (before.size < n) return perCheckIn
         if (!h.overTargetReward) return 0
-        val cap = n * perCheckIn / 2
+        // Round up so a one-a-day habit gets the promised +50%, not +40% from integer truncation.
+        val cap = (n * perCheckIn + 1) / 2
         val extraSoFar = before.sortedBy { it.at }.drop(n).sumOf { it.minutesEarned }
         return minOf(perCheckIn, (cap - extraSoFar).coerceAtLeast(0))
     }

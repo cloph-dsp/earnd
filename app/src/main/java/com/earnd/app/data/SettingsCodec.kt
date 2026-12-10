@@ -114,7 +114,9 @@ internal object SettingsCodec {
             nagCapPerDay = optInt("nagCapPerDay", d.nagCapPerDay)?.coerceIn(0, 20),
             wakeStartDay = optLong("wakeStartDay", d.wakeStartDay),
             wakeStartedAt = optLong("wakeStartedAt", d.wakeStartedAt),
-            wakeGate = bool("wakeGate", d.wakeGate),
+            // An absent key means the document predates the gate (a new install saves nothing): an
+            // upgrade must not put a full-screen question in front of someone who never chose it.
+            wakeGate = bool("wakeGate", if (m.isEmpty()) d.wakeGate else false),
         )
     }
 }

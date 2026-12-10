@@ -317,6 +317,7 @@ private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean,
 private fun refuseText(reason: String): String = when (reason) {
     RefuseReason.HARD_MODE -> stringResource(R.string.blocking_hard_mode_note)
     RefuseReason.NOT_ENOUGH -> stringResource(R.string.blocking_not_enough)
+    RefuseReason.WAKE_GATE -> stringResource(R.string.blocking_wake_gate_note)
     RefuseReason.GRACE_USED -> stringResource(R.string.blocking_grace_used)
     RefuseReason.NOT_BEDTIME -> stringResource(R.string.blocking_not_bedtime)
     else -> stringResource(R.string.blocking_try_again)

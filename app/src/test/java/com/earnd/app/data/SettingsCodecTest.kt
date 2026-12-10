@@ -65,11 +65,14 @@ class SettingsCodecTest {
     }
 
     @Test
-    fun wakeFieldsRoundTripAndDefaultToAnAskedGate() {
-        // An old settings document has no key: the gate is on, the day unstarted.
-        val old = SettingsCodec.decode(emptyMap())
-        assertTrue(old.wakeGate)
-        assertNull(old.wakeStartDay)
+    fun wakeFieldsRoundTripAndAnOldDocumentWakesSilent() {
+        // A document with no rows at all is a brand-new install: the gate is part of the design.
+        val fresh = SettingsCodec.decode(emptyMap())
+        assertTrue(fresh.wakeGate)
+        assertNull(fresh.wakeStartDay)
+        // A document written before the gate existed must not be surprised by it.
+        val old = SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING"))
+        assertFalse(old.wakeGate)
 
         val started = Settings(wakeGate = false, wakeStartDay = 20_000L, wakeStartedAt = 1_700_000_000_000L)
         val back = SettingsCodec.decode(SettingsCodec.encode(started))

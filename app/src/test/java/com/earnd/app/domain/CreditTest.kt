@@ -9,6 +9,7 @@ import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
@@ -17,6 +18,15 @@ class CreditTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
 
     private fun env(): Pair<TimeBank, SettingsRepository> {
+        // A normal day: the gate has been answered, so the credit line is open.
+        val dao = FakeSettingDao().apply {
+            rows.value = mapOf("s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString())
+        }
+        val settings = SettingsRepository(dao, clock)
+        return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
+    }
+
+    private fun unstartedEnv(): Pair<TimeBank, SettingsRepository> {
         val settings = SettingsRepository(FakeSettingDao(), clock)
         return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
     }
@@ -176,5 +186,25 @@ class CreditTest {
         val r = bank.open(5)
         assertTrue(r is SpendResult.Refused && r.reason == RefuseReason.HARD_MODE)
         assertTrue(bank.activeSession(clock.now()) != null)
+    }
+
+    @Test fun borrowingWaitsForTheDayToStart() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = unstartedEnv()
+        assertEquals(0, bank.balance().credit)
+        val refused = bank.open(10)
+        assertTrue(refused is SpendResult.Refused && refused.reason == RefuseReason.WAKE_GATE)
+        assertNull(bank.activeSession(clock.now()))
+        // Starting the day opens the line without touching the cap.
+        settings.update { WakeDay.start(it, clock) }
+        assertEquals(15, bank.balance().credit)
+        assertTrue(bank.open(10) is SpendResult.Started)
+        assertEquals(10, bank.balance().debt)
+    }
+
+    @Test fun bankedMinutesStillSpendBeforeTheDayStarts() = kotlinx.coroutines.runBlocking {
+        val (bank, _) = unstartedEnv()
+        bank.earn(9, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(9) is SpendResult.Started)
+        assertEquals(0, bank.balance().debt)
     }
 }

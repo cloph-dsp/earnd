@@ -28,6 +28,10 @@ class EarndApp : Application() {
         AlarmsModule.start(this, appScope)     // re-plans alarms on task/habit/settings changes
         WidgetRefresher.start(this, appScope)  // refreshes widgets on balance/session/task changes
         WeeklyBackup.ensure(this)              // silent weekly backup into Downloads (idempotent, KEEP policy)
+        appScope.launch {                      // the app must not lie about its own state after a restart
+            runCatching { com.earnd.app.blocking.GuardWatch.check(this@EarndApp) }
+            com.earnd.app.alarms.AlarmRingService.sweepStaleNotification(this@EarndApp)
+        }
         appScope.launch { runCatching { ServiceLocator.focus.restore() } } // finish or re-arm a focus session after restart
     }
 }

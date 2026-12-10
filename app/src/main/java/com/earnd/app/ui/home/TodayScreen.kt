@@ -60,6 +60,7 @@ import com.earnd.app.ui.theme.Checkbox
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.ProgressBar
+import com.earnd.app.ui.theme.QuietButton
 import com.earnd.app.ui.theme.QuietChip
 import com.earnd.app.ui.theme.RowDivider
 import com.earnd.app.ui.theme.Wordmark
@@ -243,6 +244,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             }
             if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
                 item(key = "wake") {
+                    RowDivider()
                     Row(
                         Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -253,9 +255,11 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             color = Earnd.palette.amber,
                             modifier = Modifier.weight(1f),
                         )
-                         QuietChip(stringResource(R.string.home_wake_start), onClick = {
-                             launchUi { sl.settings.update { WakeDay.start(it, sl.clock) } }
-                         })
+                        QuietButton(onClick = {
+                            launchUi { sl.settings.update { WakeDay.start(it, sl.clock) } }
+                        }) {
+                            Text(stringResource(R.string.home_wake_start))
+                        }
                     }
                 }
             }
@@ -406,6 +410,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
 fun refuseText(reason: String): String = when (reason) {
     com.earnd.app.domain.RefuseReason.HARD_MODE -> Str.get(R.string.home_refuse_hard_mode)
     com.earnd.app.domain.RefuseReason.NOT_ENOUGH -> Str.get(R.string.home_refuse_not_enough)
+    com.earnd.app.domain.RefuseReason.WAKE_GATE -> Str.get(R.string.home_refuse_wake_gate)
     com.earnd.app.domain.RefuseReason.GRACE_USED -> Str.get(R.string.home_refuse_grace_used)
     com.earnd.app.domain.RefuseReason.NOT_BEDTIME -> Str.get(R.string.home_refuse_not_bedtime)
     else -> Str.get(R.string.home_refuse_other)

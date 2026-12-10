@@ -77,7 +77,7 @@ class FocusManager(
         return FocusStart.Started(s)
     }
 
-    /** Starts a fixed countdown on [taskId]; finishes pay the task's reward without completing it. */
+    /** Starts a fixed countdown on [taskId]; finishes pay at most one minute per focused minute, without completing it. */
     suspend fun startTask(taskId: Long, minutes: Int): FocusStart {
         completeIfDue()
         running()?.let { return FocusStart.Busy(it.habitId, it.taskId) }
@@ -88,7 +88,8 @@ class FocusManager(
             taskId = taskId,
             startedAt = clock.now(),
             durationMs = minutes * 60_000L,
-            rewardMinutes = t.rewardMinutes?.coerceAtLeast(0),
+            // A short timer must not pay a task's whole reward: 1 focused minute buys 1 minute.
+            rewardMinutes = minOf(t.rewardMinutes ?: 0, minutes).coerceAtLeast(0),
         )
         dao.put(s)
         armAlarm(FocusMath.endAt(s))

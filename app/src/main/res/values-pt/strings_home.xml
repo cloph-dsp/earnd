@@ -71,6 +71,7 @@
     <!-- Refusals -->
     <string name="home_refuse_hard_mode">O modo rígido está ativo, por isso os minutos não podem ser gastos manualmente.</string>
     <string name="home_refuse_not_enough">Ainda não há minutos suficientes guardados.</string>
+    <string name="home_refuse_wake_gate">Começa o dia primeiro; o crédito é para depois.</string>
     <string name="home_refuse_grace_used">A tolerância desta noite já foi usada.</string>
     <string name="home_refuse_not_bedtime">Neste momento não é hora de deitar.</string>
     <string name="home_refuse_other">Não foi possível. Experimentar outra quantidade.</string>

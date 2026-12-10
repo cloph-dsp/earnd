@@ -28,5 +28,6 @@ object WakeDay {
 
     /** Marks the day as started; returning a new [Settings] keeps it reactive and backed up. */
     fun start(s: Settings, clock: Clock, now: Long = clock.now()): Settings =
-        s.copy(wakeStartDay = key(clock, now), wakeStartedAt = now)
+        // A second tap (gate and banner) must not move the anchor the reminders hang from.
+        if (started(s, clock, now)) s else s.copy(wakeStartDay = key(clock, now), wakeStartedAt = now)
 }

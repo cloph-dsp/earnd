@@ -22,6 +22,7 @@
     <string name="blocking_grace">Two minutes to wrap up</string>
     <string name="blocking_hard_mode_note">Hard mode: apps open once today\'s habits are done.</string>
     <string name="blocking_not_enough">Not enough banked time.</string>
+    <string name="blocking_wake_gate_note">Credit waits until you start the day.</string>
     <string name="blocking_grace_used">Tonight\'s grace is used.</string>
     <string name="blocking_not_bedtime">Bedtime is over.</string>
     <string name="blocking_try_again">That didn\'t work. Try again.</string>
@@ -50,6 +51,6 @@
     <string name="wake_gate_title">The day has not started.</string>
     <string name="wake_gate_body">Habits with a clock time stay quiet until you start the day. Habits set after waking count from that moment.</string>
     <string name="wake_gate_start">Start the day</string>
-    <string name="wake_gate_later">Not yet</string>
-    <string name="wake_gate_note">This screen returns when you unlock again.</string>
+    <string name="wake_gate_later">Not now</string>
+    <string name="wake_gate_note">You can put it off. This screen returns on unlock.</string>
 </resources>
