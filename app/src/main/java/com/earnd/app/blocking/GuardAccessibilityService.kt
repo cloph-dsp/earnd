@@ -49,7 +49,9 @@ import kotlinx.coroutines.launch
  */
 class GuardAccessibilityService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // Every assignment goes through the setter, so the alarm ring knows what it would interrupt.
     private var foregroundPkg: String? = null
+        set(v) { field = v; ForegroundTracker.set(v) }
     private var lastUrl: String? = null
     private var lastCheckKey: String? = null
     private var lastCheckAt = 0L

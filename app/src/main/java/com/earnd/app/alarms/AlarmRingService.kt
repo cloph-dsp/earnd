@@ -97,6 +97,11 @@ class AlarmRingService : Service() {
         if (locked && AlarmPermissions.canUseFullScreenIntent(this)) return
         // Unlocked, Android 14+ blocks background activity starts unless the app may draw overlays;
         // without it the full-screen intent shows as a heads-up with Stop / Snooze.
+        // While another app is in front a heads-up is all the alarm should be: opening over a
+        // recording or a call pauses it and costs the user the take.
+        val interactive = getSystemService(PowerManager::class.java).isInteractive
+        val fg = com.earnd.app.blocking.ForegroundTracker.packageName
+        if (!AlarmTakeover.takesOver(interactive, locked, fg, packageName)) return
         runCatching { startActivity(AlarmActivity.intent(this, o.first, o.second)) }
     }
 
