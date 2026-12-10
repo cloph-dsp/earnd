@@ -129,7 +129,8 @@ object OverlayMath {
 
     fun text(ms: Long, pct: Int): String = format(ms) + rateMark(pct).let { if (it.isEmpty()) "" else " $it" }
 
-    fun isLow(ms: Long): Boolean = ms <= LOW_MS
+    /** The paused sentinel ([PAUSED_MS]) is not a countdown, so it is not low. */
+    fun isLow(ms: Long): Boolean = ms >= 0 && ms <= LOW_MS
 
     /** Minutes of unbroken use between nudges. */
     const val STREAK_NUDGE_MIN = 20

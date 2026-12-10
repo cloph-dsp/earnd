@@ -134,6 +134,7 @@ class CountingTest {
     @Test fun overlayWarnings() {
         assertTrue(OverlayMath.isLow(120_000))
         assertFalse(OverlayMath.isLow(120_001))
+        assertFalse(OverlayMath.isLow(OverlayMath.PAUSED_MS))
         assertTrue(OverlayMath.crossedVibrate(61_000, 60_000))
         assertFalse(OverlayMath.crossedVibrate(60_000, 59_000)) // already past
         assertFalse(OverlayMath.crossedVibrate(null, 30_000))
