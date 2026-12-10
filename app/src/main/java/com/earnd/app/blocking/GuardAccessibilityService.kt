@@ -138,10 +138,12 @@ class GuardAccessibilityService : AccessibilityService() {
         val r = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == Intent.ACTION_SCREEN_OFF) scope.launch {
+                    WakeGate.setShowing(false)
                     ServiceLocator.nagEngine.ambient = ServiceLocator.nagEngine.ambient.copy(interactive = false)
                     pauseCounting(System.currentTimeMillis(), elapsedNow())
                 }
                 else {
+                    if (intent.action == Intent.ACTION_USER_PRESENT) scope.launch { WakeGate.maybeShow(this@GuardAccessibilityService) }
                     if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
                         scope.launch {
                             ServiceLocator.nagEngine.ambient = ServiceLocator.nagEngine.ambient.copy(interactive = true)

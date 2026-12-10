@@ -1,7 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug-only components. The test-alarm receiver is reachable only by holders of DUMP (adb shell). -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <application>
+        <!-- Debug only: adb can open the wake gate, which release keeps non-exported. -->
+        <activity
+            android:name=".blocking.WakeGateActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
         <receiver
             android:name=".alarms.DebugAlarmReceiver"
             android:exported="true"

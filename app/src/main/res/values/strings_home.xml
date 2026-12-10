@@ -98,4 +98,6 @@
     <string name="home_backfill_photo_unavailable">Photo check-in isn\'t available for yesterday.</string>
     <string name="home_backfill_focus_unavailable">Focus sessions aren\'t available for yesterday.</string>
     <string name="home_check_in_failed">Couldn\'t save the check-in. Try again.</string>
+    <string name="home_wake_pending">The day has not started</string>
+    <string name="home_wake_start">Start</string>
 </resources>

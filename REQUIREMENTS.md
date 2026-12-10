@@ -132,6 +132,19 @@ tier.
   boot / app update / time or timezone change, prompt for battery-optimization exemption.
 - Works fully offline.
 
+### 5.1 The wake gate (the day starts when the user says so)
+- Waking time is not fixed: the first unlock after 04:00 asks whether the day has begun instead of assuming
+  it has. "Start the day" records the moment; "Not yet" only hides the screen, which returns on the next
+  unlock. A day key with a 04:00 boundary means a 01:00 unlock still belongs to last night.
+- Habit reminders with a clock time stay silent until the day is started, so a 07:00 habit cannot ring over
+  the alarm clock. Starting the day re-plans alarms immediately.
+- A habit reminder may instead be set to N minutes after the day starts ("right after", 3, 5, 10, 15, 30,
+  45, 60), with the usual "minutes before" offsets subtracting from it. Those reminders are anchored to the
+  stored start moment, so they survive reboots and only fire on a day that was actually started.
+- Tasks with explicit due times are untouched: they are commitments, not morning habits.
+- The gate is on by default, is skipped on vacation and off days, and turning it off is a weakening in hard
+  mode. The Today screen shows a "The day has not started" row with a Start action while it is pending.
+
 ## 6. Widgets
 - (The 1x1 lock widget was removed; the overlay and the Today card show the balance.)
 - 1x1 habit widget: one habit; tap checks in.

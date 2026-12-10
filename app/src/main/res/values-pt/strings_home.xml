@@ -100,4 +100,6 @@
     <string name="home_backfill_photo_unavailable">Registo com foto não está disponível para ontem.</string>
     <string name="home_backfill_focus_unavailable">Sessões de foco não estão disponíveis para ontem.</string>
     <string name="home_check_in_failed">Não foi possível guardar o registo. Tenta outra vez.</string>
+    <string name="home_wake_pending">O dia ainda não começou</string>
+    <string name="home_wake_start">Começar</string>
 </resources>

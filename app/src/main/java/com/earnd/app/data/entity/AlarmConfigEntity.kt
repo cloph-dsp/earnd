@@ -21,4 +21,6 @@ data class AlarmConfigEntity(
     val ringSec: Int? = null,
     /** Volume override in percent of the alarm stream; null = global default. */
     val volumePct: Int? = null,
+    /** Habit reminder counted from the moment the day is started; null = the clock time above. */
+    val wakeOffsetMin: Int? = null,
 )

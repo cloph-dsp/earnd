@@ -20,6 +20,7 @@ import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitSchedule
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.today
 import kotlinx.coroutines.sync.Mutex
@@ -46,6 +47,7 @@ class AlarmPlanner(
         val s = settings.current()
         val cfgs = configs.all().associateBy { it.ownerKind to it.ownerId }
         val out = mutableListOf<PlannedAlarm>()
+        val dayStarted = WakeDay.started(s, clock, now)
 
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
@@ -54,12 +56,13 @@ class AlarmPlanner(
         }
         for (h in habits.active()) {
             val cfg = cfgs[OwnerKind.HABIT to h.id] ?: continue
-            val (at, minute) = nextHabitReminder(h, cfg, now) ?: continue
+            val (at, minute) = nextHabitReminder(h, cfg, now, s, dayStarted) ?: continue
             out += PlannedAlarm(OwnerKind.HABIT, h.id, at, cfg.style, PlannedAlarm.habitReminder(minute))
         }
         nag.earliestNagAt()?.let { at ->
             val state = nagStates.all().filter { it.nextNagAt == at }.minByOrNull { it.dueAt }
-            if (state != null) {
+            // A habit nag belongs to the day the user has not begun; it waits for the start instead of ringing.
+            if (state != null && !(state.ownerKind == OwnerKind.HABIT && s.wakeGate && !dayStarted)) {
                 val style = cfgs[state.ownerKind to state.ownerId]?.style ?: AlarmStyle.NOTIFICATION
                 out += PlannedAlarm(state.ownerKind, state.ownerId, maxOf(at, now + 1000), style, PlannedAlarm.SLOT_NAG)
             }
@@ -79,10 +82,18 @@ class AlarmPlanner(
      * Next reminder (instant, stored minute) on a scheduled, non-vacation day. Every reminder time
      * is its own due occurrence; today's are skipped once the habit is complete.
      */
-    private suspend fun nextHabitReminder(h: HabitEntity, cfg: AlarmConfigEntity, now: Long): Pair<Long, Int>? {
+    private suspend fun nextHabitReminder(
+        h: HabitEntity,
+        cfg: AlarmConfigEntity,
+        now: Long,
+        s: com.earnd.app.data.Settings,
+        dayStarted: Boolean,
+    ): Pair<Long, Int>? {
+        cfg.wakeOffsetMin?.let { return nextWakeReminder(h, cfg, it, now, s) }
+        // A clock-time reminder stays quiet until the day is started, so a 07:00 habit cannot ring over an alarm clock.
+        if (s.wakeGate && !dayStarted) return null
         val minutes = AlarmTimes.habitMinutes(cfg)
         if (minutes.isEmpty()) return null
-        val s = settings.current()
         val today = clock.today()
         for (i in 0..14L) {
             val day = today.plusDays(i)
@@ -96,6 +107,31 @@ class AlarmPlanner(
                 if (todayCount >= k + 1) continue
                 if (slot.first > now) return slot
             }
+        }
+        return null
+    }
+
+    /**
+     * Reminder counted from the moment the day was started: [off] minutes after, plus the usual
+     * "minutes before" offsets. Only today's start exists, so this never looks past midnight.
+     */
+    private suspend fun nextWakeReminder(
+        h: HabitEntity,
+        cfg: AlarmConfigEntity,
+        off: Int,
+        now: Long,
+        s: com.earnd.app.data.Settings,
+    ): Pair<Long, Int>? {
+        val wakeAt = WakeDay.startedAt(s, clock, now) ?: return null
+        val today = clock.today()
+        if (!HabitSchedule.remindsOn(h, today) || s.onVacation(today.toEpochDay())) return null
+        if (habitDone(h, today) || !quotaOpen(h, today)) return null
+        val slots = (AlarmTimes.offsets(cfg).map { off - it } + off).filter { it >= 0 }.distinct().sorted()
+        val todayCount = if (!HabitProgress.isQuantity(h)) checkIns.forHabitDay(h.id, today.toEpochDay()).size else 0
+        for ((k, m) in slots.withIndex()) {
+            if (todayCount >= k + 1) continue
+            val at = wakeAt + AlarmTimes.minutes(m)
+            if (at > now) return at to m
         }
         return null
     }
@@ -148,9 +184,23 @@ class AlarmPlanner(
             if (due <= now && (known == null || known.dueAt != due)) nag.onDue(OwnerKind.TASK, t.id, due)
         }
         if (s.onVacation(today.toEpochDay())) return
+        val dayStarted = WakeDay.started(s, clock, now)
         for (h in habits.active()) {
             val cfg = cfgs[OwnerKind.HABIT to h.id] ?: continue
             if (!HabitSchedule.remindsOn(h, today)) continue
+            cfg.wakeOffsetMin?.let { off ->
+                val wakeAt = WakeDay.startedAt(s, clock, now) ?: return@let
+                val due = (AlarmTimes.offsets(cfg).map { off - it } + off).filter { it >= 0 }.maxOrNull()
+                    ?.let { wakeAt + AlarmTimes.minutes(it) } ?: return@let
+                if (now < due) return@let
+                if (tracked[OwnerKind.HABIT to h.id]?.dueAt == due) return@let
+                if (habitDone(h, today) || !quotaOpen(h, today)) return@let
+                if (checkIns.forHabitDay(h.id, today.toEpochDay()).any { it.at >= due }) return@let
+                nag.onDue(OwnerKind.HABIT, h.id, due)
+                return@let
+            }
+            // Nothing rings for a habit before the user has begun the day.
+            if (s.wakeGate && !dayStarted) continue
             val due = AlarmTimes.habitInstants(cfg, today, clock) { DayStart.habitMinute(s, today, it) }
                 .lastOrNull { it <= now } ?: continue
             // A newer reminder time replaces an older pending one (fresh counts, rings again).

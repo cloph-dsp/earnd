@@ -50,8 +50,20 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, onChange: (AlarmConfigEntity) -> U
     if (pickSound) SoundPickerDialog(cfg.soundUri, { onChange(cfg.copy(soundUri = it)); pickSound = false }, { pickSound = false })
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (cfg.ownerKind == OwnerKind.HABIT) {
-            TimeField(stringResource(R.string.alarmsui_daily_reminder_at), cfg.habitReminderMinuteOfDay, { onChange(cfg.copy(habitReminderMinuteOfDay = it)) })
-            WeekendShiftHint(cfg.habitReminderMinuteOfDay)
+            val relative = cfg.wakeOffsetMin != null
+            SwitchRow(
+                stringResource(R.string.habits_wake_offset), relative,
+                { on -> onChange(cfg.copy(wakeOffsetMin = if (on) 5 else null)) },
+                hint = if (relative) null else stringResource(R.string.habits_wake_offset_hint),
+            )
+            if (relative) {
+                ChoiceChips(listOf<Int?>(0, 3, 5, 10, 15, 30, 45, 60), cfg.wakeOffsetMin, {
+                    if ((it ?: 0) == 0) Str.get(R.string.habits_wake_offset_now) else Str.get(R.string.habits_wake_offset_min, it!!)
+                }) { onChange(cfg.copy(wakeOffsetMin = it)) }
+            } else {
+                TimeField(stringResource(R.string.alarmsui_daily_reminder_at), cfg.habitReminderMinuteOfDay, { onChange(cfg.copy(habitReminderMinuteOfDay = it)) })
+                WeekendShiftHint(cfg.habitReminderMinuteOfDay)
+            }
         } else {
             Text(stringResource(R.string.alarmsui_reminders), style = MaterialTheme.typography.labelLarge)
             ReminderChips(cfg, onChange)

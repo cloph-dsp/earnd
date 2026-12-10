@@ -47,4 +47,9 @@
     <string name="blocking_rate_2x">2× rate</string>
     <string name="blocking_rate_pct">%1$d%% rate</string>
     <string name="meter_streak_note">%1$d min in a row</string>
+    <string name="wake_gate_title">The day has not started.</string>
+    <string name="wake_gate_body">Habits with a clock time stay quiet until you start the day. Habits set after waking count from that moment.</string>
+    <string name="wake_gate_start">Start the day</string>
+    <string name="wake_gate_later">Not yet</string>
+    <string name="wake_gate_note">This screen returns when you unlock again.</string>
 </resources>

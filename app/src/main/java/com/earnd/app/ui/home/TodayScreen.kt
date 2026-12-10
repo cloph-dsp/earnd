@@ -60,6 +60,7 @@ import com.earnd.app.ui.theme.Checkbox
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.ProgressBar
+import com.earnd.app.ui.theme.QuietChip
 import com.earnd.app.ui.theme.RowDivider
 import com.earnd.app.ui.theme.Wordmark
 import kotlinx.coroutines.delay
@@ -69,6 +70,7 @@ import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.DaySegment
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.domain.SpendResult
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.today
@@ -237,6 +239,24 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 )
                 lastAt?.let { at ->
                     Num(stringResource(R.string.home_since_check_in, formatElapsed(nowMs - at)), color = p.muted)
+                }
+            }
+            if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
+                item(key = "wake") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.home_wake_pending),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Earnd.palette.amber,
+                            modifier = Modifier.weight(1f),
+                        )
+                         QuietChip(stringResource(R.string.home_wake_start), onClick = {
+                             launchUi { sl.settings.update { WakeDay.start(it, sl.clock) } }
+                         })
+                    }
                 }
             }
             if (nextHabit != null || nextTask != null) {

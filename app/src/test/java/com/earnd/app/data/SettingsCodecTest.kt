@@ -55,13 +55,26 @@ class SettingsCodecTest {
     }
 
     @Test
-    fun nagCapRoundTripsDefaultsAndClamps() {
-        val encoded = SettingsCodec.encode(Settings(nagCapPerDay = 5))
+    fun nagCapRoundTripsDefaultsAndClamps() {        val encoded = SettingsCodec.encode(Settings(nagCapPerDay = 5))
         assertEquals("5", encoded["nagCapPerDay"])
         assertEquals(5, SettingsCodec.decode(encoded).nagCapPerDay)
         assertNull(SettingsCodec.decode(mapOf("nagCapPerDay" to "")).nagCapPerDay)
         assertNull(SettingsCodec.decode(emptyMap()).nagCapPerDay)
         assertEquals(20, SettingsCodec.decode(mapOf("nagCapPerDay" to "99")).nagCapPerDay)
         assertEquals(0, SettingsCodec.decode(mapOf("nagCapPerDay" to "-3")).nagCapPerDay)
+    }
+
+    @Test
+    fun wakeFieldsRoundTripAndDefaultToAnAskedGate() {
+        // An old settings document has no key: the gate is on, the day unstarted.
+        val old = SettingsCodec.decode(emptyMap())
+        assertTrue(old.wakeGate)
+        assertNull(old.wakeStartDay)
+
+        val started = Settings(wakeGate = false, wakeStartDay = 20_000L, wakeStartedAt = 1_700_000_000_000L)
+        val back = SettingsCodec.decode(SettingsCodec.encode(started))
+        assertFalse(back.wakeGate)
+        assertEquals(20_000L, back.wakeStartDay)
+        assertEquals(1_700_000_000_000L, back.wakeStartedAt)
     }
 }

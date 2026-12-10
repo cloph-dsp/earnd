@@ -12,7 +12,7 @@ add (not rename) members. Times are epoch millis (`Long`) unless noted; local da
 | `com.earnd.app` | `EarndApp` (Application), `ServiceLocator` |
 | `data` | Room `EarndDatabase`, entities (`data.entity`), DAOs (`data.dao`), `Converters`, `SettingsRepository` |
 | `domain` | Pure-ish business logic: `TimeBank`, `HabitService`, `TaskService`, `Recurrence`, `BlockPolicy`, `ChangeBus`, `Clock` |
-| `blocking` | `GuardAccessibilityService`, `LockedActivity`, `EssentialApps`, `UrlExtractor` |
+| `blocking` | `GuardAccessibilityService`, `LockedActivity`, `WakeGateActivity`, `EssentialApps`, `UrlExtractor` |
 | `alarms` | `AlarmPlanner`, `NagEngine`, `AlarmReceiver`, `BootReceiver`, `PendingNotifier`, `RingingAlarmActivity`, channels |
 | `ui` | `MainActivity`, navigation graph, screens per feature (`ui.habits`, `ui.tasks`, `ui.home`, `ui.settings`, `ui.apps`), `ui.theme` |
 | `widgets` | Glance `HabitWidget` (1x1), `TasksWidget` (4x2), receivers, `WidgetRefresher` |
@@ -22,7 +22,7 @@ add (not rename) members. Times are epoch millis (`Long`) unless noted; local da
 
 `tools/` (repo root): Linux CLI wrapper `earnd-cli` and agent skill.
 
-## 2. Data layer (Room, `EarndDatabase`, version 1, `exportSchema = true`)
+## 2. Data layer (Room, `EarndDatabase`, version 15, `exportSchema = true`)
 
 Enums are stored as `String` names via `Converters`.
 
@@ -394,3 +394,18 @@ Additions to the contracts above (no renames):
 - `NagEngine(..., labels: suspend (OwnerKind, Long) -> String)` adds `snooze(kind, id, now)` (10 min, capped by
   `snoozeMaxCount`) and `earliestNagAt()`. Progressive gaps are the intervals between successive nags. Items more than
   7 days overdue share one daily digest slot at quiet-hours end.
+
+### The wake gate (as built, 2026-12-10)
+- `domain.WakeDay` owns the day key: `key = epochDay - 1` before 04:00, else `epochDay`; `start()` stamps
+  `wakeStartDay`/`wakeStartedAt` into `Settings`, so the state is reactive, backed up and survives reboots.
+- `blocking.WakeGate` decides and shows: on `ACTION_USER_PRESENT` the guard service calls `WakeGate.maybeShow`,
+  which skips vacation and off days and the already-started day, then starts `WakeGateActivity` (its own task
+  affinity, `WakeGateActivity` finishes to whatever was underneath). Screen-off clears `showing()` so the next
+  unlock asks again; "Start the day" writes the settings row and the SETTINGS change bus event re-arms alarms.
+- `AlarmPlanner.plan/reconcile` read `wakeGate`/`wakeStartedAt`: clock-time habit reminders are dropped while
+  `wakeGate` is on and the day is unstarted (and their pending nags are not re-armed); a config with
+  `wakeOffsetMin` is planned as `wakeStartedAt + offset` instead of a wall-clock minute.
+- `alarm_config.wakeOffsetMin INTEGER` (null = clock time) is migration 14→15; the habit editor toggles it with
+  a chip row (right after, 3..60 min) and the settings Blocking page carries the gate switch + helper.
+- The Today screen shows the pending row (`home_wake_pending` + `home_wake_start`) until the day is started,
+  with the same action as the gate.

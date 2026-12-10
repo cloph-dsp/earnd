@@ -349,4 +349,7 @@
     <string name="settings_rem_cap_per_day_hint">Total across all items. Leave empty for no cap; resets at day start.</string>
     <string name="settings_sum_nag_cap">%1$d/day</string>
     <string name="settings_sum_nag_no_cap">no cap</string>
+    <string name="settings_wake_section">Morning</string>
+    <string name="settings_wake_gate">Ask to start the day</string>
+    <string name="settings_wake_gate_helper">The first unlock after 04:00 asks whether the day has begun. Until you start it, habit reminders with a clock time stay quiet; habits set after waking count from the start.</string>
 </resources>

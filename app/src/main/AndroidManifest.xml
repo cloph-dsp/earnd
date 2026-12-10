@@ -79,6 +79,14 @@
             android:taskAffinity="com.earnd.app.locked"
             android:theme="@style/Theme.Earnd" />
 
+        <activity
+            android:name=".blocking.WakeGateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.earnd.app.wake"
+            android:theme="@style/Theme.Earnd" />
+
         <service
             android:name=".blocking.GuardAccessibilityService"
             android:exported="false"

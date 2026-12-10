@@ -75,6 +75,11 @@ data class Settings(
     val offDayWeekdays: Set<Int> = emptySet(),
     /** Total real reminders per local day across all items; null = no cap. */
     val nagCapPerDay: Int? = null,
+    /** Day key (04:00 boundary, see WakeDay) the user has started, and when. */
+    val wakeStartDay: Long? = null,
+    val wakeStartedAt: Long? = null,
+    /** Ask to start the day on the first unlock after 04:00; habit reminders wait for it. */
+    val wakeGate: Boolean = true,
 ) {
     fun onOffDay(epochDay: Long): Boolean =
         offDayEpochDay == epochDay || LocalDate.ofEpochDay(epochDay).dayOfWeek.value in offDayWeekdays

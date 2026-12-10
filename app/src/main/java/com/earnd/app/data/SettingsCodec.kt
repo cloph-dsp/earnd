@@ -56,6 +56,9 @@ internal object SettingsCodec {
         put("offDayEpochDay", s.offDayEpochDay?.toString() ?: "")
         put("offDayWeekdays", s.offDayWeekdays.sorted().joinToString(","))
         put("nagCapPerDay", s.nagCapPerDay?.toString() ?: "")
+        put("wakeStartDay", s.wakeStartDay?.toString() ?: "")
+        put("wakeStartedAt", s.wakeStartedAt?.toString() ?: "")
+        put("wakeGate", s.wakeGate.toString())
     }
 
     fun decode(m: Map<String, String>): Settings {
@@ -109,6 +112,9 @@ internal object SettingsCodec {
             offDayEpochDay = optLong("offDayEpochDay", d.offDayEpochDay),
             offDayWeekdays = m["offDayWeekdays"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.offDayWeekdays,
             nagCapPerDay = optInt("nagCapPerDay", d.nagCapPerDay)?.coerceIn(0, 20),
+            wakeStartDay = optLong("wakeStartDay", d.wakeStartDay),
+            wakeStartedAt = optLong("wakeStartedAt", d.wakeStartedAt),
+            wakeGate = bool("wakeGate", d.wakeGate),
         )
     }
 }

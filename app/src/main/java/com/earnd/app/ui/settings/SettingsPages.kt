@@ -55,6 +55,12 @@ private fun Helper(text: String) =
 
 @Composable
 internal fun BlockingPage(cur: Settings, change: Change, onOpenApps: () -> Unit) {
+    SectionTitle(stringResource(R.string.settings_wake_section))
+    SwitchRow(
+        stringResource(R.string.settings_wake_gate), cur.wakeGate, { v -> change { it.copy(wakeGate = v) } },
+        hint = stringResource(R.string.settings_wake_gate_helper),
+    )
+
     SectionTitle(stringResource(R.string.settings_blocking_apps_section))
     SwitchRow(stringResource(R.string.settings_blocking_lock_leisure), cur.blockingEnabled, { v -> change { it.copy(blockingEnabled = v) } })
     OutlinedButton(onClick = onOpenApps) { Text(stringResource(R.string.settings_blocking_choose_apps)) }

@@ -26,7 +26,8 @@ object SettingsChanges {
             capLoosened(old.unlockCapMin, new.unlockCapMin) ||
             new.borrowCapMin > old.borrowCapMin ||
             new.removalPuzzle.ordinal < old.removalPuzzle.ordinal ||
-            (!old.comebackBonus && new.comebackBonus)
+            (!old.comebackBonus && new.comebackBonus) ||
+            (old.wakeGate && !new.wakeGate)
 
     /** Removing the session cap or raising it lets one unlock run longer. */
     private fun capLoosened(old: Int?, new: Int?): Boolean = when {

@@ -353,4 +353,7 @@
     <string name="settings_rem_cap_per_day_hint">Total em todos os itens. Vazio significa sem limite; reinicia no início do dia.</string>
     <string name="settings_sum_nag_cap">%1$d/dia</string>
     <string name="settings_sum_nag_no_cap">sem limite</string>
+    <string name="settings_wake_section">Manhã</string>
+    <string name="settings_wake_gate">Perguntar ao acordar</string>
+    <string name="settings_wake_gate_helper">O primeiro desbloqueio depois das 04:00 pergunta se o dia já começou. Até começares, os hábitos com hora ficam calados; os definidos a partir do acordar contam desde o início.</string>
 </resources>

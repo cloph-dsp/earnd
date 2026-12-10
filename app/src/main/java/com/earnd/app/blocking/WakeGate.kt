@@ -1,0 +1,39 @@
+package com.earnd.app.blocking
+
+import android.content.Context
+import android.content.Intent
+import com.earnd.app.ServiceLocator
+import com.earnd.app.domain.WakeDay
+import com.earnd.app.domain.today
+
+/**
+ * Shows the morning gate on the first unlock of a new day, until the user says the day has begun.
+ * Dismissing it only hides it: it returns on the next unlock.
+ */
+object WakeGate {
+    private const val EXTRA = "com.earnd.app.blocking.WAKE"
+
+    @Volatile private var visible = false
+
+    fun showing(): Boolean = visible
+
+    fun setShowing(value: Boolean) { visible = value }
+
+    /** Shows the gate when it is due; called from the guard service on unlock. */
+    suspend fun maybeShow(context: Context) {
+        if (visible) return
+        val s = ServiceLocator.settings.current()
+        if (!s.wakeGate) return
+        val clock = ServiceLocator.clock
+        if (s.onVacation(clock.today().toEpochDay()) || s.onOffDay(clock.today().toEpochDay())) return
+        if (WakeDay.started(s, clock)) return
+        visible = true
+        runCatching { context.startActivity(intent(context)) }.onFailure { visible = false }
+    }
+
+    fun intent(context: Context): Intent =
+        Intent(context, WakeGateActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+            .putExtra(EXTRA, true)
+}
