@@ -102,7 +102,8 @@ fun StatsScreen() {
     else byHabit
     val paidTasks = ledger.filter { it.kind == LedgerKind.EARN_TASK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
     val paidComeback = ledger.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
-    val borrowed = -ledger.filter { it.kind == LedgerKind.BORROW && inWeek(it.at) }.sumOf { it.minutes }
+    // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
+    val borrowed = -ledger.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes }
     val nowMs = sl.clock.now()
     val expiredUnused = ledger.filter { e ->
         val exp = e.expiresAt ?: return@filter false

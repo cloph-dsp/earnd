@@ -124,10 +124,24 @@ class CreditTest {
         // The running pass still owes its 15 when it ends, so the carry banks untouched for now.
         assertEquals(30, bank.balance().minutes)
         assertEquals(15, bank.balance().debt)
+        clock.advanceMin(1)
         bank.endSession()
         assertEquals(30, bank.balance().minutes)
-        assertEquals(0, bank.balance().debt)
-        assertEquals(15, bank.balance().credit)
+        assertEquals(1, bank.balance().debt)
+        assertEquals(14, bank.balance().credit)
+    }
+
+    @Test fun aPassStartedOutsideRollingKeepsItsRefundOnReturn() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        bank.open(10)
+        clock.advanceMin(1)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        clock.advanceMin(1)
+        bank.endSession()
+        // 2 of the 10 spent minutes were used; the other 8 return as a fresh rolling lot.
+        assertEquals(28, bank.balance().minutes)
     }
 
     @Test fun aNegativeCarryDoesNotGrowTheDebt() = kotlinx.coroutines.runBlocking {

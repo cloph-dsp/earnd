@@ -61,6 +61,8 @@ data class BankState(
     val minutesExpiringNext: Int = 0,
     /** Minutes owed from undone check-ins or credit; the next earnings pay it first. */
     val debtMin: Int = 0,
+    /** True outside rolling, where earnings bank normally and the debt waits for rolling to resume. */
+    val debtDormant: Boolean = false,
     /** Rolling mode: minutes the bank can still advance. */
     val creditMin: Int = 0,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
@@ -137,7 +139,13 @@ fun TimeBankCard(
                     )
                 }
                 if (state.debtMin > 0) {
-                    Num(stringResource(R.string.home_bank_debt, state.debtMin), color = p.red)
+                    Num(
+                        stringResource(
+                            if (state.debtDormant) R.string.home_bank_debt_dormant else R.string.home_bank_debt,
+                            state.debtMin,
+                        ),
+                        color = p.red,
+                    )
                 }
                 when {
                     state.allDone && state.allDoneUnlock -> {

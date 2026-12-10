@@ -314,8 +314,11 @@ class TimeBank(
             }
             val back = unused - toDebt
             if (back > 0 && s.resetPeriod == ResetPeriod.ROLLING) {
-                // Back into the lot the spend drew from; gone if that lot has expired in the meantime.
-                val exp = ExpiryLedger.refundExpiry(ledger.lastSpend()?.expiresAt, now)
+                // Back into the lot the spend drew from; a fresh lot when the spend itself was made outside
+                // rolling (no lot to return to). Gone if that lot has expired in the meantime.
+                val spentExpiry = ledger.lastSpend()?.expiresAt
+                val exp = if (spentExpiry == null) now + s.rollingExpiryHours * HOUR
+                else ExpiryLedger.refundExpiry(spentExpiry, now)
                 if (exp != null) {
                     ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
                         periodKey = periodKey(s, now), expiresAt = exp, remaining = back))
@@ -393,7 +396,7 @@ class TimeBank(
                 val pay = minOf(carry.coerceAtLeast(0), (debt() - pending).coerceAtLeast(0))
                 if (pay > 0) {
                     setDebt(debt() - pay)
-                    // A positive BORROW row records the repayment, so history and the week's borrowed total agree.
+                    // A positive BORROW row records the repayment in history.
                     ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.BORROW, minutes = pay, periodKey = newKey))
                 }
                 carry -= pay

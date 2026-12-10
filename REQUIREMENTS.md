@@ -62,9 +62,10 @@ tier.
   before anything banks. Undoing a check-in whose minutes were already spent can leave a debt larger than the
   cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit is phone-only
   (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records `borrowedMinutes`, so
-  ending it early repays credit before returning anything to a lot. Leaving rolling keeps the debt visible and
-  dormant (earnings there bank normally); returning to rolling pays it from the carried minutes first, with a
-  positive `BORROW` row so history and the week's borrowed total agree.
+  ending it early repays credit before returning anything to a lot, minting a fresh lot when the spend itself was
+  made outside rolling. Leaving rolling keeps the debt visible and dormant (earnings there bank normally);
+  returning to rolling collects it from the carried minutes, except the share a running pass repays when it ends.
+  Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure counts advances only).
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
 - Tasks earn minutes only if the task has a reward set (default reward configurable); tasks never lock
