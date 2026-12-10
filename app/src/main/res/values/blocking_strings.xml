@@ -23,6 +23,8 @@
     <string name="blocking_hard_mode_note">Hard mode: apps open once today\'s habits are done.</string>
     <string name="blocking_not_enough">Not enough banked time.</string>
     <string name="blocking_wake_gate_note">Credit waits until you start the day.</string>
+    <string name="blocking_start_day">Start the day</string>
+    <string name="blocking_wake_headline">The day has not started.</string>
     <string name="blocking_grace_used">Tonight\'s grace is used.</string>
     <string name="blocking_not_bedtime">Bedtime is over.</string>
     <string name="blocking_try_again">That didn\'t work. Try again.</string>

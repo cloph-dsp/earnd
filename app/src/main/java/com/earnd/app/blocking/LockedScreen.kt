@@ -90,6 +90,7 @@ fun LockedScreen(
     onHome: () -> Unit,
     gate: GateInfo? = null,
     onOpen: () -> Unit = {},
+    onStartDay: () -> Unit = {},
 ) {
     val confirm = cause == BlockCause.CONFIRM && gate != null
     val bedtime = cause == BlockCause.BEDTIME
@@ -108,6 +109,8 @@ fun LockedScreen(
     val primary: EarnItem? = if (confirm || bedtime || enough) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
     val rest = ui.items.filter { it !== primary }
     val borrowOnly = !ui.hardMode && primary == null && ui.creditMinutes > 0 && available > 0
+    // Credit is refused until the day starts, so with an empty bank the only real way out is the start.
+    val wakeOnly = ui.wakePending && !ui.hardMode && primary == null && ui.balanceMinutes < need
     val shownBalance = animatedBalance(ui.balanceMinutes)
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -116,7 +119,7 @@ fun LockedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (confirm) GateHeader(target, gate!!, shownBalance, if (ui.hardMode) 0 else ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
@@ -138,6 +141,9 @@ fun LockedScreen(
                     }
                     confirm -> Button(onOpen, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.blocking_open_gate, target))
+                    }
+                    wakeOnly -> Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.blocking_start_day))
                     }
                     borrowOnly -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text(stringResource(R.string.blocking_open_on_credit, need, shortfall))
@@ -192,7 +198,7 @@ private fun progress(item: EarnItem.Habit): String =
     stringResource(R.string.blocking_habit_progress, item.day.done, item.day.required)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false) {
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
         Row(
@@ -215,6 +221,8 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
             when {
                 cause == BlockCause.BEDTIME -> stringResource(R.string.blocking_bedtime_headline)
                 enough -> stringResource(R.string.blocking_have_headline, balance)
+                // With the gate due, the block is not a minute count: it is a day that has not begun.
+                wakePending -> stringResource(R.string.blocking_wake_headline)
                 else -> stringResource(R.string.blocking_need_headline, need, target)
             },
             style = MaterialTheme.typography.headlineMedium,
@@ -230,9 +238,11 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                     style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
             }
-            DrainRuler(balance, need, Modifier.padding(top = 4.dp))
-            // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
-            DrainScale(need)
+            if (!wakePending || enough) {
+                DrainRuler(balance, need, Modifier.padding(top = 4.dp))
+                // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
+                DrainScale(need)
+            }
         }
     }
 }

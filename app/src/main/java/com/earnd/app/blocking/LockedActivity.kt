@@ -68,6 +68,7 @@ class LockedActivity : ComponentActivity() {
                     onStartSession = vm::startSession,
                     onGrace = vm::startGrace,
                     onHome = ::goHome,
+                    onStartDay = vm::startDay,
                     gate = gate,
                     onOpen = {
                         // The leisure app is still underneath; it counts from now, and again for 2 min after leaving it.

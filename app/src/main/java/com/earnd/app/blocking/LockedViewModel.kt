@@ -9,6 +9,7 @@ import com.earnd.app.domain.HabitProgress
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.domain.SpendResult
 import com.earnd.app.domain.TaskBucket
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,6 +33,8 @@ data class LockedUi(
     val creditMinutes: Int = 0,
     val hardMode: Boolean = false,
     val unlockCapMin: Int? = null,
+    /** The wake gate is due: credit is refused, so the lock screen offers the day's start instead of a pass. */
+    val wakePending: Boolean = false,
     val items: List<EarnItem> = emptyList(),
 )
 
@@ -64,8 +67,17 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
 
     val ui: StateFlow<LockedUi> = combine(
         bank.observeBalance(), ServiceLocator.settings.settings, habitItems, taskItems,
-    ) { bal, s, h, t -> LockedUi(bal.minutes, bal.credit, s.hardMode, s.unlockCapMin, h + t) }
+    ) { bal, s, h, t ->
+        val clock = ServiceLocator.clock
+        val today = clock.today().toEpochDay()
+        val pending = s.wakeGate && !s.onVacation(today) && !s.onOffDay(today) && !WakeDay.started(s, clock)
+        LockedUi(bal.minutes, bal.credit, s.hardMode, s.unlockCapMin, pending, h + t)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
+
+    fun startDay() = viewModelScope.launch {
+        ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) }
+    }
 
     fun checkIn(habitId: Long) = viewModelScope.launch {
         habits.checkIn(habitId)
