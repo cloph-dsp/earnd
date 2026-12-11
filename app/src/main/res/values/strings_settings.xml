@@ -109,7 +109,7 @@
     <string name="settings_bank_spec_section">Rates</string>
     <string name="settings_spec_focus">Focus (habits and tasks): at most 1 earned minute per minute focused.</string>
     <string name="settings_spec_stopwatch">Stopwatch habits earn 0.5 minutes per minute by default; a habit may set its own rate.</string>
-    <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50% of the day\'s reward, if the habit allows it.</string>
+    <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50%% of the day\'s reward, if the habit allows it.</string>
     <string name="settings_spec_expiry">Earned minutes expire after %1$d h (rolling mode).</string>
     <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by Sunday.</string>
     <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode and before the day starts.</string>
