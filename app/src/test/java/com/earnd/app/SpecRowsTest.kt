@@ -19,8 +19,17 @@ class SpecRowsTest {
         return Str.get(id, *args)
     }
 
-    @Test fun nineRows() {
-        assertEquals(9, specRows(Settings()).size)
+    @Test fun defaultRowsOmitCredit() {
+        val rows = specRows(Settings()).map { it.first }
+        assertEquals(8, rows.size)
+        assertTrue(!rows.contains(R.string.settings_spec_credit))
+    }
+
+    @Test fun creditRowAppearsOnlyWhenCreditIsOn() {
+        val off = specRows(Settings(borrowCapMin = 0)).map { it.first }
+        val on = specRows(Settings(borrowCapMin = 60)).map { it.first }
+        assertTrue(!off.contains(R.string.settings_spec_credit))
+        assertTrue(on.contains(R.string.settings_spec_credit))
     }
 
     @Test fun expiryRowFollowsLiveSetting() {
@@ -37,8 +46,8 @@ class SpecRowsTest {
     }
 
     @Test fun rollingOnlyRowsAppearOnlyInRollingMode() {
-        val rolling = specRows(Settings(resetPeriod = ResetPeriod.ROLLING)).map { it.first }
-        val daily = specRows(Settings(resetPeriod = ResetPeriod.DAILY)).map { it.first }
+        val rolling = specRows(Settings(resetPeriod = ResetPeriod.ROLLING, borrowCapMin = 60)).map { it.first }
+        val daily = specRows(Settings(resetPeriod = ResetPeriod.DAILY, borrowCapMin = 60)).map { it.first }
         listOf(R.string.settings_spec_expiry, R.string.settings_spec_reserve, R.string.settings_spec_credit).forEach {
             assertTrue(rolling.contains(it))
             assertTrue(!daily.contains(it))

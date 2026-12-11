@@ -97,7 +97,7 @@
     <string name="habits_reminder_message">Cue (optional)</string>
     <string name="habits_reminder_message_hint">Shown in the reminder; blank uses the habit name.</string>
     <string name="habits_cue_label">Cue</string>
-    <string name="habits_cue_hint">Free text, e.g. after breakfast. Your words, never verified.</string>
+    <string name="habits_cue_hint">Free text, e.g. after breakfast I will drink water. Your words, never verified.</string>
     <string name="habits_custom_reminder">Custom reminder for this habit</string>
     <string name="habits_custom_reminder_hint">Set its own times instead of the defaults.</string>
     <string name="habits_more_options">More options</string>

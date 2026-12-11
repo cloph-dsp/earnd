@@ -237,16 +237,6 @@
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>
     <string name="onboarding_p1_body">Earn minutes with habits and tasks. Leisure apps stay locked at zero and count minute-by-minute while open.</string>
-    <string name="onboarding_p2_title">Earn your time</string>
-    <string name="onboarding_p2_body">Each habit check-in and finished task adds minutes to your bank. Start a session whenever you like, and the apps open until it ends.</string>
-    <string name="onboarding_p3_title">How it works: habits</string>
-    <string name="onboarding_p3_body">Add a few habits and pick when they happen. Check in with a tap, or with a photo if you want proof. Each check-in earns minutes.</string>
-    <string name="onboarding_p4_title">How it works: tasks</string>
-    <string name="onboarding_p4_body">Tasks are for one-off things. They never lock anything, but a task can carry a reward that adds minutes when you finish it.</string>
-    <string name="onboarding_p5_title">How it works: unlocking</string>
-    <string name="onboarding_p5_body">Spend saved minutes to open your leisure apps for a while, or finish everything planned today and they open on their own. Saved minutes reset each day or week.</string>
-    <string name="onboarding_p6_title">Gentle by design</string>
-    <string name="onboarding_p6_body">Days with nothing planned never lock anything. Phone, messages, maps and settings always stay open. Your data stays on this phone.</string>
     <string name="onboarding_permissions_title">Permissions</string>
     <string name="onboarding_permissions_later">You can change these later in Settings.</string>
     <string name="onboarding_skip">Skip</string>

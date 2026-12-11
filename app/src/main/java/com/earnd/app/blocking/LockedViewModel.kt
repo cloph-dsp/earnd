@@ -37,6 +37,8 @@ data class LockedUi(
     val wakePending: Boolean = false,
     /** Minutes kept back from expiry; a pass that needs them spends them last. */
     val reserveMinutes: Int = 0,
+    /** Bedtime grace window in minutes: the lock screen's "N min to wrap up" must not hardcode 2. */
+    val graceMin: Int = 0,
     val items: List<EarnItem> = emptyList(),
     /** Lock-screen shows today (NO_BALANCE/BEDTIME only); information only, charges nothing. */
     val attemptsToday: Int = 0,
@@ -98,6 +100,7 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
         LockedUi(
             balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
+            graceMin = s.bedtimeGraceMin,
             attemptsToday = attempts.current(today),
         )
     }

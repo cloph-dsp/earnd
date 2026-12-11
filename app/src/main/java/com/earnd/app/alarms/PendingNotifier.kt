@@ -48,6 +48,8 @@ class PendingNotifier(private val context: Context) {
         val title = if (digest) res.getQuantityString(R.plurals.alarms_digest_title, items.size, items.size)
         else res.getQuantityString(R.plurals.alarms_pending_title, items.size, items.size)
         val header = items.joinToString(" · ") { shortLabel(it) }
+        // Collapsed view: one reason in full. The joined short labels ("Agua · Gym") read as a system.
+        val collapsed = ellipsize(items.first().label, 40)
         val inbox = NotificationCompat.InboxStyle().setBigContentTitle(title).setSummaryText(header)
         val epochDay = ServiceLocator.clock.today().toEpochDay()
         items.take(MAX_LINES).forEach { inbox.addLine(line(it, epochDay)) }
@@ -63,7 +65,7 @@ class PendingNotifier(private val context: Context) {
             .setSmallIcon(R.drawable.alarms_ic_notification)
             .setColor(context.getColor(R.color.alarms_accent))
             .setContentTitle(title)
-            .setContentText(header)
+            .setContentText(collapsed)
             .setStyle(inbox)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)

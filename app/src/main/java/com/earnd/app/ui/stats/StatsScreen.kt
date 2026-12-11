@@ -199,13 +199,17 @@ fun StatsScreen() {
             Text(stringResource(R.string.stats_share_week))
         }
 
-        SectionTitle(stringResource(R.string.stats_section_done_per_day))
-        DayGrid(days, today, listOf(
-            stringResource(R.string.stats_row_check_ins) to checkIns,
-            stringResource(R.string.stats_row_tasks) to tasksByDay,
-            stringResource(R.string.stats_row_answered) to answered,
-            stringResource(R.string.stats_screen_time_row) to screenByDay,
-        ))
+        // A week with nothing done would print a heading and seven weekday labels over no rows.
+        val doneTotal = checkIns.values.sum() + tasksByDay.values.sum() + answered.values.sum() + screenByDay.values.sum()
+        if (doneTotal > 0) {
+            SectionTitle(stringResource(R.string.stats_section_done_per_day))
+            DayGrid(days, today, listOf(
+                stringResource(R.string.stats_row_check_ins) to checkIns,
+                stringResource(R.string.stats_row_tasks) to tasksByDay,
+                stringResource(R.string.stats_row_answered) to answered,
+                stringResource(R.string.stats_screen_time_row) to screenByDay,
+            ))
+        }
 
         MeterSection(DAYS)
 

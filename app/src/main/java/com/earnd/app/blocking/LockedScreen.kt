@@ -126,16 +126,21 @@ fun LockedScreen(
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
             }
-            if ((cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) && ui.attemptsToday > 0) {
+            if ((cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) && ui.attemptsToday > 1) {
                 Text(stringResource(R.string.blocking_attempts_today, ui.attemptsToday),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (bedtime) {
-                FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace)) }
+                FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
                 Spacer(Modifier.weight(1f))
             } else {
                 if (ui.hardMode && !confirm) Text(stringResource(R.string.blocking_hard_mode_note),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The gate itself is the one way out until the day starts (credit is refused), so it
+                // sits above the earn row rather than below it.
+                if (wakeOnly) Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = amberColors) {
+                    Text(stringResource(R.string.blocking_start_day))
+                }
                 // Exactly one earn row; with nothing to earn, one muted line replaces it.
                 when (val e = earn) {
                     is EarnItem.Habit -> EarnRow(e.day.habit.name, habitDetail(e), e.minutes,
@@ -156,9 +161,7 @@ fun LockedScreen(
                             Text(stringResource(R.string.blocking_go_home))
                         }
                     }
-                    wakeOnly -> Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = amberColors) {
-                        Text(stringResource(R.string.blocking_start_day))
-                    }
+                    wakeOnly -> Unit
                     enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = neutralColors) {
                         Text(stringResource(R.string.blocking_open_pass, target, need))
                     }
@@ -245,7 +248,8 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                     style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
             }
-            if (!wakePending || enough) {
+            // A zero balance draws only an empty bar: the headline and "N minutes banked" already say it.
+            if ((!wakePending || enough) && balance > 0) {
                 DrainRuler(balance, need, Modifier.padding(top = 4.dp))
                 // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
                 DrainScale(need)

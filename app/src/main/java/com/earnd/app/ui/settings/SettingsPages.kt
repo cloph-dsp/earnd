@@ -122,13 +122,6 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
 
     SectionTitle(stringResource(R.string.settings_bank_unlocking_section))
     SwitchRow(stringResource(R.string.settings_bank_all_done_unlock), cur.allDoneUnlock, { v -> change { it.copy(allDoneUnlock = v) } })
-    SectionTitle(stringResource(R.string.settings_bank_spec_section))
-    specRows(cur).forEach { (res, args) ->
-        Text(
-            stringResource(res, *args), style = MaterialTheme.typography.bodySmall,
-            color = Earnd.palette.secondary, modifier = Modifier.padding(top = 6.dp),
-        )
-    }
     if (cur.resetPeriod == ResetPeriod.ROLLING) {
         Label(stringResource(R.string.settings_bank_credit_label))
         ChoiceChips(listOf(0, 15, 30, 60, 120), cur.borrowCapMin, {
@@ -163,6 +156,16 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
         stringResource(R.string.settings_bank_comeback_bonus), cur.comebackBonus, { v -> change { it.copy(comebackBonus = v) } },
         hint = stringResource(R.string.settings_bank_comeback_hint),
     )
+
+    // The published rates last: a reference panel, not a control, so it never sits between the
+    // toggles it explains (the Reserve chips used to be three screens below their switch).
+    SectionTitle(stringResource(R.string.settings_bank_spec_section))
+    specRows(cur).forEach { (res, args) ->
+        Text(
+            stringResource(res, *args), style = MaterialTheme.typography.bodySmall,
+            color = Earnd.palette.secondary, modifier = Modifier.padding(top = 6.dp),
+        )
+    }
 }
 
 /** The published rates, rendered from live [Settings] so the panel can never go stale. */
@@ -174,7 +177,8 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
     if (s.resetPeriod == ResetPeriod.ROLLING) {
         add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
         add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
-        add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
+        // Off by default: a paragraph describing "up to 0 min" is noise above the control that turns it on.
+        if (s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     }
     add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())
     add((if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
