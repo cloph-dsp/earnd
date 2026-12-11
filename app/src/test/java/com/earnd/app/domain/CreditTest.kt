@@ -65,12 +65,13 @@ class CreditTest {
         assertEquals(2, bank.balance().minutes)
     }
 
-    @Test fun aMistapReturnsTheBorrowedMinutes() = kotlinx.coroutines.runBlocking {
+    @Test fun aMistapReturnsTheBorrowedMinutesButCostsOne() = kotlinx.coroutines.runBlocking {
         val (bank, _) = env()
         bank.open(10)
         bank.endSession()
-        assertEquals(0, bank.balance().debt)
-        assertEquals(15, bank.balance().credit)
+        // A started pass costs at least its first minute, so 9 of the 10 borrowed minutes come back.
+        assertEquals(1, bank.balance().debt)
+        assertEquals(14, bank.balance().credit)
         assertEquals(0, bank.balance().minutes)
     }
 

@@ -107,6 +107,26 @@ class TimeBankTest {
         assertEquals(0, sessions.rows.value.size)
     }
 
+    @Test fun aMistapStillCostsOneMinuteAndCannotRepeatForFree() = runTest {
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(60) is SpendResult.Started)
+        clock.nowMs += 4_000
+        bank.endSession()
+        assertEquals(29, bank.balance().minutes)
+        assertTrue(bank.open(60) is SpendResult.Started)
+        clock.nowMs += 4_000
+        bank.endSession()
+        assertEquals(28, bank.balance().minutes)
+    }
+
+    @Test fun aPassThatRanOutRefundsNothing() = runTest {
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        bank.open(5)
+        clock.advanceMin(5) // expired: the planned minutes are spent, no refund past plannedEndAt
+        bank.endSession()
+        assertEquals(5, bank.balance().minutes)
+    }
+
     @Test fun expiredSessionIsClosed() = runTest {
         bank.startSession(5, SessionReason.ALL_DONE)
         clock.advanceMin(6)

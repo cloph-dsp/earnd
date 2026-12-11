@@ -401,9 +401,10 @@ class TimeBank(
         sessions.update(active.copy(endedAt = endedAt))
         if (active.reason == SessionReason.SPEND && now < active.plannedEndAt) {
             val s = settings.current()
-            // Whole minutes left; a pass cancelled within seconds (a mis-tap) is refunded in full, anything longer rounds down.
-            val unused = if (now - active.startedAt < MISTAP_MS) ((active.plannedEndAt - active.startedAt) / MINUTE).toInt()
-            else ((active.plannedEndAt - now) / MINUTE).toInt()
+            // A started pass costs at least one minute, so a quick mis-tap is not a free unlock; the rest
+            // of the planned minutes still comes back.
+            val used = maxOf(1, ((now - active.startedAt) / MINUTE).toInt())
+            val unused = ((active.plannedEndAt - active.startedAt) / MINUTE).toInt() - used
             // Credit is repaid first: it never expires, while a lot refund still would.
             val toDebt = minOf(unused, active.borrowedMinutes)
             if (toDebt > 0) {
@@ -540,7 +541,6 @@ class TimeBank(
 
     companion object {
         const val MINUTE = 60_000L
-        private const val MISTAP_MS = 5_000L
         const val HOUR = 3_600_000L
         private const val TICK_MS = 30_000L
         private const val LAST_PERIOD_KEY = "bank.lastPeriodKey"

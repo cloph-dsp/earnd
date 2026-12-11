@@ -158,10 +158,13 @@ class GuardAccessibilityService : AccessibilityService() {
                     val reason = attempt { ServiceLocator.timeBank.activeSession() }.getOrNull()?.reason
                     if (ScreenOff.shouldEnd(reason)) attempt { ServiceLocator.timeBank.endSession() }
                     pauseCounting(System.currentTimeMillis(), elapsedNow())
+                    // Screen off counts as freshness: a stale lastTouch must not idle-end a pass on wake.
+                    lastTouch = elapsedNow()
                 }
                 else {
                     if (intent.action == Intent.ACTION_USER_PRESENT) scope.launch { WakeGate.maybeShow(this@GuardAccessibilityService) }
                     if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
+                        lastTouch = elapsedNow() // waking is a fresh start; never inherit the pre-sleep touch
                         scope.launch {
                             ServiceLocator.nagEngine.ambient = ServiceLocator.nagEngine.ambient.copy(interactive = true)
                             AlarmsModule.actions.nagPass(NagTrigger.SCREEN_ON)

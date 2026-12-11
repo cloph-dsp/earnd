@@ -26,8 +26,11 @@ data class HabitDay(val habit: HabitEntity, val done: Int, val required: Int, va
     val complete: Boolean get() = done >= required
 }
 
-/** A saved check-in and the comeback bonus it earned on top of `minutesEarned`. */
-data class CheckInResult(val checkIn: CheckInEntity, val bonus: Int)
+/**
+ * A saved check-in and the comeback bonus it earned on top of `minutesEarned`. [dayBonus] is the
+ * "all done" lump sum this tap credited (0 unless it completed the day in that reward mode).
+ */
+data class CheckInResult(val checkIn: CheckInEntity, val bonus: Int, val dayBonus: Int = 0)
 
 /** What an undone check-in left behind: its photo (to delete) and minutes already spent, now owed again. */
 data class Undone(val photoPath: String?, val owedMin: Int)
@@ -157,7 +160,8 @@ open class HabitService(
         val now = clock.now()
         val day = onDay ?: clock.localDate(now)
         require(!day.isAfter(clock.today())) { "Cannot check in for a future day" }
-        val wasDone = creditBank && s.rewardMode == RewardMode.ALL_DONE && allDone(day)
+        val completeBefore = allDone(day)
+        val wasDone = creditBank && s.rewardMode == RewardMode.ALL_DONE && completeBefore
         val before = checkIns.forHabitDay(habitId, day.toEpochDay())
         val draft = CheckInEntity(habitId = habitId, epochDay = day.toEpochDay(), at = now, quantity = quantity,
             photoPath = photoPath, minutesEarned = 0)
@@ -174,10 +178,13 @@ open class HabitService(
         val saved = c.copy(id = checkIns.insert(c))
         if (minutes > 0) bank.earn(minutes, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id)
         if (bonus > 0) bank.earn(bonus, LedgerKind.COMEBACK, OwnerKind.HABIT, saved.id)
-        if (creditBank && s.rewardMode == RewardMode.ALL_DONE)
-            settleDayBonus(day, s, allowPayout = day == clock.today() || !wasDone)
+        val dayBonus = if (creditBank && s.rewardMode == RewardMode.ALL_DONE)
+            settleDayBonus(day, s, allowPayout = day == clock.today() || !wasDone) else 0
+        // The all-done window starts at the first completion; pin it then, so an undo and a later
+        // re-complete cannot restart it. Only today is pinned: a backfill is never read for a window.
+        if (!completeBefore && day == clock.today() && allDone(day)) pinAnchor(day, now)
         bus.emit(ChangeKind.CHECKINS)
-        CheckInResult(saved, bonus)
+        CheckInResult(saved, bonus, dayBonus)
     }
 
     /** Removes a check-in and reverses the minutes it earned. Returns the photo path (if any) and what is now owed. */
@@ -190,17 +197,21 @@ open class HabitService(
         Undone(c.photoPath, owed)
     }
 
-    /** Credits or takes back the "all done" lump sum so it matches the day's state. */
-    private suspend fun settleDayBonus(day: LocalDate, s: Settings, allowPayout: Boolean = day == clock.today()) {
+    /** Credits or takes back the "all done" lump sum so it matches the day's state; returns what it credited. */
+    private suspend fun settleDayBonus(day: LocalDate, s: Settings, allowPayout: Boolean = day == clock.today()): Int {
         val source = dayBonusSource(day)
         val credited = bank.netFor(OwnerKind.HABIT, source) > 0
         val done = allDone(day)
         if (done && !credited && s.rewardMode == RewardMode.ALL_DONE && allowPayout) {
             val total = daySummary(day).sumOf { HabitProgress.dayValue(it.habit, s) }
-            if (total > 0) bank.earn(total, LedgerKind.EARN_HABIT, OwnerKind.HABIT, source)
+            if (total > 0) {
+                bank.earn(total, LedgerKind.EARN_HABIT, OwnerKind.HABIT, source)
+                return total
+            }
         } else if (!done && credited) {
             bank.reverse(OwnerKind.HABIT, source)
         }
+        return 0
     }
 
     /**
@@ -217,21 +228,38 @@ open class HabitService(
     }
 
     /**
-     * The first instant on [day] at which all core habits were complete, or null when they never were.
-     * Check-ins are walked in [CheckInEntity.at] order, so an overflow tap after completion does not
-     * move it: the window starts when the day was closed, and undoing that check-in recomputes it.
+     * The first instant on [day] at which all core habits were complete, or null when the day is not
+     * complete now. The instant is pinned the first time it is known (by the completing check-in, or
+     * by the first legacy read), so an undo followed by a re-complete does not restart the all-done
+     * window. Adding a habit after completion keeps the older instant, so the window can only shrink.
      */
     suspend fun allDoneSince(day: LocalDate): Long? {
         val summary = core(daySummary(day))
-        if (summary.isEmpty()) return null
+        if (summary.isEmpty() || !summary.all { it.complete }) return null
+        anchor(day)?.let { return it }
+        // Legacy fallback: no anchor yet, so walk the surviving check-ins in [CheckInEntity.at] order.
         val watched = summary.map { it.habit }.associateBy { it.id }
         val sofar = mutableMapOf<Long, MutableList<CheckInEntity>>()
         for (c in checkIns.forDay(day.toEpochDay()).sortedBy { it.at }) {
             val h = watched[c.habitId] ?: continue
             sofar.getOrPut(h.id) { mutableListOf() } += c
-            if (summary.all { HabitProgress.isComplete(it.habit, sofar[it.habit.id].orEmpty()) }) return c.at
+            if (summary.all { HabitProgress.isComplete(it.habit, sofar[it.habit.id].orEmpty()) }) {
+                pinAnchor(day, c.at)
+                return c.at
+            }
         }
         return null
+    }
+
+    /** Raw setting holding a day's pinned first-complete instant; one row per completed day. */
+    private fun anchorKey(day: LocalDate) = "alldone.anchor.${day.toEpochDay()}"
+
+    private suspend fun anchor(day: LocalDate): Long? = settings?.rawGet(anchorKey(day))?.toLongOrNull()
+
+    /** Pins the instant once; a later completion never moves it, and an undo never clears it. */
+    private suspend fun pinAnchor(day: LocalDate, at: Long) {
+        val repo = settings ?: return
+        if (repo.rawGet(anchorKey(day)) == null) repo.rawPut(anchorKey(day), at.toString())
     }
 
     /** True when [segment] has at least one habit scheduled on [day] and all of them are complete. */

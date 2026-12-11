@@ -111,4 +111,28 @@ class AllDoneSinceTest {
 
         assertNull(service.allDoneSince(today))
     }
+
+    @Test fun undoThenRecompleteKeepsTheOriginalInstant() = runTest {
+        val a = habit("Meds")
+        val saved = service.checkIn(a) // 10:00, the day is closed and the instant pinned
+        clock.advanceMin(5)
+        service.undoCheckIn(saved.id)
+
+        assertNull(service.allDoneSince(today)) // the day is not complete now
+        clock.advanceMin(50) // 10:55
+        service.checkIn(a)
+
+        // The window restarts from the first completion, never from the re-completion.
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)), service.allDoneSince(today))
+    }
+
+    @Test fun quantityCompletionInstantIsTheTapThatReachesTheTarget() = runTest {
+        val h = habits.upsert(HabitEntity(name = "Agua", iconKey = "check", colorArgb = 0,
+            targetQuantity = 2.0, anchorEpochDay = LocalDate.of(2026, 3, 1).toEpochDay(), createdAt = clock.now()))
+        service.checkIn(h, quantity = 1.0)
+        clock.advanceMin(5)
+        service.checkIn(h, quantity = 1.0)
+
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 5)), service.allDoneSince(today))
+    }
 }
