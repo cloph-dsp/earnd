@@ -1,5 +1,7 @@
 package com.earnd.app.domain
 
+import com.earnd.app.data.entity.SessionReason
+
 /** A window on screen as the guard sees it (accessibility windows, reduced to what the rules need). */
 data class WinInfo(val pkg: String, val pip: Boolean, val application: Boolean = true)
 
@@ -112,6 +114,11 @@ object PassIdle {
      */
     fun waitMs(lastTouch: Long?, now: Long, graceMs: Long): Long? =
         lastTouch?.let { (it + graceMs - now).coerceAtLeast(0) }
+}
+
+/** Pure rule for screen-off: a bought SPEND pass cannot be used with the screen dark, so it ends and refunds instead of burning. Bedtime grace and ALL_DONE sessions survive. */
+object ScreenOff {
+    fun shouldEnd(reason: String?): Boolean = reason == SessionReason.SPEND
 }
 
 object OverlayMath {

@@ -12,7 +12,6 @@
     <string name="blocking_use_time">Spend banked time</string>
     <string name="blocking_minutes_short">%d min</string>
     <string name="blocking_plus_minutes">+%d min</string>
-    <string name="blocking_earn_title">Earn time</string>
     <string name="blocking_nothing_to_earn">Nothing left to earn today.</string>
     <string name="blocking_habit_progress">%1$d/%2$d today</string>
     <string name="blocking_task_today">Task, due today</string>
@@ -42,11 +41,7 @@
     <string name="blocking_credit_receipt">Borrow up to %1$d min — next earnings repay it first; debt survives period changes.</string>
     <string name="blocking_open_on_credit">Open %1$s (borrow %2$d min)</string>
     <string name="blocking_credit_left">%1$d min of credit left</string>
-    <string name="blocking_credit_note">Credit is paid back from the next minutes you earn.</string>
     <string name="blocking_open_gate">Open %1$s</string>
-    <string name="blocking_checkin_primary">Check in: %1$s</string>
-    <string name="blocking_checkin_primary_min">Check in: %1$s (+%2$d min)</string>
-    <string name="blocking_complete_primary">Done: %1$s (+%2$d min)</string>
     <string name="blocking_gate_rate_line">%1$s · about %2$d min of use</string>
     <string name="blocking_rate_half">½ rate</string>
     <string name="blocking_rate_1x">1× rate</string>

@@ -51,8 +51,8 @@ import com.earnd.app.R
 import com.earnd.app.domain.BlockCause
 import com.earnd.app.domain.RefuseReason
 
-/** What the gate tells about a metered app: [realMinutes] of use left at [ratePct] (null = free, rate 0). */
-data class GateInfo(val realMinutes: Int?, val ratePct: Int, val balance: Int = 0)
+/** What the gate tells about a metered app: its charge [ratePct] (0 = free). Minutes of use left are derived from the live balance at render. */
+data class GateInfo(val ratePct: Int)
 
 /** True when the system turned animations off; then numbers snap instead of tweening. */
 @Composable
@@ -120,7 +120,7 @@ fun LockedScreen(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (confirm) GateHeader(target, gate!!, shownBalance, if (ui.hardMode) 0 else ui.creditMinutes)
+            if (confirm) GateHeader(target, gate!!, ui.balanceMinutes, if (ui.hardMode) 0 else ui.creditMinutes)
             else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
@@ -268,12 +268,14 @@ private fun GateHeader(target: String, gate: GateInfo, balance: Int, credit: Int
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.blocking_have_headline, balance), style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
+        // Derived from the live balance, so an earn-row check-in updates the minutes left too.
+        val realMinutes = if (gate.ratePct <= 0) null else balance * 100 / gate.ratePct
         Num(
-            if (gate.realMinutes == null) stringResource(R.string.blocking_gate_free, 0)
-            else stringResource(R.string.blocking_gate_rate_line, rateLabel(gate.ratePct), gate.realMinutes),
+            if (realMinutes == null) stringResource(R.string.blocking_gate_free, 0)
+            else stringResource(R.string.blocking_gate_rate_line, rateLabel(gate.ratePct), realMinutes),
             color = p.secondary,
         )
-        if (gate.balance <= 0 && credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
+        if (balance <= 0 && credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
     }
 }
 
@@ -289,9 +291,10 @@ private fun rateLabel(pct: Int): String = when (pct) {
 private fun SessionChoices(ui: LockedUi, onStart: (Int) -> Unit, title: String = stringResource(R.string.blocking_use_time), skip: Int? = null) {
     when {
         ui.hardMode -> Unit
-        ui.balanceMinutes + ui.creditMinutes <= 0 -> Unit
+        // Chips are sized by the bank alone: a credit-only chip would silently borrow.
+        ui.balanceMinutes <= 0 -> Unit
         else -> {
-            val all = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, ui.balanceMinutes + ui.creditMinutes, ui.unlockCapMin)
+            val all = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, ui.balanceMinutes, ui.unlockCapMin)
             val shown = (all.dropLast(1).take(2) + all.last()).distinct().filter { it != skip }
             if (shown.isNotEmpty()) {
                 SectionTitle(title)
@@ -326,7 +329,8 @@ private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean,
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(detail, style = MaterialTheme.typography.bodySmall, color = p.secondary)
         }
-        Num(stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber)
+        // ALL_DONE reward rows carry no minutes: "+0 min" would read as a paid reward.
+        if (minutes > 0) Num(stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber)
     }
 }
 

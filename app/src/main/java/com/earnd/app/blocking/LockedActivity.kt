@@ -47,13 +47,11 @@ class LockedActivity : ComponentActivity() {
         val until = intent.getLongExtra(EXTRA_UNTIL, 0L).takeIf { it > 0 }?.let(::formatTime)
         val gateKey = intent.getStringExtra(EXTRA_KEY)
         val rate = intent.getIntExtra(EXTRA_RATE, 100)
-        val gate = if (cause == BlockCause.CONFIRM) {
-            val bal = intent.getIntExtra(EXTRA_BAL, 0)
-            GateInfo(if (rate <= 0) null else (bal * 100L / rate).toInt(), rate, bal)
-        } else null
+        val gate = if (cause == BlockCause.CONFIRM) GateInfo(rate) else null
         setContent {
             EarndTheme {
-                val vm: LockedViewModel = viewModel(key = cause.name) { LockedViewModel(cause) }
+                // Activity-scoped: one VM per lock showing, so the attempt counter is hit once even if the cause changes.
+                val vm: LockedViewModel = viewModel { LockedViewModel(cause) }
                 val ui by vm.ui.collectAsStateWithLifecycle()
                 val message by vm.message.collectAsStateWithLifecycle()
                 val unlocked by vm.unlocked.collectAsStateWithLifecycle()
@@ -107,12 +105,11 @@ class LockedActivity : ComponentActivity() {
         private const val EXTRA_UNTIL = "com.earnd.app.blocking.UNTIL"
         private const val EXTRA_KEY = "com.earnd.app.blocking.KEY"
         private const val EXTRA_RATE = "com.earnd.app.blocking.RATE"
-        private const val EXTRA_BAL = "com.earnd.app.blocking.BAL"
 
         /** Confirmation before a metered leisure app starts counting. [key] is the rule key the grant is for. */
-        fun gateIntent(context: Context, pkg: String, host: String?, key: String, ratePct: Int, balanceMin: Int): Intent =
+        fun gateIntent(context: Context, pkg: String, host: String?, key: String, ratePct: Int): Intent =
             intent(context, pkg, host, BlockCause.CONFIRM, null)
-                .putExtra(EXTRA_KEY, key).putExtra(EXTRA_RATE, ratePct).putExtra(EXTRA_BAL, balanceMin)
+                .putExtra(EXTRA_KEY, key).putExtra(EXTRA_RATE, ratePct)
 
         fun intent(context: Context, pkg: String, host: String?, cause: BlockCause, until: Long?): Intent =
             Intent(context, LockedActivity::class.java)

@@ -1,6 +1,8 @@
 package com.earnd.app
 
+import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.domain.PassIdle
+import com.earnd.app.domain.ScreenOff
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,5 +35,15 @@ class PassIdleTest {
 
     @Test fun waitMsWithoutTouchIsNull() {
         assertNull(PassIdle.waitMs(lastTouch = null, now = 1_030_000L, graceMs = 120_000L))
+    }
+
+    @Test fun screenOffEndsOnlySpendPasses() {
+        assertTrue(ScreenOff.shouldEnd(SessionReason.SPEND))
+        assertFalse(ScreenOff.shouldEnd(SessionReason.BEDTIME_GRACE))
+        assertFalse(ScreenOff.shouldEnd(SessionReason.ALL_DONE))
+    }
+
+    @Test fun screenOffWithNoSessionEndsNothing() {
+        assertFalse(ScreenOff.shouldEnd(null))
     }
 }

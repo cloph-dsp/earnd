@@ -32,6 +32,7 @@ import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.domain.MeterIdle
 import com.earnd.app.domain.OverlayMath
 import com.earnd.app.domain.PassIdle
+import com.earnd.app.domain.ScreenOff
 import com.earnd.app.domain.meterActiveFor
 import com.earnd.app.domain.streakDelta
 import com.earnd.app.domain.WinInfo
@@ -153,6 +154,9 @@ class GuardAccessibilityService : AccessibilityService() {
                 if (intent.action == Intent.ACTION_SCREEN_OFF) scope.launch {
                     WakeGate.setShowing(false)
                     ServiceLocator.nagEngine.ambient = ServiceLocator.nagEngine.ambient.copy(interactive = false)
+                    // A bought SPEND pass cannot run with the screen dark: end it (refunding unused minutes).
+                    val reason = attempt { ServiceLocator.timeBank.activeSession() }.getOrNull()?.reason
+                    if (ScreenOff.shouldEnd(reason)) attempt { ServiceLocator.timeBank.endSession() }
                     pauseCounting(System.currentTimeMillis(), elapsedNow())
                 }
                 else {
@@ -599,9 +603,8 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun showGate(pkg: String, url: String?, d: BlockDecision.Metered) {
-        val bal = runCatching { ServiceLocator.timeBank.balance(System.currentTimeMillis()).minutes }.getOrDefault(0)
         val host = url?.let { BrowserUrls.hostOf(it) }
-        val i = LockedActivity.gateIntent(this, pkg, host, d.key, d.ratePct, bal)
+        val i = LockedActivity.gateIntent(this, pkg, host, d.key, d.ratePct)
         runCatching { startActivity(i) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
         foregroundPkg = null
         lastCheckKey = null

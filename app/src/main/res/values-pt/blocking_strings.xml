@@ -12,7 +12,6 @@
     <string name="blocking_use_time">Gastar tempo guardado</string>
     <string name="blocking_minutes_short">%d min</string>
     <string name="blocking_plus_minutes">+%d min</string>
-    <string name="blocking_earn_title">Ganhar tempo</string>
     <string name="blocking_nothing_to_earn">Nada mais para ganhar hoje.</string>
     <string name="blocking_habit_progress">%1$d/%2$d hoje</string>
     <string name="blocking_task_today">Tarefa, para hoje</string>
@@ -42,11 +41,7 @@
     <string name="blocking_credit_receipt">Pede até %1$d min emprestados — os próximos ganhos pagam primeiro; a dívida sobrevive à mudança de período.</string>
     <string name="blocking_open_on_credit">Abrir %1$s (pedir %2$d min)</string>
     <string name="blocking_credit_left">%1$d min de crédito</string>
-    <string name="blocking_credit_note">O crédito é pago com os próximos minutos que ganhares.</string>
     <string name="blocking_open_gate">Abrir %1$s</string>
-    <string name="blocking_checkin_primary">Registar: %1$s</string>
-    <string name="blocking_checkin_primary_min">Registar: %1$s (+%2$d min)</string>
-    <string name="blocking_complete_primary">Feito: %1$s (+%2$d min)</string>
     <string name="blocking_gate_rate_line">%1$s · cerca de %2$d min de uso</string>
     <string name="blocking_rate_half">taxa ½</string>
     <string name="blocking_rate_1x">taxa 1×</string>
