@@ -83,15 +83,28 @@ class TimeBankTest {
         assertTrue(bank.startBedtimeGrace() is SpendResult.Started)
     }
 
-    @Test fun allDoneUnlockStopsAtTheCap() = runTest {
-        val s = (bank.startAllDoneUnlock() as SpendResult.Started).session
-        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 11, 0)), s.plannedEndAt)
+    @Test fun allDoneUnlockEndsAtTheCapFromTheCompletionInstant() = runTest {
+        // Tapped at 10:00, completed at 09:30: 30 minutes left, not a fresh 60.
+        val s = (bank.startAllDoneUnlock(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 9, 30))) as SpendResult.Started).session
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 10, 30)), s.plannedEndAt)
     }
 
     @Test fun allDoneUnlockIsClippedAtMidnight() = runTest {
         clock.set(LocalDateTime.of(2026, 3, 4, 23, 30))
-        val s = (bank.startAllDoneUnlock() as SpendResult.Started).session
+        val s = (bank.startAllDoneUnlock(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 23, 20))) as SpendResult.Started).session
         assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 5, 0, 0)), s.plannedEndAt)
+    }
+
+    @Test fun allDoneUnlockIsRefusedOnceTheWindowClosed() = runTest {
+        assertEquals(SpendResult.Refused(RefuseReason.WINDOW_CLOSED),
+            bank.startAllDoneUnlock(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 8, 0))))
+        assertEquals(0, sessions.rows.value.size)
+        assertNull(sessions.active())
+    }
+
+    @Test fun allDoneUnlockWithoutACompletionIsRefused() = runTest {
+        assertEquals(SpendResult.Refused(RefuseReason.WINDOW_CLOSED), bank.startAllDoneUnlock(null))
+        assertEquals(0, sessions.rows.value.size)
     }
 
     @Test fun expiredSessionIsClosed() = runTest {

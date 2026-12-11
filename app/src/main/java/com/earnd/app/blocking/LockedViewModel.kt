@@ -120,11 +120,13 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
 
     fun clearMessage() { _message.value = null }
 
-    /** After a check-in, everything for today may be done: honour the all-done reward. */
+    /** After a check-in, everything for today may be done: honour the all-done reward, over its bounded window. */
     private suspend fun tryAllDone() {
         val s = ServiceLocator.settings.current()
         if (cause != BlockCause.NO_BALANCE || !s.allDoneUnlock) return
-        if (habits.allDone(ServiceLocator.clock.today())) handle(bank.startAllDoneUnlock())
+        val today = ServiceLocator.clock.today()
+        // A closed window has no completion instant to open from; the bank refuses a null since too.
+        handle(bank.startAllDoneUnlock(habits.allDoneSince(today)))
     }
 
     private fun handle(r: SpendResult) {

@@ -318,7 +318,12 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     state = bank,
                     onSpend = openPass,
                     onStop = { launchUi { sl.timeBank.endSession() } },
-                    onAllDoneUnlock = { launchUi { sl.timeBank.startAllDoneUnlock() } },
+                    onAllDoneUnlock = {
+                        launchUi {
+                            val today = sl.clock.today()
+                            sl.timeBank.startAllDoneUnlock(sl.habitService.allDoneSince(today))
+                        }
+                    },
                     onOpen = openPass,
                 )
                 if (inBedtime && session == null) {

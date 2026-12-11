@@ -116,7 +116,7 @@
     <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
     <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
     <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer nos próximos %1$d minutos.</string>
-    <string name="settings_spec_alldone_off">Desbloqueio por tudo feito desligado: concluir os hábitos de hoje não abre as apps de lazer pelo resto do dia.</string>
+    <string name="settings_spec_alldone_off">Desbloqueio por tudo feito desligado: concluir os hábitos de hoje não abre as apps de lazer.</string>
     <string name="settings_spec_debt">Um hábito falhado nunca cria dívida. Só anular um registo pode retirar minutos, e isso é anunciado.</string>
 
     <!-- Schedule -->

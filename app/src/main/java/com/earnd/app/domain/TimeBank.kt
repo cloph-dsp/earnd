@@ -51,6 +51,8 @@ object RefuseReason {
     const val GRACE_USED = "grace_used"
     /** Credit is unavailable until the day is started: borrowing in bed is the habit the gate exists to break. */
     const val WAKE_GATE = "wake_gate_pending"
+    /** The all-done window has already closed: tapping the button again must not open a fresh one. */
+    const val WINDOW_CLOSED = "window_closed"
 }
 
 /**
@@ -364,12 +366,18 @@ class TimeBank(
         return SpendResult.Started(saved)
     }
 
-    /** Starts the "all done" unlock: a bounded window of at most the unlock cap, never past midnight. */
-    suspend fun startAllDoneUnlock(): SpendResult {
+    /**
+     * Starts the "all done" unlock over what is left of its window: [since] is the instant the day was
+     * completed, so the session ends at `min(dayEnd, since + cap)`, never `now + cap`. Refused once the
+     * window has closed, so a later tap cannot reopen a fresh cap.
+     */
+    suspend fun startAllDoneUnlock(since: Long?): SpendResult {
         val now = clock.now()
+        val start = since ?: return SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
         val cap = AllDoneWindow.capFor(settings.current())
-        val until = minOf(clock.startOfDay(clock.localDate(now).plusDays(1)), now + cap * MINUTE)
-        val minutes = ((until - now + MINUTE - 1) / MINUTE).toInt()
+        val end = clock.startOfDay(clock.localDate(now).plusDays(1))
+        if (!AllDoneWindow.open(start, now, cap, end)) return SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
+        val minutes = ((minOf(end, start + cap * MINUTE) - now + MINUTE - 1) / MINUTE).toInt()
         return startSession(minutes, SessionReason.ALL_DONE)
     }
 

@@ -113,7 +113,7 @@ fun TimeBankCard(
                 val leftMs = s.plannedEndAt - now
                 val total = (s.plannedEndAt - s.startedAt).coerceAtLeast(1L)
                 Text(
-                    stringResource(if (s.reason == SessionReason.ALL_DONE) R.string.home_bank_open_rest_of_day else R.string.home_bank_open_time_left),
+                    stringResource(if (s.reason == SessionReason.ALL_DONE) R.string.home_bank_open_window else R.string.home_bank_open_time_left),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary,
                 )
                 Row(verticalAlignment = Alignment.Bottom) {
