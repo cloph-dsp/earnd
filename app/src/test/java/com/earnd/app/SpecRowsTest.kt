@@ -1,6 +1,7 @@
 package com.earnd.app
 
 import com.earnd.app.data.Settings
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
 import com.earnd.app.ui.settings.specRows
@@ -33,6 +34,19 @@ class SpecRowsTest {
         val s = Settings(reserveMax = 30, borrowCapMin = 60)
         assertTrue(rendered(s, R.string.settings_spec_reserve).contains("30 min"))
         assertTrue(rendered(s, R.string.settings_spec_credit).contains("60 min"))
+    }
+
+    @Test fun rollingOnlyRowsAppearOnlyInRollingMode() {
+        val rolling = specRows(Settings(resetPeriod = ResetPeriod.ROLLING)).map { it.first }
+        val daily = specRows(Settings(resetPeriod = ResetPeriod.DAILY)).map { it.first }
+        listOf(R.string.settings_spec_expiry, R.string.settings_spec_reserve, R.string.settings_spec_credit).forEach {
+            assertTrue(rolling.contains(it))
+            assertTrue(!daily.contains(it))
+        }
+        listOf(
+            R.string.settings_spec_focus, R.string.settings_spec_stopwatch, R.string.settings_spec_overflow,
+            R.string.settings_spec_comeback_on, R.string.settings_spec_alldone_on, R.string.settings_spec_debt,
+        ).forEach { assertTrue(daily.contains(it)) }
     }
 
     @Test fun comebackAndAllDoneRowsSwitchOnLiveSettings() {

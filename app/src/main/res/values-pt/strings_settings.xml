@@ -107,7 +107,7 @@
     <string name="settings_bank_comeback_bonus">Bónus de boas-vindas</string>
     <string name="settings_bank_comeback_hint">Após uma pausa, o primeiro registo ganha um bónus de boas-vindas até ao dobro. Fazer sempre compensa mais.</string>
     <string name="settings_bank_spec_section">Taxas</string>
-    <string name="settings_spec_focus">Foco (hábitos e tarefas): no máximo 1 minuto ganho por minuto de foco.</string>
+    <string name="settings_spec_focus">Foco: as tarefas ganham no máximo 1 minuto por minuto de foco; os hábitos pagam a taxa que têm configurada.</string>
     <string name="settings_spec_stopwatch">Hábitos com cronómetro ganham 0,5 minutos por minuto por predefinição; um hábito pode definir a sua própria taxa.</string>
     <string name="settings_spec_overflow">Registos extra além da meta do dia podem ganhar um excesso até +50%% da recompensa do dia, se o hábito o permitir.</string>
     <string name="settings_spec_expiry">Os minutos ganhos expiram após %1$d h (modo contínuo).</string>
@@ -115,9 +115,9 @@
     <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e antes de o dia começar.</string>
     <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
     <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
-    <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer nos próximos %1$d minutos.</string>
+    <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer até ao fim do dia.</string>
     <string name="settings_spec_alldone_off">Desbloqueio por tudo feito desligado: concluir os hábitos de hoje não abre as apps de lazer.</string>
-    <string name="settings_spec_debt">Um hábito falhado nunca cria dívida. Só anular um registo pode retirar minutos, e isso é anunciado.</string>
+    <string name="settings_spec_debt">Um hábito falhado nunca cria dívida. Anular um registo ou desmarcar uma tarefa pode retirar minutos; no caso do hábito, a retirada é anunciada quando os minutos já tinham sido gastos.</string>
 
     <!-- Schedule -->
     <string name="settings_sched_day_start_section">Início do dia</string>

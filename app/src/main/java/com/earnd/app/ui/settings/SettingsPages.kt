@@ -165,18 +165,20 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
 }
 
 /** The published rates, rendered from live [Settings] so the panel can never go stale. */
-fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = listOf(
-    R.string.settings_spec_focus to emptyArray<Any>(),
-    R.string.settings_spec_stopwatch to emptyArray<Any>(),
-    R.string.settings_spec_overflow to emptyArray<Any>(),
-    R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours),
-    R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax),
-    R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin),
-    (if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>(),
-    (if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
-        (if (s.allDoneUnlock) arrayOf<Any>(s.unlockCapMin ?: 60) else emptyArray<Any>()),
-    R.string.settings_spec_debt to emptyArray<Any>(),
-)
+fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int, Array<out Any>>> {
+    add(R.string.settings_spec_focus to emptyArray<Any>())
+    add(R.string.settings_spec_stopwatch to emptyArray<Any>())
+    add(R.string.settings_spec_overflow to emptyArray<Any>())
+    // Expiry, reserve and credit only exist in rolling mode: no other mode sets lot expiry or sweeps the purse.
+    if (s.resetPeriod == ResetPeriod.ROLLING) {
+        add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
+        add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
+        add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
+    }
+    add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())
+    add((if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to emptyArray<Any>())
+    add(R.string.settings_spec_debt to emptyArray<Any>())
+}
 
 @Composable
 internal fun SchedulePage(cur: Settings, change: Change) {

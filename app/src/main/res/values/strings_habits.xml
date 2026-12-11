@@ -46,8 +46,8 @@
     <string name="habits_stat_last7">Last 7 days</string>
     <string name="habits_strength">Strength</string>
     <string name="habits_strength_note">Self-reported check-ins only; strength never pays minutes.</string>
-    <string name="habits_earned_banked">+%1$d min banked · spendable now</string>
-    <string name="habits_earned_cued">+%1$d min banked · %2$s</string>
+    <string name="habits_earned_banked">+%1$d min earned.</string>
+    <string name="habits_earned_cued">+%1$d min earned · %2$s</string>
     <string name="habits_horizon_note">Most habits take roughly 2–5 months to feel automatic. Streaks are information, not a deadline; a missed day is not a reset.</string>
     <string name="habits_archived_note">Archived. Restore it to see it on Today again.</string>
     <string name="habits_prev_month">Previous month</string>

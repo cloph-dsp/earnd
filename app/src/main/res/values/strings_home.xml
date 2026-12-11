@@ -91,7 +91,7 @@
     <string name="home_puzzle_sentence_6">I am loosening a rule I set for myself on a calmer day.</string>
     <string name="home_bank_debt">%1$d min owed; new check-ins pay it first</string>
     <string name="home_bank_debt_dormant">%1$d min owed; paid when the reset returns to rolling</string>
-    <string name="home_bank_reserve">%1$d min in reserve</string>
+    <string name="home_bank_reserve">%1$d min in reserve — salvaged from expired lots</string>
     <string name="home_bank_reserve_zero">Reserve empty — it only salvages minutes from a week with earnings.</string>
     <string name="health_missing_title">Something is switched off</string>
     <string name="health_missing_tap">Tap to review the permissions.</string>
@@ -107,6 +107,6 @@
     <string name="home_wake_start">Start</string>
     <string name="home_backfill_banner">Yesterday — check-ins apply to yesterday.</string>
     <string name="home_awake_for">Awake %1$s</string>
-    <string name="home_earned_banked">+%1$d min banked · spendable now</string>
-    <string name="home_earned_cued">+%1$d min banked · %2$s</string>
+    <string name="home_earned_banked">+%1$d min earned.</string>
+    <string name="home_earned_cued">+%1$d min earned · %2$s</string>
 </resources>
