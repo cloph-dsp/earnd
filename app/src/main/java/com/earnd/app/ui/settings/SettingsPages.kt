@@ -28,6 +28,7 @@ import com.earnd.app.data.entity.PuzzleKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.ThemeMode
+import com.earnd.app.domain.AllDoneWindow
 import com.earnd.app.domain.DateFormatPref
 import com.earnd.app.domain.TimeFormatPref
 import com.earnd.app.domain.UnlockCap
@@ -176,7 +177,8 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
         add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     }
     add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())
-    add((if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to emptyArray<Any>())
+    add((if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
+        (if (s.allDoneUnlock) arrayOf<Any>(s.unlockCapMin ?: AllDoneWindow.DEFAULT_CAP_MIN) else emptyArray<Any>()))
     add(R.string.settings_spec_debt to emptyArray<Any>())
 }
 
