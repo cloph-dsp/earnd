@@ -56,7 +56,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.automirrored.outlined.Undo
-import com.earnd.app.ui.theme.ListRow
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.RowDivider
 import java.time.DayOfWeek
@@ -198,7 +197,10 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         if (history.isEmpty()) Text(stringResource(R.string.habits_no_checkins), style = MaterialTheme.typography.bodyMedium)
         history.sortedByDescending { it.at }.take(30).forEach { c ->
             val p = Earnd.palette
-            ListRow(onClick = {}, minHeight = 60.dp) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     Text(formatDay(c.epochDay), style = MaterialTheme.typography.bodyMedium)
                     Num(
@@ -263,7 +265,9 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                                 "${d.dayOfMonth}",
                                 style = NumberStyle.copy(fontSize = 14.sp, lineHeight = 18.sp),
                                 color = when {
-                                    done -> if (color.luminance() > 0.5f) Color.Black else Color.White
+                                    // 0.179 is the max-contrast crossover: below it white wins, above it black,
+                                    // so every swatch keeps >=4.5:1 whatever was picked.
+                                    done -> if (color.luminance() > 0.179f) Color.Black else Color.White
                                     list.isNotEmpty() -> color
                                     // Future and off-schedule days recede; a missed day stays readable but dim,
                                     // so "not earned" never looks like the brightest cell in the month.

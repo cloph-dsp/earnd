@@ -242,7 +242,7 @@ fun Checkbox(
             contentAlignment = Alignment.Center,
         ) {
             // A tick, not just a fill: done must be readable without relying on color alone.
-            if (checked) Icon(Icons.Outlined.Check, null, tint = if (reward) p.onAmber else p.text, modifier = Modifier.size(14.dp))
+            if (checked) Icon(Icons.Outlined.Check, null, tint = if (reward) p.onAmber else p.bg, modifier = Modifier.size(14.dp))
         }
     }
 }

@@ -156,6 +156,13 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                     }
                 }
             }
+            if (reorder) item(key = "reorder-caption") {
+                Text(
+                    stringResource(R.string.habits_reorder),
+                    style = MaterialTheme.typography.bodySmall, color = p.muted,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
+            }
             val list = rows
             if (list != null && list.isEmpty()) item {
                 Text(stringResource(R.string.habits_empty), style = MaterialTheme.typography.bodyMedium,
