@@ -21,16 +21,23 @@ object HabitRules {
     /**
      * What the next check-in of [h] pays, given the day's [before] check-ins: the same rule
      * `HabitService.checkInWithBonus` uses, so a row never promises minutes the tap will not pay.
-     * In ALL_DONE mode only the tap that closes the habit's own target shows its share of the
-     * day lump; earlier taps pay 0. (The lump itself is credited once, when the whole day closes.)
+     * [dayCore] is the habits that close the day with their check-ins (HabitService.core); only
+     * ALL_DONE needs it. There the lump is paid once, by the tap that closes the whole day.
      */
-    fun nextReward(h: HabitEntity, before: List<CheckInEntity>, s: Settings): Int {
+    fun nextReward(
+        h: HabitEntity, before: List<CheckInEntity>, s: Settings,
+        dayCore: List<Pair<HabitEntity, List<CheckInEntity>>> = emptyList(),
+    ): Int {
         val per = rewardMinutes(h, s)
         if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) {
+            if (HabitProgress.isComplete(h, before)) return 0
             // A quantity habit's amount is chosen in a dialog, so any tap below target may close it.
-            val closes = !HabitProgress.isComplete(h, before) &&
-                (HabitProgress.isQuantity(h) || before.size + 1 >= HabitProgress.required(h))
-            return if (closes) HabitProgress.dayValue(h, s) else 0
+            val closesHabit = HabitProgress.isQuantity(h) || before.size + 1 >= HabitProgress.required(h)
+            if (!closesHabit) return 0
+            // The lump is only paid when every other core habit is already complete.
+            val others = dayCore.filter { it.first.id != h.id }
+            if (others.any { !HabitProgress.isComplete(it.first, it.second) }) return 0
+            return others.sumOf { HabitProgress.dayValue(it.first, s) } + HabitProgress.dayValue(h, s)
         }
         return if (HabitProgress.isQuantity(h)) {
             if (HabitProgress.isComplete(h, before)) 0 else per

@@ -10,9 +10,11 @@ import org.junit.Test
 
 /** The row's preview must match what the next tap pays (HabitProgress/HabitService rules). */
 class NextRewardTest {
-    private fun habit(timesPerDay: Int = 1, overTarget: Boolean = true, target: Double? = null) =
-        HabitEntity(name = "x", iconKey = "star", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
-            timesPerDay = timesPerDay, overTargetReward = overTarget, targetQuantity = target)
+    private fun habit(
+        timesPerDay: Int = 1, overTarget: Boolean = true, target: Double? = null,
+        id: Long = 1, bonus: Boolean = false,
+    ) = HabitEntity(id = id, name = "x", iconKey = "star", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+        timesPerDay = timesPerDay, overTargetReward = overTarget, targetQuantity = target, bonus = bonus)
 
     private var nextId = 1L
     private fun checkIn(minutes: Int, quantity: Double? = null) =
@@ -44,6 +46,33 @@ class NextRewardTest {
         val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
         val h = habit(timesPerDay = 3)
         assertEquals(15, HabitRules.nextReward(h, listOf(checkIn(0), checkIn(0)), s))
+    }
+
+    @Test fun allDoneClosingHabitAlonePaysZeroWhileOthersPending() {
+        val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
+        val h = habit(id = 1)
+        val other = habit(id = 2)
+        val core = listOf(h to emptyList<CheckInEntity>(), other to emptyList<CheckInEntity>())
+        assertEquals(0, HabitRules.nextReward(h, emptyList(), s, core))
+    }
+
+    @Test fun allDoneClosingTapPaysTheWholeDayLump() {
+        val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
+        val h = habit(id = 1)
+        val other = habit(id = 2)
+        val core = listOf(h to emptyList<CheckInEntity>(), other to listOf(checkIn(5)))
+        assertEquals(10, HabitRules.nextReward(h, emptyList(), s, core))
+    }
+
+    @Test fun allDoneBonusHabitCountsInTheLumpAsTheServiceDoes() {
+        val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
+        val h = habit(id = 1)
+        val bonus = habit(id = 2, bonus = true)
+        // Bonus habits stay in core in ALL_DONE (HabitService.core), so they both block and pay.
+        val pending = listOf(h to emptyList<CheckInEntity>(), bonus to emptyList<CheckInEntity>())
+        assertEquals(0, HabitRules.nextReward(h, emptyList(), s, pending))
+        val done = listOf(h to emptyList<CheckInEntity>(), bonus to listOf(checkIn(5)))
+        assertEquals(10, HabitRules.nextReward(h, emptyList(), s, done))
     }
 
     @Test fun allDoneCompleteHabitPaysZero() {

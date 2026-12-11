@@ -141,6 +141,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val core = if (settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) habits else habits.filterNot { it.habit.bonus }
     val shownCore = if (settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) shownHabits else shownHabits.filterNot { it.habit.bonus }
     val allDone = core.isNotEmpty() && core.all(doneOf)
+    // The habits whose completion closes the day, with their check-ins: the ALL_DONE lump preview.
+    val corePairs = shownCore.map { it.habit to byHabit[it.habit.id].orEmpty() }
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
         loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
@@ -198,7 +200,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val habitRow: @Composable (HabitDay) -> Unit = { hd ->
         val last = checkIns.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }
         HabitRow(
-            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), settings, ignored[hd.habit.id] ?: 0,
+            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), corePairs, settings, ignored[hd.habit.id] ?: 0,
             onOpen = { onOpenHabit(hd.habit.id) },
             onCheck = { doCheck(hd) },
             onStart = {
@@ -340,7 +342,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         SectionTitle(stringResource(R.string.home_next))
                         if (nextHabit != null) {
                             val h = nextHabit.habit
-                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings)
+                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings, corePairs)
                             val nagCount = ignored[h.id] ?: 0
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
@@ -470,7 +472,7 @@ fun refuseText(reason: String): String = when (reason) {
 }
 
 @Composable
-private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, settings: Settings, ignored: Int, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
+private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, core: List<Pair<HabitEntity, List<CheckInEntity>>>, settings: Settings, ignored: Int, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
     val h = hd.habit
     val p = Earnd.palette
     val compact = settings.listDensity == ListDensity.COMPACT
@@ -524,7 +526,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
         if (!complete && last != null) IconButton(onClick = { onUndo(last) }) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
-        val rewardMin = HabitRules.nextReward(h, todays, settings)
+        val rewardMin = HabitRules.nextReward(h, todays, settings, core)
         if (rewardMin > 0) Box(Modifier.padding(start = 8.dp).widthIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
             // The reward owns the row's last slot, the same one task rows use, so the
             // column holds still whatever action sits before it.
