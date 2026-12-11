@@ -87,7 +87,7 @@ data class Settings(
     val wakeStartDay: Long? = null,
     val wakeStartedAt: Long? = null,
     /** Ask to start the day on the first unlock after 04:00; habit reminders wait for it. */
-    val wakeGate: Boolean = true,
+    val wakeGate: Boolean = false,
 ) {
     fun onOffDay(epochDay: Long): Boolean =
         offDayEpochDay == epochDay || LocalDate.ofEpochDay(epochDay).dayOfWeek.value in offDayWeekdays

@@ -75,10 +75,11 @@ class SettingsCodecTest {
 
     @Test
     fun wakeFieldsRoundTripAndAnOldDocumentWakesSilent() {
-        // A document with no rows at all is a brand-new install: the gate is part of the design.
+        // Ruling: the gate is off on a fresh install; anyone who turned it on keeps it (stored row).
         val fresh = SettingsCodec.decode(emptyMap())
-        assertTrue(fresh.wakeGate)
+        assertFalse(fresh.wakeGate)
         assertNull(fresh.wakeStartDay)
+        assertTrue(SettingsCodec.decode(mapOf("wakeGate" to "true")).wakeGate)
         // A document written before the gate existed must not be surprised by it.
         val old = SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING"))
         assertFalse(old.wakeGate)
