@@ -79,13 +79,16 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     var checkInFlight by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
-    // Every successful check-in announces what it paid (bonus text wins); haptic only here, never on tap-down.
+    // Every successful check-in announces what it actually paid; nothing is announced when it paid 0.
     val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val msg = com.earnd.app.focus.bonusText(r)
-            ?: cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.habits_earned_cued, r.checkIn.minutesEarned, it) }
-            ?: context.getString(R.string.habits_earned_banked, r.checkIn.minutesEarned)
-        snackbar.showSnackbar(msg)
+        val paid = r.checkIn.minutesEarned + r.bonus + r.dayBonus
+        val msg = when {
+            paid > 0 -> cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.habits_earned_cued, paid, it) }
+                ?: context.getString(R.string.habits_earned_banked, paid)
+            else -> cue?.takeIf { it.isNotBlank() }
+        }
+        if (msg != null) snackbar.showSnackbar(msg)
     }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit

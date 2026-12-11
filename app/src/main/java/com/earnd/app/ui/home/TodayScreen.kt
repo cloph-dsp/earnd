@@ -52,7 +52,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import com.earnd.app.data.entity.OwnerKind
-import com.earnd.app.data.entity.LedgerKind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.earnd.app.domain.TaskBucket
@@ -120,14 +119,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val balance by remember { sl.timeBank.observeBalance() }.collectAsState(initial = null)
     val session by remember { sl.timeBank.observeActiveSession() }.collectAsState(initial = null)
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
-    val ledger by remember { sl.db.ledgerDao().observeRecent(1000) }.collectAsState(initial = emptyList())
-    // Same kinds and 7-day window as StatsScreen: UNDO minutes are negative and each day clamps at 0.
-    val earned7 = (6 downTo 0).sumOf { offset ->
-        val day = LocalDate.ofEpochDay(todayDay).minusDays(offset.toLong())
-        ledger.filter {
-            (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
-                sl.clock.localDate(it.at) == day
-        }.sumOf { it.minutes }.coerceAtLeast(0)
+    // Same query/window TimeBank.bagCapacity uses, so this line can never contradict the purse.
+    val earned7 by produceState<Int?>(null, todayDay, balance?.minutes) {
+        value = sl.db.ledgerDao().earnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
     val snackbar = remember { SnackbarHostState() }
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }
@@ -167,13 +161,16 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
-    // Every successful check-in announces what it paid (bonus text wins); haptic only here, never on tap-down.
+    // Every successful check-in announces what it actually paid; nothing is announced when it paid 0.
     val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        val msg = com.earnd.app.focus.bonusText(r)
-            ?: cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.home_earned_cued, r.checkIn.minutesEarned, it) }
-            ?: context.getString(R.string.home_earned_banked, r.checkIn.minutesEarned)
-        snackbar.showSnackbar(msg)
+        val paid = r.checkIn.minutesEarned + r.bonus + r.dayBonus
+        val msg = when {
+            paid > 0 -> cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.home_earned_cued, paid, it) }
+                ?: context.getString(R.string.home_earned_banked, paid)
+            else -> cue?.takeIf { it.isNotBlank() }
+        }
+        if (msg != null) snackbar.showSnackbar(msg)
     }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit
@@ -321,7 +318,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     onAllDoneUnlock = {
                         launchUi {
                             val today = sl.clock.today()
-                            sl.timeBank.startAllDoneUnlock(sl.habitService.allDoneSince(today))
+                            val r = sl.timeBank.startAllDoneUnlock(sl.habitService.allDoneSince(today))
+                            if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
                         }
                     },
                     onOpen = openPass,
@@ -342,7 +340,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         SectionTitle(stringResource(R.string.home_next))
                         if (nextHabit != null) {
                             val h = nextHabit.habit
-                            val reward = HabitRules.rewardMinutes(h, settings)
+                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings)
                             val nagCount = ignored[h.id] ?: 0
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
@@ -467,6 +465,7 @@ fun refuseText(reason: String): String = when (reason) {
     com.earnd.app.domain.RefuseReason.WAKE_GATE -> Str.get(R.string.home_refuse_wake_gate)
     com.earnd.app.domain.RefuseReason.GRACE_USED -> Str.get(R.string.home_refuse_grace_used)
     com.earnd.app.domain.RefuseReason.NOT_BEDTIME -> Str.get(R.string.home_refuse_not_bedtime)
+    com.earnd.app.domain.RefuseReason.WINDOW_CLOSED -> Str.get(R.string.home_refuse_window_closed)
     else -> Str.get(R.string.home_refuse_other)
 }
 
@@ -525,7 +524,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
         if (!complete && last != null) IconButton(onClick = { onUndo(last) }) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
-        val rewardMin = HabitRules.rewardMinutes(h, settings)
+        val rewardMin = HabitRules.nextReward(h, todays, settings)
         if (rewardMin > 0) Box(Modifier.padding(start = 8.dp).widthIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
             // The reward owns the row's last slot, the same one task rows use, so the
             // column holds still whatever action sits before it.

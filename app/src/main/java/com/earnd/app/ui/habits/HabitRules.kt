@@ -18,6 +18,25 @@ object HabitRules {
 
     fun quantityDone(checkIns: List<CheckInEntity>): Double = HabitProgress.quantity(checkIns)
 
+    /**
+     * What the next check-in of [h] pays, given the day's [before] check-ins: the same rule
+     * `HabitService.checkInWithBonus` uses, so a row never promises minutes the tap will not pay.
+     * In ALL_DONE mode only the tap that closes the habit's own target shows its share of the
+     * day lump; earlier taps pay 0. (The lump itself is credited once, when the whole day closes.)
+     */
+    fun nextReward(h: HabitEntity, before: List<CheckInEntity>, s: Settings): Int {
+        val per = rewardMinutes(h, s)
+        if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) {
+            // A quantity habit's amount is chosen in a dialog, so any tap below target may close it.
+            val closes = !HabitProgress.isComplete(h, before) &&
+                (HabitProgress.isQuantity(h) || before.size + 1 >= HabitProgress.required(h))
+            return if (closes) HabitProgress.dayValue(h, s) else 0
+        }
+        return if (HabitProgress.isQuantity(h)) {
+            if (HabitProgress.isComplete(h, before)) 0 else per
+        } else HabitProgress.checkInReward(h, before, per)
+    }
+
     fun dayComplete(h: HabitEntity, dayCheckIns: List<CheckInEntity>): Boolean = HabitProgress.isComplete(h, dayCheckIns)
 
     /** Short schedule text for lists, e.g. "Daily", "Mon Wed Fri", "Every 3 days", "3x / week". */

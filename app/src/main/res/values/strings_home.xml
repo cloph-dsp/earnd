@@ -75,6 +75,7 @@
     <string name="home_refuse_grace_used">Tonight\'s grace has already been used.</string>
     <string name="home_refuse_not_bedtime">It isn\'t bedtime right now.</string>
     <string name="home_refuse_other">That didn\'t work. Try a different amount.</string>
+    <string name="home_refuse_window_closed">The all-done window has closed for today.</string>
 
     <!-- Puzzle gate -->
     <string name="home_puzzle_title">Slow down first</string>

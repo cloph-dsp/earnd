@@ -77,6 +77,7 @@
     <string name="home_refuse_grace_used">A tolerância desta noite já foi usada.</string>
     <string name="home_refuse_not_bedtime">Neste momento não é hora de deitar.</string>
     <string name="home_refuse_other">Não foi possível. Experimentar outra quantidade.</string>
+    <string name="home_refuse_window_closed">A janela de dia concluído já fechou por hoje.</string>
 
     <!-- Puzzle gate -->
     <string name="home_puzzle_title">Abrandar primeiro</string>

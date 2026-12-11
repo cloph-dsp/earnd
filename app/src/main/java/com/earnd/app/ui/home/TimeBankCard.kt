@@ -70,8 +70,8 @@ data class BankState(
     val reserveMin: Int = 0,
     /** Rolling mode has a reserve at all; the other reset modes have nothing that expires to keep. */
     val rolling: Boolean = false,
-    /** Minutes earned in the last 7 days (StatsScreen kinds/window); a dead week pays no purse. */
-    val earned7: Int = 0,
+    /** Minutes earned in the last 7 days (same query as the purse); null until read. */
+    val earned7: Int? = null,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
     val loading: Boolean = false,
 )
@@ -157,7 +157,7 @@ fun TimeBankCard(
                     )
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
-                if (!state.loading && reserveZeroVisible(state.rolling, state.reserveMin, state.earned7)) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
+                if (!state.loading && state.earned7?.let { reserveZeroVisible(state.rolling, state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 when {
                     state.allDone && state.allDoneUnlock -> {
                         Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
