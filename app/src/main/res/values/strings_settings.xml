@@ -115,7 +115,7 @@
     <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode and before the day starts.</string>
     <string name="settings_spec_comeback_on">Comeback bonus on: after a gap, the first earning check-in earns an extra bonus no larger than the habit\'s base reward.</string>
     <string name="settings_spec_comeback_off">Comeback bonus off: returning after a gap earns no extra bonus.</string>
-    <string name="settings_spec_alldone_on">All-done unlock on: finishing today\'s habits opens leisure apps for the rest of the day.</string>
+    <string name="settings_spec_alldone_on">All-done unlock on: finishing today\'s habits opens leisure apps for the next %1$d minutes.</string>
     <string name="settings_spec_alldone_off">All-done unlock off: finishing today\'s habits does not open leisure apps for the rest of the day.</string>
     <string name="settings_spec_debt">A missed habit never creates debt. Only undoing a check-in can claw minutes back, and that is announced.</string>
 

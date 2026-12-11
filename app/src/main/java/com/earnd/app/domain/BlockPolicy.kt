@@ -137,7 +137,11 @@ class BlockPolicy(
             (first is BlockDecision.Block && first.cause == BlockCause.NO_BALANCE)
         if (!needsUnlockFacts) return first
         return BlockRules.decide(f.copy(
-            allDoneUnlock = s.allDoneUnlock && habits.allDone(today),
+            allDoneUnlock = s.allDoneUnlock && AllDoneWindow.open(
+                habits.allDoneSince(today), now,
+                AllDoneWindow.capFor(s),
+                clock.startOfDay(today.plusDays(1)),
+            ),
             nothingScheduled = !habits.anythingScheduled(today),
             segmentUnlock = s.segmentMode &&
                 habits.segmentDone(today, Segments.current(clock.minuteOfDay(now), s)),

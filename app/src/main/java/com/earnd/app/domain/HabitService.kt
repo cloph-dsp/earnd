@@ -216,6 +216,24 @@ open class HabitService(
         return summary.isNotEmpty() && summary.all { it.complete }
     }
 
+    /**
+     * The first instant on [day] at which all core habits were complete, or null when they never were.
+     * Check-ins are walked in [CheckInEntity.at] order, so an overflow tap after completion does not
+     * move it: the window starts when the day was closed, and undoing that check-in recomputes it.
+     */
+    suspend fun allDoneSince(day: LocalDate): Long? {
+        val summary = core(daySummary(day))
+        if (summary.isEmpty()) return null
+        val watched = summary.map { it.habit }.associateBy { it.id }
+        val sofar = mutableMapOf<Long, MutableList<CheckInEntity>>()
+        for (c in checkIns.forDay(day.toEpochDay()).sortedBy { it.at }) {
+            val h = watched[c.habitId] ?: continue
+            sofar.getOrPut(h.id) { mutableListOf() } += c
+            if (summary.all { HabitProgress.isComplete(it.habit, sofar[it.habit.id].orEmpty()) }) return c.at
+        }
+        return null
+    }
+
     /** True when [segment] has at least one habit scheduled on [day] and all of them are complete. */
     suspend fun segmentDone(day: LocalDate, segment: DaySegment): Boolean {
         if (segment == DaySegment.NONE) return false

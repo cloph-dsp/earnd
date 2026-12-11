@@ -364,11 +364,12 @@ class TimeBank(
         return SpendResult.Started(saved)
     }
 
-    /** Starts the "all done" unlock that lasts until the end of today. */
+    /** Starts the "all done" unlock: a bounded window of at most the unlock cap, never past midnight. */
     suspend fun startAllDoneUnlock(): SpendResult {
         val now = clock.now()
-        val end = clock.startOfDay(clock.localDate(now).plusDays(1))
-        val minutes = ((end - now + MINUTE - 1) / MINUTE).toInt()
+        val cap = AllDoneWindow.capFor(settings.current())
+        val until = minOf(clock.startOfDay(clock.localDate(now).plusDays(1)), now + cap * MINUTE)
+        val minutes = ((until - now + MINUTE - 1) / MINUTE).toInt()
         return startSession(minutes, SessionReason.ALL_DONE)
     }
 

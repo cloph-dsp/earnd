@@ -17,8 +17,9 @@ tier.
   an unlock session; while a session runs, leisure apps are open; when it ends, they lock again.
 - Earned balance resets on a period the user picks (daily, or weekly). Balance never carries past the
   reset.
-- "All done today" reward: when every habit scheduled for today is complete, leisure apps unlock for
-  the rest of the day (configurable on/off).
+- "All done today" reward: when every habit scheduled for today is complete, leisure apps unlock for a
+  bounded window from the completion instant: the unlock cap (60 minutes by default) or until midnight,
+  whichever comes first (configurable on/off). Overflow check-ins after completion do not extend it.
 - Hard mode: stricter rules, more resistance to impulsive changes (e.g. cannot spend minutes manually,
   only all-done unlocks; settings that weaken blocking require a cooldown/confirmation delay).
 - Bedtime lock: a configurable nightly window during which leisure apps are locked regardless of

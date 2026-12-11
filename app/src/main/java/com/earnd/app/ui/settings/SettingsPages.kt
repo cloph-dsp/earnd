@@ -173,7 +173,8 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = listOf(
     R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax),
     R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin),
     (if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>(),
-    (if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to emptyArray<Any>(),
+    (if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
+        (if (s.allDoneUnlock) arrayOf<Any>(s.unlockCapMin ?: 60) else emptyArray<Any>()),
     R.string.settings_spec_debt to emptyArray<Any>(),
 )
 

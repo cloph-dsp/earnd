@@ -15,7 +15,7 @@
     <string name="home_tab_settings">Definições</string>
 
     <!-- Time bank card -->
-    <string name="home_bank_open_rest_of_day">ABERTAS PELO RESTO DE HOJE</string>
+    <string name="home_bank_open_rest_of_day">JANELA DE DESBLOQUEIO</string>
     <string name="home_bank_open_time_left">ABERTAS · TEMPO RESTANTE</string>
     <string name="home_bank_until">Até %1$s</string>
     <string name="home_bank_unused_back">Os minutos inteiros não usados voltam ao banco.</string>

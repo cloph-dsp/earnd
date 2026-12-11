@@ -83,7 +83,13 @@ class TimeBankTest {
         assertTrue(bank.startBedtimeGrace() is SpendResult.Started)
     }
 
-    @Test fun allDoneUnlockRunsToMidnight() = runTest {
+    @Test fun allDoneUnlockStopsAtTheCap() = runTest {
+        val s = (bank.startAllDoneUnlock() as SpendResult.Started).session
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 11, 0)), s.plannedEndAt)
+    }
+
+    @Test fun allDoneUnlockIsClippedAtMidnight() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 30))
         val s = (bank.startAllDoneUnlock() as SpendResult.Started).session
         assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 5, 0, 0)), s.plannedEndAt)
     }
