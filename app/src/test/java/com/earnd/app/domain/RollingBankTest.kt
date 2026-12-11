@@ -169,7 +169,10 @@ class RollingBankTest {
             bank.reverse(OwnerKind.HABIT, i + 1L)
         }
         assertEquals(0, bank.balance().minutes)
-        assertEquals(5, bank.balance().debt) // the one spend that happened is owed; repeating adds nothing
+        // Each cycle ends with the pass called off inside the mistap window: one whole minute is charged,
+        // the rest refunded, and the undo covers only what is left. The debt settles at that one minute
+        // and repeating the cycle adds nothing.
+        assertEquals(1, bank.balance().debt)
     }
 
     @Test fun undoingAnEarnThatPaidDebtRestoresTheDebt() = runTest {
