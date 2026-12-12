@@ -104,6 +104,7 @@ class HabitsWidget : GlanceAppWidget() {
         val shown = if (overflow) states.take(capacity - 1) else states.take(capacity)
         val hidden = states.size - shown.size
         val compact = innerH.value / rows < TWO_LINE_H
+        val nameChars = WidgetHabit.stripNameChars(innerW.value, cols, compact)
 
         // Row-major slots; the "+N" cell, when needed, is last; trailing slots stay empty.
         val slots: List<Any?> = (shown + listOfNotNull(if (overflow) hidden else null))
@@ -119,7 +120,7 @@ class HabitsWidget : GlanceAppWidget() {
                         }
                         val cell = GlanceModifier.defaultWeight().fillMaxHeight()
                         when (val slot = slots.getOrNull(r * cols + c)) {
-                            is WidgetHabit.State -> HabitCell(context, cell, slot, compact)
+                            is WidgetHabit.State -> HabitCell(context, cell, slot, compact, nameChars)
                             is Int -> MoreCell(context, cell, slot)
                             else -> Spacer(cell)
                         }
@@ -130,7 +131,7 @@ class HabitsWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun HabitCell(context: Context, modifier: GlanceModifier, s: WidgetHabit.State, compact: Boolean) {
+    private fun HabitCell(context: Context, modifier: GlanceModifier, s: WidgetHabit.State, compact: Boolean, nameChars: Int) {
         val rest = !s.due && s.done == 0
         val countColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.primary
         val nameColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
@@ -154,8 +155,7 @@ class HabitsWidget : GlanceAppWidget() {
             fontFamily = FontFamily.Monospace,
         )
         val nameStyle = TextStyle(color = nameColor, fontSize = if (compact) 12.sp else 11.sp, fontWeight = FontWeight.Medium)
-        // LocalSize in a cell is the widget's size, so the strip uses a flat name budget.
-        val name = WidgetHabit.fitName(s.name, if (compact) 8 else 10)
+        val name = WidgetHabit.fitName(s.name, nameChars)
         val tap = WidgetHabit.tapAction(context, s)
         if (compact) {
             // Short cells: "1/3 Lavar" on one line, no progress bar.

@@ -74,4 +74,30 @@ class WidgetHabitRulesTest {
     fun fitNameTrimsTheTrailingSpaceBeforeTheEllipsis() {
         assertEquals("ab\u2026", WidgetHabit.fitName("ab cd", 3))
     }
+
+    @Test
+    fun stripNameCharsFitsAWideTwoColumnCell() {
+        assertTrue(WidgetHabit.stripNameChars(304f, 2, compact = false) >= 18)
+    }
+
+    @Test
+    fun stripNameCharsIsTightInFourCompactColumns() {
+        val chars = WidgetHabit.stripNameChars(304f, 4, compact = true)
+        assertTrue("expected 5..6, got $chars", chars in 5..6)
+    }
+
+    @Test
+    fun stripNameCharsFallsAsColumnsGrow() {
+        var prev = Int.MAX_VALUE
+        for (cols in 1..6) {
+            val chars = WidgetHabit.stripNameChars(304f, cols, compact = false)
+            assertTrue("cols=$cols gave $chars, previous $prev", chars <= prev)
+            prev = chars
+        }
+    }
+
+    @Test
+    fun stripNameCharsKeepsAFloorOfFour() {
+        assertEquals(4, WidgetHabit.stripNameChars(40f, 4, compact = true))
+    }
 }

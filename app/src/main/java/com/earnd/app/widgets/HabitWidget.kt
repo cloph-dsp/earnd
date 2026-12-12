@@ -93,28 +93,29 @@ class HabitWidget : GlanceAppWidget() {
         val size = LocalSize.current
         val wide = size.width >= WIDE.width
         val tall = size.height >= TALL.height
-        val pad = if (wide || tall) 8 else 4
-        // Scale text with the bucket; the name gets 3 lines when tall, 2 wide, 1 in the 1x1.
-        val countSp = when { wide && tall -> 28; wide || tall -> 22; else -> 18 }
+        // A short-wide cell is only 57dp tall: trimmed padding, one name line, a smaller count.
+        val pad = if (tall) 8 else 4
+        val countSp = when { wide && tall -> 26; tall -> 22; else -> 18 }
         val nameLen = state.name.length
         val nameSp = when {
-            wide && tall -> 15
+            wide && tall -> 14
             wide || tall -> if (nameLen > 24) 12 else 13
             nameLen > 18 -> 9
             nameLen > 10 -> 10
             else -> 11
         }
-        val nameLines = if (tall) 3 else if (wide) 2 else 1
+        val nameLines = if (tall) 3 else 1
         val perLine = ((size.width.value - pad * 2) / (nameSp * 0.6f)).toInt()
         val rest = !state.due && state.done == 0
         val cell = base.background(if (state.complete) habitColor else WidgetColors.surface)
             .padding(pad.dp).clickable(tap)
+        val desc = when {
+            rest -> context.getString(R.string.habits_today_rest)
+            state.complete -> context.getString(R.string.widgets_habits_cell_done, state.name, state.done, state.required)
+            else -> context.getString(R.string.widgets_habits_cell_pending, state.name, state.done, state.required)
+        }
         Column(
-            modifier = if (rest) {
-                cell.semantics { contentDescription = context.getString(R.string.habits_today_rest) }
-            } else {
-                cell
-            },
+            modifier = cell.semantics { contentDescription = desc },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
         ) {
