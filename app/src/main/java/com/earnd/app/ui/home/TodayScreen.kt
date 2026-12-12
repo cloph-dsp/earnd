@@ -337,7 +337,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
             }
             item {
-                HealthBanner(onOpenPermissions)
+                HealthBanner(onOpenPermissions, settings.blockingEnabled)
                 TimeBankCard(
                     state = bank,
                     onSpend = openPass,

@@ -14,7 +14,7 @@ data class Health(val missing: List<String>, val alarmMuted: Boolean, val blocki
 
 object HealthCheck {
     /** Titles of the required (non-optional) permissions that are off, whether the alarm volume is zero, and whether the guard is listed but unbound. */
-    fun read(context: Context): Health {
+    fun read(context: Context, blockingEnabled: Boolean): Health {
         val missing = runCatching {
             AppPermissions.all().filter { !it.optional && !it.granted(context) }.map { it.title }
         }.getOrDefault(emptyList())
@@ -23,7 +23,7 @@ object HealthCheck {
         }.getOrDefault(false)
         val paused = runCatching {
             GuardWatch.paused(
-                enabled = AppPermissions.accessibilityOn(context),
+                enabled = blockingEnabled && AppPermissions.accessibilityOn(context),
                 running = GuardWatch.running.value,
                 processAgeMs = SystemClock.uptimeMillis() - Process.getStartUptimeMillis(),
             )

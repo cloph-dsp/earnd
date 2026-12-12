@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -48,20 +49,21 @@ import kotlinx.coroutines.launch
  * toggle from system settings); re-checked on resume for the rest, so it vanishes once fixed.
  */
 @Composable
-fun HealthBanner(onOpenPermissions: () -> Unit) {
+fun HealthBanner(onOpenPermissions: () -> Unit, blockingEnabled: Boolean) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var resumes by remember { mutableIntStateOf(0) }
     var health by remember { mutableStateOf(Health(emptyList(), false)) }
     val guardRunning by GuardWatch.running.collectAsState()
+    val blockingEnabledState = rememberUpdatedState(blockingEnabled)
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { resumes++ } }
-    LaunchedEffect(resumes, guardRunning) { health = HealthCheck.read(context) }
+    LaunchedEffect(resumes, guardRunning, blockingEnabled) { health = HealthCheck.read(context, blockingEnabled) }
     DisposableEffect(Unit) {
         // The OS coalesces rapid setting updates, so a single re-read per change needs no debounce.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
-                scope.launch { health = HealthCheck.read(context) }
+                scope.launch { health = HealthCheck.read(context, blockingEnabledState.value) }
             }
         }
         val resolver = context.contentResolver
