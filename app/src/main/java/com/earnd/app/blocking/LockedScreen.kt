@@ -121,7 +121,7 @@ fun LockedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (confirm) GateHeader(target, gate!!, ui.balanceMinutes, if (ui.hardMode) 0 else ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
@@ -217,7 +217,7 @@ private fun habitDetail(item: EarnItem.Habit): String =
     item.day.habit.reminderMessage?.takeIf { it.isNotBlank() } ?: progress(item)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false) {
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
         Row(
@@ -239,6 +239,8 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
         Text(
             when {
                 cause == BlockCause.BEDTIME -> stringResource(R.string.blocking_bedtime_headline)
+                // Hard mode opens by finishing habits, not by minutes: a need headline would promise an exchange that is refused.
+                hardMode -> stringResource(R.string.blocking_hard_mode_headline, target)
                 enough -> stringResource(R.string.blocking_have_headline, balance)
                 // With the gate due, the block is not a minute count: it is a day that has not begun.
                 wakePending -> stringResource(R.string.blocking_wake_headline)
@@ -258,7 +260,7 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
             }
             // A zero balance draws only an empty bar: the headline and "N minutes banked" already say it.
-            if ((!wakePending || enough) && balance > 0) {
+            if (!hardMode && (!wakePending || enough) && balance > 0) {
                 DrainRuler(balance, need, Modifier.padding(top = 4.dp))
                 // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
                 DrainScale(need)
@@ -354,6 +356,7 @@ private fun refuseText(reason: String): String = when (reason) {
     RefuseReason.WAKE_GATE -> stringResource(R.string.blocking_wake_gate_note)
     RefuseReason.GRACE_USED -> stringResource(R.string.blocking_grace_used)
     RefuseReason.NOT_BEDTIME -> stringResource(R.string.blocking_not_bedtime)
+    RefuseReason.WINDOW_CLOSED -> stringResource(R.string.home_refuse_window_closed)
     else -> stringResource(R.string.blocking_try_again)
 }
 

@@ -85,9 +85,9 @@
     <string name="stats_row_check_ins">Registos</string>
     <string name="stats_row_tasks">Tarefas</string>
     <string name="stats_row_answered">Respostas</string>
-    <string name="stats_screen_time_row">Tempo de ecrã</string>
+    <string name="stats_screen_time_row">Tempo de ecrã medido</string>
     <string name="stats_day_desc">%1$s: ganho %2$d min, gasto %3$d min</string>
-    <string name="stats_screen_time_today">Tempo de ecrã hoje</string>
+    <string name="stats_screen_time_today">Tempo de ecrã medido hoje</string>
     <string name="stats_usage_access_explain">É necessário permitir o acesso ao uso para ver que apps ocuparam o tempo hoje. Os dados são lidos apenas neste telemóvel.</string>
     <string name="stats_allow_usage_access">Permitir acesso ao uso</string>
     <string name="stats_on_screen_so_far">%1$s em ecrã até agora.</string>

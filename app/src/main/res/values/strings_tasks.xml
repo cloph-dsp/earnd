@@ -85,9 +85,9 @@
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>
     <string name="stats_row_answered">Answered</string>
-    <string name="stats_screen_time_row">Screen time</string>
+    <string name="stats_screen_time_row">Metered screen time</string>
     <string name="stats_day_desc">%1$s: earned %2$d min, spent %3$d min</string>
-    <string name="stats_screen_time_today">Screen time today</string>
+    <string name="stats_screen_time_today">Metered screen time today</string>
     <string name="stats_usage_access_explain">Allow usage access to see which apps took your time today. It is read on this phone only.</string>
     <string name="stats_allow_usage_access">Allow usage access</string>
     <string name="stats_on_screen_so_far">%1$s on screen so far.</string>
