@@ -22,6 +22,9 @@ object BackupCodec {
     const val FORMAT = "earnd-backup"
     const val FORMAT_VERSION = 1
 
+    /** First schema with the rolling ledger; older rows restore NULL expiresAt and a silent zero balance. */
+    const val MIN_SCHEMA = 7
+
     fun encode(data: BackupData): String = Json.encode(
         Json.obj(
             "format" to FORMAT,
@@ -66,6 +69,7 @@ object BackupCodec {
     fun validate(data: BackupData, currentSchema: Int, columns: Map<String, Set<String>>): String? {
         if (data.schemaVersion > currentSchema) return Str.get(R.string.backup_err_newer)
         if (data.schemaVersion < 1) return Str.get(R.string.backup_err_unknown_schema)
+        if (data.schemaVersion < MIN_SCHEMA) return Str.get(R.string.backup_err_too_old)
         for ((table, rows) in data.tables) {
             val known = columns[table] ?: return Str.get(R.string.backup_err_unknown_table, table)
             rows.forEach { row ->

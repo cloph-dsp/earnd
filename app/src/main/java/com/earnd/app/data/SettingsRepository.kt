@@ -109,7 +109,7 @@ class SettingsRepository(
     /** Writes [key] only if it has no value yet; a concurrent first writer is never overwritten. */
     suspend fun rawPutIfAbsent(key: String, value: String) = dao.insertIfAbsent(SettingEntity(RAW + key, value))
 
-    /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days; the newest [keepDays] and today are kept. */
+    /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days before [today]: [keepDays] past days plus today stay, i.e. at most [keepDays] + 1 anchor rows. */
     suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) {
         val cutoff = today.minusDays(keepDays).toEpochDay()
         dao.all().filter { it.key.startsWith(RAW + prefix) }.forEach { row ->

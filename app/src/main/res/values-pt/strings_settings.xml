@@ -227,6 +227,7 @@
     <string name="backup_err_not_backup">Não é uma cópia de segurança do Earnd</string>
     <string name="backup_err_no_format_version">Falta a versão do formato</string>
     <string name="backup_err_newer">A cópia de segurança é de uma versão mais recente do Earnd</string>
+    <string name="backup_err_too_old">Este backup é de uma versão antiga do earnd e não pode ser reposto em segurança.</string>
     <string name="backup_err_no_schema_version">Falta a versão do esquema</string>
     <string name="backup_err_no_tables">Faltam as tabelas</string>
     <string name="backup_err_table_not_list">A tabela %1$s não é uma lista</string>

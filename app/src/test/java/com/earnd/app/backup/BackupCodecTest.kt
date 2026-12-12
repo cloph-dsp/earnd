@@ -12,7 +12,7 @@ class BackupCodecTest {
     @Before fun english() = TestStr.install()
 
     private val sample = BackupData(
-        schemaVersion = 2,
+        schemaVersion = 7,
         exportedAt = 1_790_000_000_000L,
         tables = mapOf(
             "habit" to listOf(
@@ -33,7 +33,7 @@ class BackupCodecTest {
         val back = BackupCodec.decode(BackupCodec.encode(sample))
         assertEquals(sample, back)
         assertEquals(3, back.rowCount())
-        assertNull(BackupCodec.validate(back, 2, columns))
+        assertNull(BackupCodec.validate(back, 7, columns))
     }
 
     @Test fun rejectsForeignOrBrokenFiles() {
@@ -45,8 +45,15 @@ class BackupCodecTest {
 
     @Test fun validateFlagsSchemaMismatch() {
         assertTrue(BackupCodec.validate(sample, 1, columns)!!.contains("newer"))
-        assertTrue(BackupCodec.validate(sample, 2, columns - "setting")!!.contains("setting"))
+        assertTrue(BackupCodec.validate(sample, 7, columns - "setting")!!.contains("setting"))
         val extra = sample.copy(tables = mapOf("setting" to listOf(mapOf("key" to "a", "bogus" to 1L))))
-        assertTrue(BackupCodec.validate(extra, 2, columns)!!.contains("bogus"))
+        assertTrue(BackupCodec.validate(extra, 7, columns)!!.contains("bogus"))
+    }
+
+    @Test fun refusesSchemaOlderThanSeven() {
+        assertEquals(
+            "This backup is from an older version of earnd and cannot be restored safely.",
+            BackupCodec.validate(sample.copy(schemaVersion = 6), BackupCodec.MIN_SCHEMA, columns),
+        )
     }
 }

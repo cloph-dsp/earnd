@@ -225,6 +225,7 @@
     <string name="backup_err_not_backup">Not an Earnd backup</string>
     <string name="backup_err_no_format_version">Missing format version</string>
     <string name="backup_err_newer">Backup is from a newer version of Earnd</string>
+    <string name="backup_err_too_old">This backup is from an older version of earnd and cannot be restored safely.</string>
     <string name="backup_err_no_schema_version">Missing schema version</string>
     <string name="backup_err_no_tables">Missing tables</string>
     <string name="backup_err_table_not_list">Table %1$s is not a list</string>
