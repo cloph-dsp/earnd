@@ -48,6 +48,8 @@
         <item quantity="other">%2$d of %1$d habits</item>
     </plurals>
     <string name="home_nothing_scheduled">Nothing scheduled today, so nothing is locked. Add a habit when you\'re ready.</string>
+    <string name="home_nothing_scheduled_bedtime">Nothing scheduled today. Leisure apps stay locked during bedtime.</string>
+    <string name="home_no_apps">No leisure apps chosen yet — tap to choose.</string>
     <string name="home_next">Next</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Photo</string>

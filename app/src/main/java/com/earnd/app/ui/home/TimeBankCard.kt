@@ -76,6 +76,8 @@ data class BankState(
     val loading: Boolean = false,
     /** True while the bought all-done window is still open; the unlock button hides once it closes. */
     val windowOpen: Boolean = false,
+    /** True while a habit or task is still left to check in; the earn hint would be a dead instruction otherwise. */
+    val hasPendingWork: Boolean = true,
 )
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week is explained, not silent. */
@@ -179,7 +181,7 @@ fun TimeBankCard(
                         stringResource(if (state.passes) R.string.home_bank_short_hint else R.string.home_bank_meter_hint),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
-                    else -> Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+                    else -> if (state.hasPendingWork) Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 }
             }
         }

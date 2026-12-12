@@ -114,6 +114,7 @@ fun EarndNavHost(nav: NavHostController, startDestination: String) {
                     onPhotoCheckIn = { nav.navigate(Routes.photo(it)) },
                     onOpenTask = { nav.navigate(Routes.taskEdit(it)) },
                     onOpenPermissions = { nav.navigate(Routes.PERMISSIONS) },
+                    onOpenApps = { nav.navigate(Routes.APPS) },
                 )
             }
             composable(Routes.TASKS) {

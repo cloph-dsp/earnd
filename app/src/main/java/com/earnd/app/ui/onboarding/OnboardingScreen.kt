@@ -56,10 +56,10 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val finish = { launchUi { Onboarding.markDone(); onFinished() } }
     val lastStep = pages.size
     val total = pages.size + 1
-    // A saved step from the old 8-step intro can point past the permissions page.
+    // A saved step from an older, longer intro can point past the permissions page.
     val shownStep = step.coerceIn(0, lastStep)
     Column(Modifier.fillMaxSize()) {
-        // Progress line: the intro is seven steps long and nothing else says how far in you are.
+        // Progress line: two pages (intro + permissions); nothing else says how far in you are.
         Box(Modifier.fillMaxWidth().height(2.dp).background(Earnd.palette.line)) {
             Box(Modifier.fillMaxWidth((shownStep + 1f) / total).height(2.dp).background(Earnd.palette.amber))
         }

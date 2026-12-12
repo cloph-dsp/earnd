@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
+import com.earnd.app.data.entity.AppRule
 import com.earnd.app.data.entity.OwnerKind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -107,7 +108,7 @@ import java.time.LocalDate
 private val SEGMENT_ORDER = listOf(DaySegment.MORNING, DaySegment.AFTERNOON, DaySegment.EVENING, DaySegment.NONE)
 
 @Composable
-fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoCheckIn: (Long) -> Unit, onOpenTask: (Long) -> Unit = {}, onOpenPermissions: () -> Unit = {}) {
+fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoCheckIn: (Long) -> Unit, onOpenTask: (Long) -> Unit = {}, onOpenPermissions: () -> Unit = {}, onOpenApps: () -> Unit = {}) {
     val sl = ServiceLocator
     val todayDay by produceState(sl.clock.today().toEpochDay()) { while (true) { value = sl.clock.today().toEpochDay(); delay(30_000) } }
     var shownDay by rememberSaveable { mutableStateOf(todayDay) }
@@ -121,6 +122,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val balance by remember { sl.timeBank.observeBalance() }.collectAsState(initial = null)
     val session by remember { sl.timeBank.observeActiveSession() }.collectAsState(initial = null)
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
+    val appRules by remember { sl.db.appRuleDao().observeAll() }.collectAsState(initial = emptyList())
+    // Bedtime can only block an app the user chose, so the "nothing locked" lines need that fact.
+    val hasLeisureRules = appRules.any { it.rule == AppRule.LEISURE }
     // Same query/window TimeBank.bagCapacity uses, so this line can never contradict the purse.
     // A ledger write is the only thing that moves the 7-day window, so it keys the read: an earn
     // or spend that leaves the net balance unchanged must still refresh this figure.
@@ -160,13 +164,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     )
     // The habits whose completion closes the day, with their check-ins: the ALL_DONE lump preview.
     val corePairs = shownCore.map { it.habit to byHabit[it.habit.id].orEmpty() }
-    val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
-        loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
-        debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
-        passes = settings.passes,
-        reserveMin = balance?.reserve ?: 0,
-        rolling = settings.resetPeriod == ResetPeriod.ROLLING, earned7 = earned7,
-        minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen)
     val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true
 
     val nags by remember { sl.db.nagStateDao().observeAll() }.collectAsState(initial = emptyList())
@@ -174,6 +171,17 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val overdue by remember { sl.taskService.observeBucket(TaskBucket.OVERDUE) }.collectAsState(initial = emptyList())
     val dueToday by remember { sl.taskService.observeBucket(TaskBucket.TODAY) }.collectAsState(initial = emptyList())
     val tasksToday = if (backfillDay != null) emptyList() else overdue + dueToday
+    // "Check in a habit or finish a task" is only true while one of them is left to do.
+    val hasPendingWork = shownHabits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
+
+    val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
+        loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
+        debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
+        passes = settings.passes,
+        reserveMin = balance?.reserve ?: 0,
+        rolling = settings.resetPeriod == ResetPeriod.ROLLING, earned7 = earned7,
+        minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen,
+        hasPendingWork = hasPendingWork)
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -351,6 +359,23 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     }) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
                 }
             }
+            // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
+            if (settings.blockingEnabled && !hasLeisureRules) {
+                item(key = "no-apps") {
+                    RowDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp).clickable(onClick = onOpenApps),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.home_no_apps),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Earnd.palette.muted,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
             if (nextHabit != null || nextTask != null) {
                 item(key = "next") {
                     val p = Earnd.palette
@@ -401,8 +426,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
             } else if (loadedHabits != null) {
                 item {
+                    // Bedtime blocks a chosen leisure app before the empty-day allow, so an
+                    // unconditional "nothing is locked" would contradict the block.
                     Text(
-                        stringResource(R.string.home_nothing_scheduled),
+                        stringResource(if (inBedtime && hasLeisureRules) R.string.home_nothing_scheduled_bedtime else R.string.home_nothing_scheduled),
                         style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary,
                         modifier = Modifier.padding(vertical = 20.dp),
                     )

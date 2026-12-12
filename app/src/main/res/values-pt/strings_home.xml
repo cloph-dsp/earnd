@@ -50,6 +50,8 @@
         <item quantity="many">%2$d de %1$d hábitos</item>
     </plurals>
     <string name="home_nothing_scheduled">Nada previsto para hoje, por isso nada fica bloqueado. Adicionar um hábito quando for altura.</string>
+    <string name="home_nothing_scheduled_bedtime">Nada previsto para hoje. O lazer fica bloqueado à hora de deitar.</string>
+    <string name="home_no_apps">Ainda não há apps de lazer escolhidos — toque para escolher.</string>
     <string name="home_next">Seguinte</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Foto</string>
