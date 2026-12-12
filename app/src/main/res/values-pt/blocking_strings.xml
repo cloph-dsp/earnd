@@ -13,6 +13,7 @@
     <string name="blocking_minutes_short">%d min</string>
     <string name="blocking_plus_minutes">+%d min</string>
     <string name="blocking_nothing_to_earn">Nada mais para ganhar hoje.</string>
+    <string name="blocking_earn_hint">Regista acima para ganhar os %1$d min de que precisas.</string>
     <string name="blocking_habit_progress">%1$d/%2$d hoje</string>
     <string name="blocking_task_today">Tarefa, para hoje</string>
     <string name="blocking_task_overdue">Tarefa em atraso</string>

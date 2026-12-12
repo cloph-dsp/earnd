@@ -53,6 +53,7 @@
 
     <!-- Stats -->
     <string name="stats_this_week">Last 7 days</string>
+    <string name="stats_week_empty">No minutes earned or spent this week yet.</string>
     <string name="stats_earned">earned</string>
     <string name="stats_spent">spent</string>
     <string name="stats_check_ins">check-ins</string>
@@ -66,7 +67,15 @@
     <string name="stats_paid_other">Other habits</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expired unused this week</string>
-    <string name="stats_exceptions">Exceptions this week: %1$d all-done unlocks · %2$d vacation days</string>
+    <plurals name="stats_exceptions_unlocks">
+        <item quantity="one">%d all-done unlock</item>
+        <item quantity="other">%d all-done unlocks</item>
+    </plurals>
+    <plurals name="stats_exceptions_vacation">
+        <item quantity="one">%d vacation day</item>
+        <item quantity="other">%d vacation days</item>
+    </plurals>
+    <string name="stats_exceptions_line">Exceptions this week: %1$s</string>
     <string name="stats_share_week">Share this week</string>
     <string name="stats_share_self_reported">Self-reported — not verified</string>
     <string name="stats_share_expired">Expired unused</string>

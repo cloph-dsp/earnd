@@ -108,7 +108,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             )
         },
         bottomBar = {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).navigationBarsPadding().imePadding()) {
                 Button(onClick = save, enabled = h.name.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.habits_save)) }
             }
         },

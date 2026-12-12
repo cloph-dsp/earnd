@@ -30,12 +30,17 @@ class StatsHelpersTest {
             Str.get(R.string.stats_paid_comeback) to 55,
             Str.get(R.string.stats_share_all_done) to 7,
             Str.get(R.string.stats_share_vacation) to 2,
+            Str.get(R.string.stats_row_check_ins) to 21,
+            Str.get(R.string.stats_row_tasks) to 9,
         )
         assertTrue(text.startsWith(label))
-        listOf(111, 222, 33, 44, 55, 7, 2).forEach { v ->
+        listOf(111, 222, 33, 44, 55, 7, 2, 21, 9).forEach { v ->
             assertTrue("missing figure $v in:\n$text", text.contains("$v"))
         }
         assertTrue(text.contains("${Str.get(R.string.stats_earned)}: 111 min"))
         assertTrue(text.contains("${Str.get(R.string.stats_share_all_done)}: 7"))
+        // The weekly check-in and task counts on screen must travel with the shared figures.
+        assertTrue(text.contains("${Str.get(R.string.stats_row_check_ins)}: 21"))
+        assertTrue(text.contains("${Str.get(R.string.stats_row_tasks)}: 9"))
     }
 }

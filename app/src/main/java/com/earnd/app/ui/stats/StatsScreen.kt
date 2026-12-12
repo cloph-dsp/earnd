@@ -2,6 +2,7 @@ package com.earnd.app.ui.stats
 
 import android.content.Intent
 import com.earnd.app.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
@@ -65,6 +66,7 @@ internal fun shareWeekText(
     earned: Pair<String, Int>, spent: Pair<String, Int>, expired: Pair<String, Int>,
     borrowed: Pair<String, Int>, comeback: Pair<String, Int>,
     allDone: Pair<String, Int>, vacation: Pair<String, Int>,
+    checkIns: Pair<String, Int>, tasks: Pair<String, Int>,
 ): String = listOf(
     selfReported,
     "${earned.first}: ${earned.second} min",
@@ -74,6 +76,8 @@ internal fun shareWeekText(
     "${comeback.first}: ${comeback.second} min",
     "${allDone.first}: ${allDone.second}",
     "${vacation.first}: ${vacation.second}",
+    "${checkIns.first}: ${checkIns.second}",
+    "${tasks.first}: ${tasks.second}",
 ).joinToString("\n")
 
 /** One week at a glance: earned against spent, then check-ins and tasks per day. No scores. */
@@ -159,6 +163,14 @@ fun StatsScreen() {
         SectionTitle(stringResource(R.string.stats_section_earned_spent))
         Legend(hasEarned = earned > 0, hasSpent = spent > 0)
         PairedBars(days, earnedByDay, spentByDay, today)
+        // Bars with nothing in them say nothing: name the empty week instead of leaving a blank frame.
+        if (earned == 0 && spent == 0) {
+            Text(
+                stringResource(R.string.stats_week_empty),
+                style = MaterialTheme.typography.bodySmall, color = p.muted,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
 
         if (paidHabits.isNotEmpty() || paidTasks > 0 || paidComeback > 0 || borrowed > 0) {
             SectionTitle(stringResource(R.string.stats_section_paid_by))
@@ -173,8 +185,14 @@ fun StatsScreen() {
         }
 
         if (exceptions != 0) {
+            // Only the components that happened: "0 vacation days" is noise, and "1 all-done
+            // unlocks" needs the plural it never had.
+            val parts = buildList {
+                if (allDone > 0) add(pluralStringResource(R.plurals.stats_exceptions_unlocks, allDone, allDone))
+                if (vacationDays > 0) add(pluralStringResource(R.plurals.stats_exceptions_vacation, vacationDays, vacationDays))
+            }
             Text(
-                stringResource(R.string.stats_exceptions, allDone, vacationDays),
+                stringResource(R.string.stats_exceptions_line, parts.joinToString(" · ")),
                 style = MaterialTheme.typography.bodySmall, color = p.muted,
                 modifier = Modifier.padding(top = 12.dp),
             )
@@ -188,6 +206,8 @@ fun StatsScreen() {
             stringResource(R.string.stats_paid_comeback) to paidComeback,
             stringResource(R.string.stats_share_all_done) to allDone,
             stringResource(R.string.stats_share_vacation) to vacationDays,
+            stringResource(R.string.stats_row_check_ins) to checkIns.values.sum(),
+            stringResource(R.string.stats_row_tasks) to tasksByDay.values.sum(),
         )
         TextButton(onClick = {
             val send = Intent(Intent.ACTION_SEND).apply {

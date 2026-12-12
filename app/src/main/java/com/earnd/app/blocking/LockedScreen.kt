@@ -131,7 +131,10 @@ fun LockedScreen(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (bedtime) {
-                FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
+                // A zero grace window has nothing to offer: "0 min to wrap up" must never render.
+                if (ui.graceMin > 0) {
+                    FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
+                }
                 Spacer(Modifier.weight(1f))
             } else {
                 if (ui.hardMode && !confirm) Text(stringResource(R.string.blocking_hard_mode_note),
@@ -173,7 +176,13 @@ fun LockedScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    // Insufficient with an earnable item: the earn row above is the only large action.
+                    // Insufficient with an earnable item: the earn row above is the only large action,
+                    // so one line says what it buys (hard mode opens by finishing habits, not minutes).
+                    else -> if (earn != null && !ui.hardMode) Text(
+                        stringResource(R.string.blocking_earn_hint, need),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (!ui.hardMode && (enough || confirm || borrowOnly)) {
                     // Outside confirm the pass button covers the smallest pass; longer ones stay quiet.

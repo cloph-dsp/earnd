@@ -44,7 +44,6 @@
     <string name="focus_start">Start</string>
     <string name="focus_start_min">Start %1$d min</string>
     <string name="focus_start_choice">Start…</string>
-    <string name="focus_bonus_text">+%1$d min · +%2$d welcome back bonus</string>
     <string name="focus_option">"%1$d min  ·  +%2$d min"</string>
     <string name="focus_not_now">Not now</string>
 </resources>

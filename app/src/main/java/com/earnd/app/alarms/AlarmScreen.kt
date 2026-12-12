@@ -17,9 +17,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -28,16 +26,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.earnd.app.R
+import com.earnd.app.ServiceLocator
 import com.earnd.app.ui.theme.Button
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.NumberStyle
 import com.earnd.app.ui.theme.QuietButton
-import java.time.LocalTime
+import java.time.Instant
 import java.time.format.DateTimeFormatter
 
 /**
- * Full-screen alarm. Done is the one primary (red) action; Silence and Snooze are quiet.
+ * Full-screen alarm. Done is the one primary (amber) action; Silence and Snooze are quiet.
  * [onStop] is the existing silence action (also bound to Back by the activity).
  */
 @Composable
@@ -50,7 +49,17 @@ internal fun AlarmScreen(
     ignoredCount: Int = 0,
     rewardMinutes: Int = 0,
 ) {
-    val time = remember { LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) }
+    // The screen can sit open for the whole ring: read the app clock and tick at the shown
+    // precision (HH:mm -> 30 s), same mechanism as WakeGateScreen.
+    val clock = ServiceLocator.clock
+    val nowMs by produceState(clock.now()) {
+        while (true) {
+            value = clock.now()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+    val time = Instant.ofEpochMilli(nowMs).atZone(clock.zone()).toLocalTime()
+        .format(DateTimeFormatter.ofPattern("HH:mm"))
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
