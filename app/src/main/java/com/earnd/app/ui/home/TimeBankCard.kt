@@ -84,6 +84,20 @@ data class BankState(
 fun reserveZeroVisible(rolling: Boolean, reserveMin: Int, earned7: Int): Boolean =
     rolling && reserveMin == 0 && earned7 == 0
 
+/** Which rows the closed-window card shows, so the truth table is testable without Compose. */
+internal data class BankCardMode(val line: Boolean, val button: Boolean, val spend: Boolean)
+
+internal fun bankCardMode(allDone: Boolean, allDoneUnlock: Boolean, windowOpen: Boolean): BankCardMode {
+    val button = allDoneUnlock && windowOpen
+    return BankCardMode(
+        line = allDone && allDoneUnlock,
+        button = button,
+        // Keys on the button, not the line: a closed window still shows the spend row on an all-done day,
+        // and with the unlock off the card must not offer what BlockPolicy refuses.
+        spend = !button,
+    )
+}
+
 /** Scale for the drain ruler when no unlock cap is set. */
 private const val DRAIN_REFERENCE_MIN = 60
 
@@ -162,15 +176,16 @@ fun TimeBankCard(
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
                 if (!state.loading && state.earned7?.let { reserveZeroVisible(state.rolling, state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
-                when {
-                    state.allDone && state.allDoneUnlock -> {
-                        // Past the cap the window is gone: the line stays, the button does not.
-                        Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
-                        if (state.windowOpen) {
-                            Spacer(Modifier.height(4.dp))
-                            AmberPrimaryButton(onClick = onAllDoneUnlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_bank_unlock_today)) }
-                        }
-                    }
+                val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen)
+                if (mode.line) {
+                    // Past the cap the window is gone: the line stays, the button does not.
+                    Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
+                }
+                if (mode.button) {
+                    Spacer(Modifier.height(4.dp))
+                    AmberPrimaryButton(onClick = onAllDoneUnlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_bank_unlock_today)) }
+                }
+                if (mode.spend) when {
                     state.hardMode -> Text(
                         stringResource(R.string.home_bank_hard_mode),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
