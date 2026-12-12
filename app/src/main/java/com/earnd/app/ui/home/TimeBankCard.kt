@@ -80,9 +80,9 @@ data class BankState(
     val hasPendingWork: Boolean = true,
 )
 
-/** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week is explained, not silent. */
+/** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. */
 fun reserveZeroVisible(rolling: Boolean, reserveMin: Int, earned7: Int): Boolean =
-    rolling && reserveMin == 0 && earned7 == 0
+    rolling && reserveMin == 0 && earned7 <= 0
 
 /** Which rows the closed-window card shows, so the truth table is testable without Compose. */
 internal data class BankCardMode(val line: Boolean, val button: Boolean, val spend: Boolean)

@@ -44,6 +44,7 @@ import com.earnd.app.alarms.NagHistory
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.startOfDay
@@ -83,9 +84,13 @@ internal fun shareWeekText(
     "${tasks.first}: ${tasks.second}",
 ).joinToString("\n")
 
-/** Earliest row the week needs: a rolling lot earned before it can still expire inside it. */
+/**
+ * Earliest row the week needs: a rolling lot earned before it can still expire inside it.
+ * Uses the widest expiry the codec accepts, not the current setting, so a lot earned under a
+ * longer lifetime is still fetched.
+ */
 internal fun statsSince(weekStartMs: Long, s: Settings): Long =
-    weekStartMs - if (s.resetPeriod == ResetPeriod.ROLLING) s.rollingExpiryHours * 3_600_000L else 0L
+    weekStartMs - if (s.resetPeriod == ResetPeriod.ROLLING) Settings.MAX_ROLLING_EXPIRY_HOURS * 3_600_000L else 0L
 
 /** Earned minutes per day (habits, tasks, comeback, net of undo); a day never goes negative. */
 internal fun earnedByDay(
@@ -127,7 +132,9 @@ internal fun paidByWeek(
     val week = days.map { it.toEpochDay() }.toSet()
     fun inWeek(at: Long) = dayOf(at).toEpochDay() in week
     return WeekPaid(
-        tasks = rows.filter { it.kind == LedgerKind.EARN_TASK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
+        tasks = rows.filter {
+            it.kind == LedgerKind.EARN_TASK || (it.kind == LedgerKind.UNDO && it.sourceKind == OwnerKind.TASK)
+        }.filter { inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
         comeback = rows.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
         // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
         borrowed = -rows.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes },

@@ -13,4 +13,6 @@ class ReserveZeroVisibleTest {
     @Test fun nonzeroEarnedHides() = assertFalse(reserveZeroVisible(rolling = true, reserveMin = 0, earned7 = 1))
 
     @Test fun nonRollingHides() = assertFalse(reserveZeroVisible(rolling = false, reserveMin = 0, earned7 = 0))
+
+    @Test fun negativeWeekShows() = assertTrue(reserveZeroVisible(rolling = true, reserveMin = 0, earned7 = -30))
 }

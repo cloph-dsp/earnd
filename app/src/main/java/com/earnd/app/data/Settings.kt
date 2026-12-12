@@ -103,4 +103,9 @@ data class Settings(
         if (to < from || to > from + 366) return false   // a corrupt span must not disable blocking
         return epochDay in from..to
     }
+
+    companion object {
+        /** Widest rolling expiry the codec accepts; a reader needing the worst case reads this. */
+        const val MAX_ROLLING_EXPIRY_HOURS: Int = 24 * 14
+    }
 }

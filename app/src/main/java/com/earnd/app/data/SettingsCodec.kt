@@ -79,7 +79,7 @@ internal object SettingsCodec {
         fun saneDay(v: Long?) = v?.takeIf { it in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay() }
         return Settings(
             resetPeriod = m["resetPeriod"]?.let { v -> ResetPeriod.entries.find { it.name == v } } ?: d.resetPeriod,
-            rollingExpiryHours = int("rollingExpiryHours", d.rollingExpiryHours).coerceIn(1, 24 * 14),
+            rollingExpiryHours = int("rollingExpiryHours", d.rollingExpiryHours).coerceIn(1, Settings.MAX_ROLLING_EXPIRY_HOURS),
             weekStartsOn = m["weekStartsOn"]?.let { v -> DayOfWeek.entries.find { it.name == v } }?.takeIf { it in setOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) } ?: d.weekStartsOn,   // only the chips the UI offers
             allDoneUnlock = bool("allDoneUnlock", d.allDoneUnlock),
             hardMode = bool("hardMode", d.hardMode),

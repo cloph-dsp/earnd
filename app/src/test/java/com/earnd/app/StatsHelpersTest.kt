@@ -3,12 +3,14 @@ package com.earnd.app
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
 import com.earnd.app.ui.stats.earnedByDay
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
+import com.earnd.app.ui.stats.paidByWeek
 import com.earnd.app.ui.stats.shareWeekText
 import com.earnd.app.ui.stats.statsSince
 import org.junit.Assert.assertEquals
@@ -27,8 +29,8 @@ class StatsHelpersTest {
     private val days = (0..6).map { weekStart.plusDays(it.toLong()) }
     private fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDate()
     private fun at(t: LocalDateTime): Long = utc(t)
-    private fun row(at: Long, kind: LedgerKind, minutes: Int, expiresAt: Long? = null, remaining: Int = 0) =
-        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, expiresAt = expiresAt, remaining = remaining)
+    private fun row(at: Long, kind: LedgerKind, minutes: Int, expiresAt: Long? = null, remaining: Int = 0, sourceKind: OwnerKind? = null) =
+        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, expiresAt = expiresAt, remaining = remaining, sourceKind = sourceKind)
 
     @Test fun earnedByDayCountsAnEarnPastTheThousandthNewestRow() {
         val earn = row(at(LocalDateTime.of(2026, 1, 5, 8, 0)), LedgerKind.EARN_HABIT, 60)
@@ -53,11 +55,26 @@ class StatsHelpersTest {
         assertEquals(0, expiredUnused(listOf(earnedBeforeWeek.copy(remaining = 0)), days, now, ::dayOf))
     }
 
-    @Test fun statsSinceIsWeekStartMinusLookbackOnlyWhenRolling() {
+    @Test fun statsSinceCoversTheWidestStoredExpiry() {
         val start = 1_000_000_000L
-        assertEquals(start - 24 * 3_600_000L, statsSince(start, Settings(rollingExpiryHours = 24)))
+        // A lot earned under any accepted lifetime must still be fetched: the widest one is the bound.
+        listOf(1, 24, 336).forEach { h ->
+            assertEquals(start - 336 * 3_600_000L, statsSince(start, Settings(rollingExpiryHours = h)))
+        }
         assertEquals(start, statsSince(start, Settings(resetPeriod = ResetPeriod.WEEKLY)))
-        assertEquals(start - 336 * 3_600_000L, statsSince(start, Settings(rollingExpiryHours = 336)))
+    }
+
+    @Test fun paidByWeekNetsTaskUndo() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_TASK, 30, sourceKind = OwnerKind.TASK),
+            row(monday, LedgerKind.UNDO, -30, sourceKind = OwnerKind.TASK),
+            row(monday, LedgerKind.UNDO, -30, sourceKind = OwnerKind.HABIT),
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_TASK, 20, sourceKind = OwnerKind.TASK),
+        )
+        // A task undone nets to zero, a habit undo is not the tasks figure, and last week's earn is out.
+        assertEquals(0, paidByWeek(rows, days, ::dayOf).tasks)
+        assertEquals(30, paidByWeek(rows.filter { it.kind != LedgerKind.UNDO }, days, ::dayOf).tasks)
     }
 
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {
