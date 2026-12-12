@@ -131,13 +131,22 @@ class HabitsWidget : GlanceAppWidget() {
 
     @Composable
     private fun HabitCell(context: Context, modifier: GlanceModifier, s: WidgetHabit.State, compact: Boolean) {
-        val countColor = if (s.complete) WidgetColors.muted else WidgetColors.primary
-        val nameColor = if (s.complete) WidgetColors.muted else WidgetColors.onSurface
-        val count = if (s.complete && s.done <= s.required) "✓" else "${s.done}/${s.required}"
-        val desc = context.getString(
-            if (s.complete) R.string.widgets_habits_cell_done else R.string.widgets_habits_cell_pending,
-            s.name, s.done, s.required,
-        )
+        val rest = !s.due && s.done == 0
+        val countColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.primary
+        val nameColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
+        val count = when {
+            rest -> "-"
+            s.complete && s.done <= s.required -> "✓"
+            else -> "${s.done}/${s.required}"
+        }
+        val desc = if (rest) {
+            context.getString(R.string.habits_today_rest)
+        } else {
+            context.getString(
+                if (s.complete) R.string.widgets_habits_cell_done else R.string.widgets_habits_cell_pending,
+                s.name, s.done, s.required,
+            )
+        }
         val countStyle = TextStyle(
             color = countColor,
             fontSize = if (compact) 15.sp else 17.sp,
@@ -145,6 +154,8 @@ class HabitsWidget : GlanceAppWidget() {
             fontFamily = FontFamily.Monospace,
         )
         val nameStyle = TextStyle(color = nameColor, fontSize = if (compact) 12.sp else 11.sp, fontWeight = FontWeight.Medium)
+        // LocalSize in a cell is the widget's size, so the strip uses a flat name budget.
+        val name = WidgetHabit.fitName(s.name, if (compact) 8 else 10)
         val tap = WidgetHabit.tapAction(context, s)
         if (compact) {
             // Short cells: "1/3 Lavar" on one line, no progress bar.
@@ -155,7 +166,7 @@ class HabitsWidget : GlanceAppWidget() {
             ) {
                 Text(count, maxLines = 1, style = countStyle)
                 Spacer(GlanceModifier.width(4.dp))
-                Text(s.name, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = nameStyle)
+                Text(name, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = nameStyle)
             }
         } else {
             Column(
@@ -165,14 +176,16 @@ class HabitsWidget : GlanceAppWidget() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(count, maxLines = 1, style = countStyle)
-                Text(s.name, maxLines = 1, modifier = GlanceModifier.fillMaxWidth(), style = nameStyle.copy(textAlign = TextAlign.Center))
-                Spacer(GlanceModifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = s.done.toFloat() / s.required.coerceAtLeast(1),
-                    modifier = GlanceModifier.fillMaxWidth().height(3.dp),
-                    color = if (s.complete) WidgetColors.muted else ColorProvider(Color(s.colorArgb).copy(alpha = 1f)),
-                    backgroundColor = WidgetColors.tile,
-                )
+                Text(name, maxLines = 1, modifier = GlanceModifier.fillMaxWidth(), style = nameStyle.copy(textAlign = TextAlign.Center))
+                if (!rest) {
+                    Spacer(GlanceModifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = s.done.toFloat() / s.required.coerceAtLeast(1),
+                        modifier = GlanceModifier.fillMaxWidth().height(3.dp),
+                        color = if (s.complete) WidgetColors.muted else ColorProvider(Color(s.colorArgb).copy(alpha = 1f)),
+                        backgroundColor = WidgetColors.tile,
+                    )
+                }
             }
         }
     }

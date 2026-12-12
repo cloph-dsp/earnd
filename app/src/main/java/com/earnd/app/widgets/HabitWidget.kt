@@ -16,7 +16,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -24,7 +23,6 @@ import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -38,6 +36,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.state.GlanceStateDefinition
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
@@ -47,6 +47,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.domain.today
 
 /** Resizable habit widget (1x1 default): one chosen habit's progress today; tap to check in. */
 class HabitWidget : GlanceAppWidget() {
@@ -88,17 +89,12 @@ class HabitWidget : GlanceAppWidget() {
             return
         }
         val habitColor = ColorProvider(Color(state.colorArgb).copy(alpha = 1f))
-        val tap: Action = when {
-            state.complete && (state.quantity || state.choice) -> actionStartActivity(WidgetLinks.home(context))
-            state.photo || state.quantity || state.choice -> actionStartActivity(WidgetLinks.checkIn(context, state.id))
-            else -> actionRunCallback<HabitCheckInAction>(
-                actionParametersOf(HabitCheckInAction.HABIT_ID to state.id),
-            )
-        }
+        val tap: Action = WidgetHabit.tapAction(context, state)
         val size = LocalSize.current
         val wide = size.width >= WIDE.width
         val tall = size.height >= TALL.height
-        // Scale text with the bucket; the name gets up to 3 lines when there is room.
+        val pad = if (wide || tall) 8 else 4
+        // Scale text with the bucket; the name gets 3 lines when tall, 2 wide, 1 in the 1x1.
         val countSp = when { wide && tall -> 28; wide || tall -> 22; else -> 18 }
         val nameLen = state.name.length
         val nameSp = when {
@@ -108,30 +104,51 @@ class HabitWidget : GlanceAppWidget() {
             nameLen > 10 -> 10
             else -> 11
         }
-        val nameLines = if (tall) 3 else 2
+        val nameLines = if (tall) 3 else if (wide) 2 else 1
+        val perLine = ((size.width.value - pad * 2) / (nameSp * 0.6f)).toInt()
+        val rest = !state.due && state.done == 0
+        val cell = base.background(if (state.complete) habitColor else WidgetColors.surface)
+            .padding(pad.dp).clickable(tap)
         Column(
-            modifier = base.background(if (state.complete) habitColor else WidgetColors.surface)
-                .padding(if (wide || tall) 8.dp else 4.dp).clickable(tap),
+            modifier = if (rest) {
+                cell.semantics { contentDescription = context.getString(R.string.habits_today_rest) }
+            } else {
+                cell
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val fg = if (state.complete) WidgetColors.onPrimary else WidgetColors.onSurface
             Text(
-                if (state.done > state.required) "${state.done}/${state.required} ✓" else if (state.complete) "✓" else "${state.done}/${state.required}",
+                when {
+                    rest -> "-"
+                    state.done > state.required -> "${state.done}/${state.required} ✓"
+                    state.complete -> "✓"
+                    else -> "${state.done}/${state.required}"
+                },
                 maxLines = 1,
                 style = TextStyle(
-                    color = if (state.complete) fg else habitColor,
+                    color = when {
+                        state.complete -> fg
+                        rest -> WidgetColors.muted
+                        else -> habitColor
+                    },
                     fontSize = countSp.sp,
                     fontWeight = FontWeight.Bold,
                 ),
             )
             Text(
-                state.name,
+                WidgetHabit.fitName(state.name, perLine * nameLines),
                 maxLines = nameLines,
                 modifier = GlanceModifier.fillMaxWidth(),
-                style = TextStyle(color = fg, fontSize = nameSp.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center),
+                style = TextStyle(
+                    color = if (rest) WidgetColors.muted else fg,
+                    fontSize = nameSp.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                ),
             )
-            if (!state.complete) {
+            if (!state.complete && !rest) {
                 Spacer(GlanceModifier.height(if (wide || tall) 6.dp else 3.dp))
                 LinearProgressIndicator(
                     progress = state.done.toFloat() / state.required.coerceAtLeast(1),
@@ -158,6 +175,8 @@ class HabitCheckInAction : ActionCallback {
         val id = parameters[HABIT_ID] ?: return
         val habit = ServiceLocator.db.habitDao().get(id)
         if (habit == null || habit.archived) return
+        // A stale widget may still show a rest day: never earn for one, even if the tap lands.
+        if (ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()).none { it.habit.id == id }) return
         val s = ServiceLocator.settings.current()
         if (com.earnd.app.domain.TimedHabit.isTimed(habit)) {
             // A widget tick records the check-in like the app's tick does; the timer only runs

@@ -13,7 +13,7 @@ internal object WidgetLinks {
     fun home(context: Context): Intent =
         context.packageManager.getLaunchIntentForPackage(context.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ?: view(context, "earnd://home")
+            ?: Intent(context, com.earnd.app.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun view(context: Context, uri: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse(uri))
