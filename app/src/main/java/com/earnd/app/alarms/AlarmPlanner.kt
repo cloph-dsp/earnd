@@ -89,7 +89,7 @@ class AlarmPlanner(
         s: com.earnd.app.data.Settings,
         dayStarted: Boolean,
     ): Pair<Long, Int>? {
-        cfg.wakeOffsetMin?.let { return nextWakeReminder(h, cfg, it, now, s) }
+        AlarmTimes.wakeOffset(cfg, s.wakeGate)?.let { return nextWakeReminder(h, cfg, it, now, s) }
         // A clock-time reminder stays quiet until the day is started, so a 07:00 habit cannot ring over an alarm clock.
         if (s.wakeGate && !dayStarted) return null
         val minutes = AlarmTimes.habitMinutes(cfg)
@@ -190,7 +190,7 @@ class AlarmPlanner(
         val dayStarted = WakeDay.started(s, clock, now)
         for (h in habits.active()) {
             val cfg = cfgs[OwnerKind.HABIT to h.id] ?: continue
-            cfg.wakeOffsetMin?.let { off ->
+            AlarmTimes.wakeOffset(cfg, s.wakeGate)?.let { off ->
                 val wakeAt = WakeDay.startedAt(s, clock, now) ?: return@let
                 val due = (AlarmTimes.offsets(cfg).map { off - it } + off).filter { it >= 0 }.maxOrNull()
                     ?.let { wakeAt + AlarmTimes.minutes(it) } ?: return@let

@@ -1,7 +1,11 @@
 package com.earnd.app.ui.alarms
 
+import com.earnd.app.alarms.AlarmTimes
+import com.earnd.app.data.entity.AlarmConfigEntity
+import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.i18n.TestStr
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -31,5 +35,13 @@ class ReminderOffsetsTest {
         assertEquals(2 to ReminderOffsets.Unit.DAYS, ReminderOffsets.split(2880))
         assertEquals(3 to ReminderOffsets.Unit.HOURS, ReminderOffsets.split(180))
         assertEquals(90 to ReminderOffsets.Unit.MINUTES, ReminderOffsets.split(90))
+    }
+
+    /** A relative reminder only exists while the day gate can start the day. */
+    @Test fun wakeOffsetNeedsTheGate() {
+        val cfg = AlarmConfigEntity(OwnerKind.HABIT, 1, wakeOffsetMin = 5)
+        assertNull(AlarmTimes.wakeOffset(cfg, wakeGate = false))
+        assertEquals(5, AlarmTimes.wakeOffset(cfg, wakeGate = true)!!)
+        assertNull(AlarmTimes.wakeOffset(cfg.copy(wakeOffsetMin = null), wakeGate = true))
     }
 }

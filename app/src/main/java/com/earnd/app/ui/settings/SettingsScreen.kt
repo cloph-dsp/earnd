@@ -314,11 +314,12 @@ internal fun VacationEditor(cur: Settings, change: Change) {
 internal fun DefaultAlarm(kind: OwnerKind, title: String) {
     var cfg by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     var open by remember { mutableStateOf(false) }
+    val settings by remember { ServiceLocator.settings.settings }.collectAsState(initial = Settings())
     LaunchedEffect(kind) { cfg = AlarmConfigs.defaults(kind) }
     TextButton(onClick = { open = !open }) { Text(stringResource(if (open) R.string.settings_rem_default_hide else R.string.settings_rem_default_edit, title)) }
     val c = cfg
     if (open && c != null) {
-        AlarmConfigEditor(c) { updated -> cfg = updated; launchUi { AlarmConfigs.save(updated) } }
+        AlarmConfigEditor(c, settings.wakeGate) { updated -> cfg = updated; launchUi { AlarmConfigs.save(updated) } }
     }
 }
 

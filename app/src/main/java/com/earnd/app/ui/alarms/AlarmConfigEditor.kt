@@ -38,9 +38,13 @@ import com.earnd.app.ui.common.NumberField
 import com.earnd.app.ui.common.SwitchRow
 import com.earnd.app.ui.common.TimeField
 
-/** Editor for one AlarmConfigEntity. Pure UI: the caller decides where it is saved. */
+/**
+ * Editor for one AlarmConfigEntity. Pure UI: the caller decides where it is saved.
+ * [wakeGate] off hides the relative reminder toggle: nothing starts the day, so the habit would
+ * ring at its clock time instead and the editor shows that time.
+ */
 @Composable
-fun AlarmConfigEditor(cfg: AlarmConfigEntity, onChange: (AlarmConfigEntity) -> Unit) {
+fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange: (AlarmConfigEntity) -> Unit) {
     val context = LocalContext.current
     var pickSound by remember { mutableStateOf(false) }
     var soundOptions by remember { mutableStateOf<List<com.earnd.app.alarms.SoundOption>>(emptyList()) }
@@ -51,12 +55,12 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, onChange: (AlarmConfigEntity) -> U
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (cfg.ownerKind == OwnerKind.HABIT) {
             val relative = cfg.wakeOffsetMin != null
-            SwitchRow(
+            if (wakeGate) SwitchRow(
                 stringResource(R.string.habits_wake_offset), relative,
                 { on -> onChange(cfg.copy(wakeOffsetMin = if (on) 5 else null)) },
                 hint = if (relative) null else stringResource(R.string.habits_wake_offset_hint),
             )
-            if (relative) {
+            if (wakeGate && relative) {
                 ChoiceChips(listOf<Int?>(0, 3, 5, 10, 15, 30, 45, 60), cfg.wakeOffsetMin, {
                     if ((it ?: 0) == 0) Str.get(R.string.habits_wake_offset_now) else Str.get(R.string.habits_wake_offset_min, it!!)
                 }) { onChange(cfg.copy(wakeOffsetMin = it)) }

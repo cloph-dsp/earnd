@@ -158,7 +158,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         SwitchRow(stringResource(R.string.habits_custom_reminder), alarm != null, { on ->
             if (!on) alarm = null else launchUi { alarm = AlarmConfigs.defaults(OwnerKind.HABIT).copy(ownerId = h.id) }
         }, hint = if (alarm == null) stringResource(R.string.habits_custom_reminder_hint) else null)
-        alarm?.let { a -> AlarmConfigEditor(a) { alarm = it } }
+        alarm?.let { a -> AlarmConfigEditor(a, settings.wakeGate) { alarm = it } }
 
         androidx.compose.foundation.layout.Row(
             Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp).clickable { more = !more },

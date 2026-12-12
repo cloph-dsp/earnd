@@ -38,6 +38,13 @@ internal object AlarmTimes {
     fun habitInstants(cfg: AlarmConfigEntity, day: LocalDate, clock: Clock, shift: (Int) -> Int = { it }): List<Long> =
         habitMinutes(cfg).map { at(day, shift(it), clock) }.distinct().sorted()
 
+    /**
+     * A habit's "minutes after the day starts" reminder, honoured only while [wakeGate] is on.
+     * With the gate off nothing starts the day, so a relative reminder could never ring; the habit
+     * falls back to its clock time ([AlarmConfigEntity.habitReminderMinuteOfDay]).
+     */
+    fun wakeOffset(cfg: AlarmConfigEntity, wakeGate: Boolean): Int? = cfg.wakeOffsetMin.takeIf { wakeGate }
+
     fun offsets(cfg: AlarmConfigEntity): List<Int> =
         cfg.offsetsBeforeMin.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }.distinct()
 
