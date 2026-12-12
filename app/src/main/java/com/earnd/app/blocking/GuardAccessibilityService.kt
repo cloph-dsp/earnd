@@ -100,6 +100,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        GuardWatch.setRunning(true)
         ServiceLocator.init(applicationContext)
         GuardWatch.clear(this)
         overlay = MeterOverlay(this, getSystemService(WindowManager::class.java))
@@ -616,6 +617,7 @@ class GuardAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun teardown() {
+        GuardWatch.setRunning(false)
         runCatching { screenReceiver?.let { unregisterReceiver(it) } }
         screenReceiver = null
         overlay?.hide()

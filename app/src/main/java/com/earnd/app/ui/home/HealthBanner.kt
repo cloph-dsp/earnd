@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.earnd.app.R
+import com.earnd.app.blocking.GuardWatch
 import com.earnd.app.ui.theme.Earnd
 import kotlinx.coroutines.launch
 
@@ -52,8 +54,9 @@ fun HealthBanner(onOpenPermissions: () -> Unit) {
     val scope = rememberCoroutineScope()
     var resumes by remember { mutableIntStateOf(0) }
     var health by remember { mutableStateOf(Health(emptyList(), false)) }
+    val guardRunning by GuardWatch.running.collectAsState()
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { resumes++ } }
-    LaunchedEffect(resumes) { health = HealthCheck.read(context) }
+    LaunchedEffect(resumes, guardRunning) { health = HealthCheck.read(context) }
     DisposableEffect(Unit) {
         // The OS coalesces rapid setting updates, so a single re-read per change needs no debounce.
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
@@ -74,10 +77,16 @@ fun HealthBanner(onOpenPermissions: () -> Unit) {
             tint = p.red,
             onClick = onOpenPermissions,
         )
+        if (health.blockingPaused) HealthRow(
+            text = stringResource(R.string.blocking_guard_off_title),
+            tint = p.red,
+            modifier = Modifier.padding(top = if (health.missing.isNotEmpty()) 6.dp else 0.dp),
+            onClick = onOpenPermissions,
+        )
         if (health.alarmMuted) HealthRow(
             text = stringResource(R.string.health_alarm_muted_title),
             tint = p.amber,
-            modifier = Modifier.padding(top = if (health.missing.isNotEmpty()) 6.dp else 0.dp),
+            modifier = Modifier.padding(top = if (health.missing.isNotEmpty() || health.blockingPaused) 6.dp else 0.dp),
             onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         )
     }

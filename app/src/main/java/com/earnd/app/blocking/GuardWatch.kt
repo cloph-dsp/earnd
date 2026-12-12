@@ -11,14 +11,39 @@ import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 import com.earnd.app.alarms.AlarmChannels
 import com.earnd.app.alarms.GuardReminder
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * "Blocking is off" safeguard. When blocking is enabled in Earnd but the accessibility service
  * is not (switched off by the user, or reset by an update), posts a persistent notification that
  * opens Accessibility settings, and asks [GuardReminder] to check again in ~30 minutes.
+ *
+ * [running] is process-local on purpose: the service lives in the app's own process, so "listed in
+ * settings but unbound" is exactly "not running while the process lives". A persisted heartbeat
+ * would be stale at every cold start, which is the only time [check] runs.
  */
 object GuardWatch {
     const val REMIND_AFTER_MS = 30 * 60_000L
+
+    /** A cold start needs a moment to rebind; 15 s is longer than any real bind, shorter than a first tap. */
+    const val START_GRACE_MS = 15_000L
+
+    private val _running = MutableStateFlow(false)
+    val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    fun setRunning(v: Boolean) {
+        _running.value = v
+    }
+
+    /**
+     * Listed but unbound: blocking is wanted, the secure setting says the service is on, yet nothing
+     * connected. Residual: a service that connects and then goes inert internally is not detected —
+     * revisit only if the service ever moves to its own process.
+     */
+    fun paused(enabled: Boolean, running: Boolean, processAgeMs: Long, grace: Long = START_GRACE_MS): Boolean =
+        enabled && !running && processAgeMs > grace
 
     fun isServiceEnabled(context: Context): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
