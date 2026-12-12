@@ -237,7 +237,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>
-    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose stay locked at zero and count minute-by-minute while open. A little stays in reserve.</string>
+    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose stay locked at zero and count minute-by-minute while open. A third of the minutes that would expire is kept in reserve.</string>
     <string name="onboarding_permissions_title">Permissions</string>
     <string name="onboarding_permissions_later">You can change these later in Settings.</string>
     <string name="onboarding_skip">Skip</string>

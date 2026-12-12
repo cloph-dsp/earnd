@@ -239,7 +239,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>
-    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres ficam bloqueadas a zero e contam minuto a minuto enquanto estão abertas. Fica uma parte em reserva.</string>
+    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres ficam bloqueadas a zero e contam minuto a minuto enquanto estão abertas. Um terço dos minutos que iam expirar fica em reserva.</string>
     <string name="onboarding_permissions_title">Permissões</string>
     <string name="onboarding_permissions_later">Estas opções podem ser alteradas mais tarde nas Definições.</string>
     <string name="onboarding_skip">Saltar</string>
