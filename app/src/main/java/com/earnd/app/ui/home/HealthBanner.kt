@@ -83,7 +83,7 @@ fun HealthBanner(onOpenPermissions: () -> Unit, blockingEnabled: Boolean) {
             text = stringResource(R.string.blocking_guard_off_title),
             tint = p.red,
             modifier = Modifier.padding(top = if (health.missing.isNotEmpty()) 6.dp else 0.dp),
-            onClick = onOpenPermissions,
+            onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         )
         if (health.alarmMuted) HealthRow(
             text = stringResource(R.string.health_alarm_muted_title),
