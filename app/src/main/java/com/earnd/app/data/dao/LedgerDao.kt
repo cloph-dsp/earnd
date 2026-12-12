@@ -44,4 +44,8 @@ interface LedgerDao {
 
     @Query("SELECT * FROM ledger ORDER BY at DESC LIMIT :limit")
     fun observeRecent(limit: Int): Flow<List<LedgerEntryEntity>>
+
+    /** Every row from [since] on: the Stats week, bounded by time instead of a row count. */
+    @Query("SELECT * FROM ledger WHERE at >= :since ORDER BY at")
+    fun observeSince(since: Long): Flow<List<LedgerEntryEntity>>
 }

@@ -41,7 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.earnd.app.ServiceLocator
 import com.earnd.app.alarms.NagHistory
+import com.earnd.app.data.Settings
+import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
@@ -80,13 +83,66 @@ internal fun shareWeekText(
     "${tasks.first}: ${tasks.second}",
 ).joinToString("\n")
 
+/** Earliest row the week needs: a rolling lot earned before it can still expire inside it. */
+internal fun statsSince(weekStartMs: Long, s: Settings): Long =
+    weekStartMs - if (s.resetPeriod == ResetPeriod.ROLLING) s.rollingExpiryHours * 3_600_000L else 0L
+
+/** Earned minutes per day (habits, tasks, comeback, net of undo); a day never goes negative. */
+internal fun earnedByDay(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+): Map<Long, Int> = days.associate { d ->
+    d.toEpochDay() to rows.filter {
+        (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
+            dayOf(it.at) == d
+    }.sumOf { it.minutes }.coerceAtLeast(0)
+}
+
+/** Minutes spent per day (spend, metered use, adjustments); an adjustment never makes it negative. */
+internal fun spentByDay(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+): Map<Long, Int> = days.associate { d ->
+    d.toEpochDay() to -rows.filter {
+        (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) &&
+            dayOf(it.at) == d
+    }.sumOf { it.minutes }.coerceAtMost(0)
+}
+
+/** Minutes left on lots that expired inside the week: they may have been earned before it. */
+internal fun expiredUnused(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, nowMs: Long, dayOf: (Long) -> LocalDate,
+): Int {
+    val week = days.map { it.toEpochDay() }.toSet()
+    return rows.filter { e ->
+        val exp = e.expiresAt ?: return@filter false
+        e.remaining > 0 && exp <= nowMs && dayOf(exp).toEpochDay() in week
+    }.sumOf { it.remaining }
+}
+
+/** What the week paid besides habit check-ins. */
+internal data class WeekPaid(val tasks: Int, val comeback: Int, val borrowed: Int)
+
+internal fun paidByWeek(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+): WeekPaid {
+    val week = days.map { it.toEpochDay() }.toSet()
+    fun inWeek(at: Long) = dayOf(at).toEpochDay() in week
+    return WeekPaid(
+        tasks = rows.filter { it.kind == LedgerKind.EARN_TASK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
+        comeback = rows.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
+        // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
+        borrowed = -rows.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes },
+    )
+}
+
 /** One week at a glance: earned against spent, then check-ins and tasks per day. No scores. */
 @Composable
 fun StatsScreen() {
     val sl = ServiceLocator
     val today = remember { sl.clock.today() }
     val days = remember { (DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) } }
-    val ledger by remember { sl.db.ledgerDao().observeRecent(1000) }.collectAsState(initial = emptyList())
+    val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
+    val since = remember(settings) { statsSince(sl.clock.startOfDay(days.first()), settings) }
+    val ledger by remember(since) { sl.db.ledgerDao().observeSince(since) }.collectAsState(initial = emptyList())
     val completed by remember { sl.db.taskDao().observeCompleted(500) }.collectAsState(initial = emptyList())
     val rawUses by remember { sl.db.meterUseDao().observeRawSince(sl.clock.startOfDay(days.first())) }.collectAsState(initial = emptyList())
     val checkIns by produceState(emptyMap<Long, Int>(), ledger.size) {
@@ -101,25 +157,14 @@ fun StatsScreen() {
     val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
         value = sl.db.habitDao().all().associate { it.id to it.name }
     }
-    val settings by remember { sl.settings.settings }.collectAsState(initial = com.earnd.app.data.Settings())
     val allDone by produceState(0, ledger.size) {
         value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
     }
     val regularity by produceState<Regularity.Summary?>(null, ledger.size, settings.wakeStartedAt) {
         value = Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today)
     }
-    val earnedByDay = days.associate { d ->
-        d.toEpochDay() to ledger.filter {
-            (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
-                sl.clock.localDate(it.at) == d
-        }.sumOf { it.minutes }.coerceAtLeast(0)
-    }
-    val spentByDay = days.associate { d ->
-        d.toEpochDay() to -ledger.filter {
-            (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) &&
-                sl.clock.localDate(it.at) == d
-        }.sumOf { it.minutes }.coerceAtMost(0)
-    }
+    val earnedPerDay = earnedByDay(ledger, days, sl.clock::localDate)
+    val spentPerDay = spentByDay(ledger, days, sl.clock::localDate)
     val tasksByDay = days.associate { d ->
         d.toEpochDay() to completed.count { t -> t.completedAt?.let { sl.clock.localDate(it) } == d }
     }
@@ -127,25 +172,20 @@ fun StatsScreen() {
         d.toEpochDay() to (rawUses.filter { sl.clock.localDate(it.at) == d }.sumOf { it.rawMs } / 60_000).toInt()
     }
     val p = Earnd.palette
-    val earned = earnedByDay.values.sum()
-    val spent = spentByDay.values.sum()
-    val weekRange = days.map { it.toEpochDay() }.toSet()
-    fun inWeek(at: Long) = sl.clock.localDate(at).toEpochDay() in weekRange
+    val earned = earnedPerDay.values.sum()
+    val spent = spentPerDay.values.sum()
     val byHabit = weekCheckIns.groupBy { it.habitId }
         .map { (id, cs) -> (habitNames[id] ?: "?") to cs.sumOf { it.minutesEarned } }
         .filter { it.second > 0 }
         .sortedByDescending { it.second }
     val paidHabits = if (byHabit.size > 4) byHabit.take(3) + (stringResource(R.string.stats_paid_other) to byHabit.drop(3).sumOf { it.second })
     else byHabit
-    val paidTasks = ledger.filter { it.kind == LedgerKind.EARN_TASK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
-    val paidComeback = ledger.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0)
-    // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
-    val borrowed = -ledger.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes }
+    val paid = paidByWeek(ledger, days, sl.clock::localDate)
+    val paidTasks = paid.tasks
+    val paidComeback = paid.comeback
+    val borrowed = paid.borrowed
     val nowMs = sl.clock.now()
-    val expiredUnused = ledger.filter { e ->
-        val exp = e.expiresAt ?: return@filter false
-        e.remaining > 0 && exp <= nowMs && sl.clock.localDate(exp).toEpochDay() in weekRange
-    }.sumOf { it.remaining }
+    val expiredUnused = expiredUnused(ledger, days, nowMs, sl.clock::localDate)
     val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback).max()
     val vacationDays = days.count { settings.onVacation(it.toEpochDay()) }
     val exceptions = exceptionsRes(allDone, vacationDays)
@@ -163,7 +203,7 @@ fun StatsScreen() {
 
         SectionTitle(stringResource(R.string.stats_section_earned_spent))
         Legend(hasEarned = earned > 0, hasSpent = spent > 0)
-        PairedBars(days, earnedByDay, spentByDay, today)
+        PairedBars(days, earnedPerDay, spentPerDay, today)
         // Bars with nothing in them say nothing: name the empty week instead of leaving a blank frame.
         if (earned == 0 && spent == 0) {
             Text(

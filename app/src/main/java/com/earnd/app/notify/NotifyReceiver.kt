@@ -64,7 +64,7 @@ class NotifyReceiver : BroadcastReceiver() {
         val lines = todayLines() ?: return
         val clock = ServiceLocator.clock
         val since = clock.startOfDay(clock.today())
-        val today = ServiceLocator.db.ledgerDao().observeRecent(LEDGER_SCAN).first()
+        val today = ServiceLocator.db.ledgerDao().observeSince(since).first()
         val used = usedMinutes(today, since)
         val earned = earnedMinutes(today, since)
         val raw = (ServiceLocator.db.meterUseDao().sumRawSince(since) / 60_000).toInt()
@@ -94,7 +94,6 @@ class NotifyReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_MORNING = "com.earnd.app.notify.MORNING"
         const val ACTION_REPORT = "com.earnd.app.notify.REPORT"
-        private const val LEDGER_SCAN = 1_000
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO)
 

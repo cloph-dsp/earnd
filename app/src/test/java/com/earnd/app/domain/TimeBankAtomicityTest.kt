@@ -51,6 +51,7 @@ class TimeBankAtomicityTest {
         }
         override suspend fun forSource(kind: OwnerKind, id: Long) = inner.forSource(kind, id)
         override fun observeRecent(limit: Int) = inner.observeRecent(limit)
+        override fun observeSince(since: Long) = inner.observeSince(since)
     }
 
     @Test fun concurrentSpendsNeverOverdraw() = runBlocking {

@@ -52,6 +52,8 @@ class FakeLedgerDao : LedgerDao {
     }
     override suspend fun lastSpend() = rows.value.lastOrNull { it.kind == com.earnd.app.data.entity.LedgerKind.SPEND }
     override fun observeRecent(limit: Int) = rows.map { it.reversed().take(limit) }
+    override fun observeSince(since: Long) =
+        rows.map { l -> l.filter { it.at >= since }.sortedBy { it.at } }
 }
 
 class FakeSessionDao : SessionDao {
