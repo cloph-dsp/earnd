@@ -164,15 +164,21 @@ class RollingBankTest {
 
     @Test fun checkInSpendUndoRepeatGainsNothing() = runTest {
         repeat(3) { i ->
-            earn(5, i + 1L)
-            bank.spend(5)
-            bank.reverse(OwnerKind.HABIT, i + 1L)
+            val src = i + 1L
+            // Earn covers the spend plus the debt the earlier passes left, so every pass really starts.
+            earn(7, src)
+            assertTrue(bank.spend(5) is SpendResult.Started)
+            clock.nowMs += 1_000 // called off inside the mistap window
+            bank.endSession()
+            assertNull(bank.activeSession())
+            bank.reverse(OwnerKind.HABIT, src)
+            // One whole minute is charged per started pass (TimeBank.kt:404-406) and never refunded, while
+            // the undo takes back the whole earn. Undoing an earn that paid an earlier debt restores that
+            // debt (see undoingAnEarnThatPaidDebtRestoresTheDebt), so each cycle ends with no minutes banked
+            // and the debt exactly one minute larger: 1, then 2, then 3.
+            assertEquals(0, bank.balance().minutes)
+            assertEquals(i + 1, bank.balance().debt)
         }
-        assertEquals(0, bank.balance().minutes)
-        // Each cycle ends with the pass called off inside the mistap window: one whole minute is charged,
-        // the rest refunded, and the undo covers only what is left. The debt settles at that one minute
-        // and repeating the cycle adds nothing.
-        assertEquals(1, bank.balance().debt)
     }
 
     @Test fun undoingAnEarnThatPaidDebtRestoresTheDebt() = runTest {
