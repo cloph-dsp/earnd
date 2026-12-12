@@ -31,9 +31,11 @@ import androidx.compose.runtime.remember
 
 class MainActivity : ComponentActivity() {
     private var nav: NavHostController? = null
+    private var pendingLink: Intent? = null          // launch intent, until the NavHost exists
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) pendingLink = intent
         enableEdgeToEdge()
         setContent {
             val settings by remember { ServiceLocator.settings.settings }.collectAsState(initial = null)
@@ -51,7 +53,10 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(Unit) { housekeeping() }
                     start?.let { s ->
                         val controller = rememberNavController()
-                        LaunchedEffect(controller) { nav = controller }
+                        LaunchedEffect(controller) {
+                            nav = controller
+                            pendingLink?.let { link -> pendingLink = null; controller.handleDeepLink(link) }
+                        }
                         EarndNavHost(controller, s)
                     }
                 }
@@ -61,7 +66,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        nav?.handleDeepLink(intent)
+        if (nav == null) pendingLink = intent else nav?.handleDeepLink(intent)
     }
 
     /** Light upkeep whenever the UI opens: period reset, recurring roll-forward, queued changes. */
