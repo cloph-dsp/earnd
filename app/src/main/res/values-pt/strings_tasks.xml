@@ -82,6 +82,7 @@
     <string name="stats_share_all_done">Desbloqueios por tudo feito</string>
     <string name="stats_share_vacation">Dias de férias</string>
     <string name="stats_section_done_per_day">Feito por dia</string>
+    <string name="stats_done_per_day_hint">Contagens, exceto o tempo medido — minutos.</string>
     <string name="stats_regularity_title">Começo do dia</string>
     <string name="stats_regularity_line">Mediana às %1$s · normalmente dentro de %2$d min (últimos 14 dias, %3$d dias)</string>
     <string name="stats_row_check_ins">Registos</string>

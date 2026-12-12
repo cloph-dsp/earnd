@@ -140,8 +140,9 @@ fun StatsScreen() {
     val sl = ServiceLocator
     val today = remember { sl.clock.today() }
     val days = remember { (DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) } }
-    val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
-    val since = remember(settings) { statsSince(sl.clock.startOfDay(days.first()), settings) }
+    // Null on the first frame: a default Settings() would paint "N vacation days" a frame early.
+    val settings by remember { sl.settings.settings }.collectAsState(initial = null)
+    val since = remember(settings) { statsSince(sl.clock.startOfDay(days.first()), settings ?: Settings()) }
     val ledger by remember(since) { sl.db.ledgerDao().observeSince(since) }.collectAsState(initial = emptyList())
     val completed by remember { sl.db.taskDao().observeCompleted(500) }.collectAsState(initial = emptyList())
     val rawUses by remember { sl.db.meterUseDao().observeRawSince(sl.clock.startOfDay(days.first())) }.collectAsState(initial = emptyList())
@@ -160,7 +161,7 @@ fun StatsScreen() {
     val allDone by produceState(0, ledger.size) {
         value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
     }
-    val regularity by produceState<Regularity.Summary?>(null, ledger.size, settings.wakeStartedAt) {
+    val regularity by produceState<Regularity.Summary?>(null, ledger.size, settings?.wakeStartedAt) {
         value = Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today)
     }
     val earnedPerDay = earnedByDay(ledger, days, sl.clock::localDate)
@@ -187,7 +188,7 @@ fun StatsScreen() {
     val nowMs = sl.clock.now()
     val expiredUnused = expiredUnused(ledger, days, nowMs, sl.clock::localDate)
     val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback).max()
-    val vacationDays = days.count { settings.onVacation(it.toEpochDay()) }
+    val vacationDays = settings?.let { s -> days.count { s.onVacation(it.toEpochDay()) } } ?: 0
     val exceptions = exceptionsRes(allDone, vacationDays)
     val context = LocalContext.current
 
@@ -225,7 +226,7 @@ fun StatsScreen() {
             }
         }
 
-        if (exceptions != 0) {
+        if (settings != null && exceptions != 0) {
             // Only the components that happened: "0 vacation days" is noise, and "1 all-done
             // unlocks" needs the plural it never had.
             val parts = buildList {
@@ -264,6 +265,7 @@ fun StatsScreen() {
         val doneTotal = checkIns.values.sum() + tasksByDay.values.sum() + answered.values.sum() + screenByDay.values.sum()
         if (doneTotal > 0) {
             SectionTitle(stringResource(R.string.stats_section_done_per_day))
+            Text(stringResource(R.string.stats_done_per_day_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
             DayGrid(days, today, listOf(
                 stringResource(R.string.stats_row_check_ins) to checkIns,
                 stringResource(R.string.stats_row_tasks) to tasksByDay,

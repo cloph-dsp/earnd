@@ -134,7 +134,7 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
             if (it == 0) Str.get(R.string.settings_bank_reserve_off)
             else Str.get(R.string.settings_bank_reserve_min, it)
         }) { v -> change { it.copy(reserveMax = v) } }
-        Helper(stringResource(R.string.settings_bank_reserve_helper))
+        if (cur.reserveMax > 0) Helper(stringResource(R.string.settings_bank_reserve_helper))
     }
 
     SectionTitle(stringResource(R.string.settings_bank_rewards_section))
@@ -176,8 +176,9 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
     // Expiry, reserve and credit only exist in rolling mode: no other mode sets lot expiry or sweeps the purse.
     if (s.resetPeriod == ResetPeriod.ROLLING) {
         add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
-        add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
-        // Off by default: a paragraph describing "up to 0 min" is noise above the control that turns it on.
+        // Both are off by default: a paragraph describing "up to 0 min" is noise above the control
+        // that turns it on.
+        if (s.reserveMax > 0) add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
         if (s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     }
     add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())

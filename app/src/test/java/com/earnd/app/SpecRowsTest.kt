@@ -23,6 +23,19 @@ class SpecRowsTest {
         val rows = specRows(Settings()).map { it.first }
         assertEquals(8, rows.size)
         assertTrue(!rows.contains(R.string.settings_spec_credit))
+        assertTrue(rows.contains(R.string.settings_spec_reserve))
+    }
+
+    @Test fun reserveRowDisappearsWhenReserveIsOff() {
+        val off = specRows(Settings(reserveMax = 0)).map { it.first }
+        assertTrue(!off.contains(R.string.settings_spec_reserve))
+        assertEquals(7, off.size)
+    }
+
+    @Test fun creditAndReserveGatesAreIndependent() {
+        val rows = specRows(Settings(borrowCapMin = 0, reserveMax = 15)).map { it.first }
+        assertTrue(!rows.contains(R.string.settings_spec_credit))
+        assertTrue(rows.contains(R.string.settings_spec_reserve))
     }
 
     @Test fun creditRowAppearsOnlyWhenCreditIsOn() {
