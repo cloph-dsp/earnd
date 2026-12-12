@@ -93,7 +93,7 @@
     <string name="settings_bank_reserve_label">Reserve</string>
     <string name="settings_bank_reserve_off">Off</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here, one in three, up to this limit and a third of the week of earnings. Spent last, and gone by Sunday.</string>
+    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here, one in three, up to this limit and a third of the week of earnings. Spent last, and gone by the end of your week.</string>
     <string name="settings_bank_credit_helper">Rolling mode only. The bank may advance up to this many unearned minutes, never more, and the next minutes you earn pay it back first.</string>
     <string name="settings_bank_rewards_section">Reward defaults</string>
     <string name="settings_bank_habit_paid">Habit minutes are paid</string>
@@ -111,7 +111,7 @@
     <string name="settings_spec_stopwatch">Stopwatch habits earn 0.5 minutes per minute by default; a habit may set its own rate.</string>
     <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50%% of the day\'s reward, if the habit allows it.</string>
     <string name="settings_spec_expiry">Earned minutes expire after %1$d h (rolling mode).</string>
-    <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by Sunday.</string>
+    <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by the end of your week.</string>
     <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode and before the day starts.</string>
     <string name="settings_spec_comeback_on">Comeback bonus on: after a gap, the first earning check-in earns an extra bonus no larger than the habit\'s base reward.</string>
     <string name="settings_spec_comeback_off">Comeback bonus off: returning after a gap earns no extra bonus.</string>

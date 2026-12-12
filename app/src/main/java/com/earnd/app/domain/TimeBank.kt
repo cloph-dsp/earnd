@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.combine
+import java.time.DayOfWeek
 
 /**
  * [resetsAt] is the next daily/weekly reset, null in rolling mode. In rolling mode [nextExpiryAt] and
@@ -121,12 +122,13 @@ class TimeBank(
      * Wasted minutes are not all lost: they become savings at 1 in [BAG_DIVISOR], held in lots that
      * never expire and spent after everything else. Two things keep the purse earned rather than free:
      * it never exceeds [Settings.reserveMax], and never more than a third of the last week's earnings;
-     * and each day it loses ceil(bag / daysLeftInWeek), reaching zero on Sunday night. So it takes a
-     * week of real earning plus real waste to fill, and it cannot become a standing balance.
+     * and each day it loses ceil(bag / daysLeftInWeek), reaching zero on the last day of the user's
+     * week ([Settings.weekStartsOn]). So it takes a week of real earning plus real waste to fill, and
+     * it cannot become a standing balance.
      */
     private suspend fun sweep(now: Long, s: Settings) {
         if (s.resetPeriod != ResetPeriod.ROLLING) return
-        drainBag(now)
+        drainBag(now, s.weekStartsOn)
         sweepExpired(now, s)
         trimBag(bagCapacity(s, now))
     }
@@ -155,14 +157,14 @@ class TimeBank(
         }
     }
 
-    /** A day's share of the week's savings is gone: ceil(bag / days left), so Sunday empties it. */
-    private suspend fun drainBag(now: Long) {
+    /** A day's share of the week's savings is gone: ceil(bag / days left), so the last day empties it. */
+    private suspend fun drainBag(now: Long, weekStartsOn: DayOfWeek) {
         val today = clock.localDate(now).toEpochDay()
         if (settings.rawGet(BAG_DAY_KEY)?.toLongOrNull() == today) return
         settings.rawPut(BAG_DAY_KEY, today.toString())
         val current = bag()
         if (current <= 0) return
-        val daysLeft = 7 - clock.localDate(now).dayOfWeek.value + 1
+        val daysLeft = Periods.daysLeftInWeek(clock.localDate(now), weekStartsOn)
         trimBag(current - (current + daysLeft - 1) / daysLeft)
     }
 
