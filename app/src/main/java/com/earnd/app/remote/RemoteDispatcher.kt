@@ -24,6 +24,7 @@ import com.earnd.app.domain.HabitSchedule
 import com.earnd.app.domain.Recurrence
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.TaskService
+import com.earnd.app.domain.UnlockCap
 import com.earnd.app.ui.apps.normalizeHost
 import com.earnd.app.ui.settings.SettingsChanges
 import java.time.LocalDate
@@ -623,7 +624,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
 
     private fun checkSettingRanges(s: Settings) {
         fun chk(k: String, v: Int?, r: IntRange) { if (v != null && v !in r) bad("$k must be ${r.first}..${r.last}") }
-        chk("unlockCapMin", s.unlockCapMin, 1..1440)
+        chk("unlockCapMin", s.unlockCapMin, UnlockCap.MIN..UnlockCap.MAX)
         chk("borrowCapMin", s.borrowCapMin, 0..120)
         chk("reserveMax", s.reserveMax, 0..30)
         chk("rollingExpiryHours", s.rollingExpiryHours, 1..336)

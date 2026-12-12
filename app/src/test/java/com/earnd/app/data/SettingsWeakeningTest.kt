@@ -40,6 +40,16 @@ class SettingsWeakeningTest {
             Settings(segmentMode = true), Settings(segmentMode = true, morningStartMin = 60)))
     }
 
+    @Test fun aCapOutOfBandIsJudgedOnItsCanonicalValue() {
+        fun w(o: Int?, n: Int?) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(unlockCapMin = o), Settings(unlockCapMin = n))
+        assertFalse("30->1 canonicalises to 30->15, tighter", w(30, 1))
+        assertTrue("30->off removes the cap", w(30, null))
+        assertFalse("off->30 introduces a cap", w(null, 30))
+        assertFalse("off->999 introduces a 45-min cap", w(null, 999))
+        assertTrue("15->30 raises it", w(15, 30))
+    }
+
     @Test fun aQueuedChangeDoesNotUndoTighteningMadeMeanwhile() = runTest {
         hard()
         val at = repo.requestWeakening { it.copy(unlockCapMin = null) }

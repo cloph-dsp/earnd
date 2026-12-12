@@ -18,6 +18,13 @@ object UnlockCap {
         return MIN + ((cap - MIN + STEP / 2) / STEP) * STEP
     }
 
+    /**
+     * The one canonical form of a stored value: clamped into the legal band, then snapped to a step.
+     * A legacy stored 1 becomes 15 — the tightest legal cap, the faithful reading of the intent
+     * (plan §1(a)) — not "off", which would silently remove a cap the user asked for.
+     */
+    fun canonical(cap: Int?): Int? = cap?.let { normalize(it.coerceIn(MIN, MAX)) }
+
     /** Minutes a session may actually last when [requested] minutes are asked for. */
     fun clamp(requested: Int, cap: Int?): Int {
         val c = normalize(cap) ?: return requested

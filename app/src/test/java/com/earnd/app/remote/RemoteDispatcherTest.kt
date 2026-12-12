@@ -189,6 +189,13 @@ class RemoteDispatcherTest {
         assertTrue(b.settings.hardMode)
     }
 
+    @Test fun anOutOfBandCapIsBadNotAWeakening() = runTest {
+        b.settings = b.settings.copy(unlockCapMin = 30)
+        val out = d.handle("settings.tighten", mapOf("unlockCapMin" to "1"))
+        assertTrue(out, out.contains("bad_args") && out.contains("bad unlockCapMin: 1"))
+        assertEquals(30, b.settings.unlockCapMin)
+    }
+
     @Test fun weeklyTaskGetsDays() = runTest {
         d.handle("tasks.create", mapOf("title" to "Gym", "due" to "2026-03-10", "repeat" to "weekly", "days" to "mon,thu"))
         val t = b.tasks.values.single()

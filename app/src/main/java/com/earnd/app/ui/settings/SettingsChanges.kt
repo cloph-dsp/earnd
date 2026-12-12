@@ -4,6 +4,7 @@ import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.domain.DailyWindow
+import com.earnd.app.domain.UnlockCap
 
 /** Decides whether a settings edit loosens blocking (and so must wait out the hard-mode cooldown). */
 object SettingsChanges {
@@ -31,11 +32,10 @@ object SettingsChanges {
             (old.wakeGate && !new.wakeGate) ||
             (old.segmentMode && !new.segmentMode)
 
-    /** Removing the session cap or raising it lets one unlock run longer. */
-    private fun capLoosened(old: Int?, new: Int?): Boolean = when {
-        old == null -> false
-        new == null -> true
-        else -> new > old
+    /** Removing the session cap or raising it lets one unlock run longer. Compared on canonicals. */
+    private fun capLoosened(old: Int?, new: Int?): Boolean = when (val o = UnlockCap.canonical(old)) {
+        null -> false
+        else -> UnlockCap.canonical(new)?.let { it > o } ?: true
     }
 
     /** Turning segment mode on, or moving a segment start, can open apps earlier than before. */

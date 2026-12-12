@@ -32,6 +32,14 @@ class UnlockCapTest {
         assertEquals(45, UnlockCap.normalize(45))
     }
 
+    @Test fun canonicalClampsIntoTheLegalBand() {
+        assertEquals(15, UnlockCap.canonical(1))
+        assertEquals(45, UnlockCap.canonical(999))
+        assertEquals(15, UnlockCap.canonical(17))
+        assertNull(UnlockCap.canonical(null))
+        assertEquals(30, UnlockCap.canonical(30))
+    }
+
     @Test fun clampOnlyShortens() {
         assertEquals(60, UnlockCap.clamp(60, null))
         assertEquals(30, UnlockCap.clamp(60, 30))

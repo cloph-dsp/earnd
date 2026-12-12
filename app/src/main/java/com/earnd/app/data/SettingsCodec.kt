@@ -7,6 +7,7 @@ import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.ThemeMode
 import com.earnd.app.domain.DateFormatPref
 import com.earnd.app.domain.TimeFormatPref
+import com.earnd.app.domain.UnlockCap
 import java.time.DayOfWeek
 
 /** Maps [Settings] to and from flat string key/values stored in the `setting` table. */
@@ -98,7 +99,7 @@ internal object SettingsCodec {
             dailyReportEnabled = bool("dailyReportEnabled", d.dailyReportEnabled),
             dailyReportMin = int("dailyReportMin", d.dailyReportMin),
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
-            unlockCapMin = optInt("unlockCapMin", d.unlockCapMin),
+            unlockCapMin = UnlockCap.canonical(optInt("unlockCapMin", d.unlockCapMin)),
             borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),
             // The purse keeps minutes rather than granting them, so it defaults on for existing installs.
             reserveMax = int("reserveMax", d.reserveMax).coerceIn(0, 30),
