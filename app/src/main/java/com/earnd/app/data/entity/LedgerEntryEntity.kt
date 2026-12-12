@@ -4,7 +4,10 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "ledger", indices = [Index("at"), Index("periodKey")])
+@Entity(
+    tableName = "ledger",
+    indices = [Index("at"), Index("periodKey"), Index("expiresAt"), Index("kind", "at")],
+)
 data class LedgerEntryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val at: Long,
