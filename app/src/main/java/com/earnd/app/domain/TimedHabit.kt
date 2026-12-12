@@ -29,7 +29,7 @@ object TimedHabit {
         val out = spec.split(',').map { it.trim() }.filter { it.isNotEmpty() }.map { part ->
             val m = part.substringBefore(':').trim().toIntOrNull()?.takeIf { it in MINUTES_RANGE }
                 ?: throw IllegalArgumentException("bad duration: $part")
-            val r = if (':' in part) part.substringAfter(':').trim().toIntOrNull()?.takeIf { it in 0..600 }
+            val r = if (':' in part) part.substringAfter(':').trim().toIntOrNull()?.let(::clampReward)
                 ?: throw IllegalArgumentException("bad reward: $part") else null
             m to r
         }.distinctBy { it.first }.sortedBy { it.first }
@@ -46,7 +46,7 @@ object TimedHabit {
     fun perMinute(h: HabitEntity, s: Settings): Double =
         HabitProgress.rewardMinutes(h, s).toDouble() / (h.focusMinutes?.takeIf { it > 0 } ?: 20)
 
-    fun linearReward(h: HabitEntity, s: Settings, minutes: Int): Int = (minutes * perMinute(h, s)).roundToInt()
+    fun linearReward(h: HabitEntity, s: Settings, minutes: Int): Int = clampReward((minutes * perMinute(h, s)).roundToInt())
 
     /** Durations offered when starting, by minutes; an explicit option overrides the main length. Empty = not a countdown habit. */
     fun options(h: HabitEntity, s: Settings): List<FocusOption> {
@@ -68,7 +68,7 @@ object TimedHabit {
         val minutes = (elapsedMs.coerceAtLeast(0) / 60_000L).toInt()
         if (minutes < minSession(h) || minutes == 0) return null
         val counted = h.stopwatchCapMin?.let { minOf(minutes, it) } ?: minutes
-        return floor(counted * rate(h)).toInt()
+        return clampReward(floor(counted * rate(h)).toInt())
     }
 
     /** Highest earned-per-focused-minute any session of [h] can pay; null when not timed. */

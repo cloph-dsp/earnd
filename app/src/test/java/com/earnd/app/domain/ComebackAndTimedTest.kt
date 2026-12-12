@@ -77,6 +77,18 @@ class ComebackAndTimedTest {
         assertTrue(runCatching { TimedHabit.parse("0:5") }.isFailure)
     }
 
+    @Test fun durationRewardsAreClampedAtTheProducer() {
+        val s = Settings(defaultHabitRewardMin = 10)
+        // 20 min at 600/min over a 1-min focus = 12000 raw; a legal reward is 600.
+        assertEquals(600, TimedHabit.linearReward(habit().copy(rewardMinutes = 600, focusMinutes = 1), s, 20))
+        assertEquals(listOf(20 to 600), TimedHabit.parse("20:12000"))
+        assertEquals(listOf(10 to 0), TimedHabit.parse("10:-5"))
+        assertEquals("20:600", TimedHabit.format(TimedHabit.parse("20:12000")))
+        // rate 10 over a 120-min cap = 1200 raw
+        assertEquals(600, TimedHabit.stopwatchReward(
+            habit().copy(stopwatch = true, stopwatchRate = 10.0, stopwatchCapMin = 120), 400 * 60_000L))
+    }
+
     @Test fun stopwatchReward() {
         val h = habit().copy(stopwatch = true, stopwatchRate = 0.5, stopwatchMinMin = 10)
         assertNull(TimedHabit.stopwatchReward(h, 9 * 60_000L + 59_000))
