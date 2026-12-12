@@ -164,7 +164,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     )
     // The habits whose completion closes the day, with their check-ins: the ALL_DONE lump preview.
     val corePairs = shownCore.map { it.habit to byHabit[it.habit.id].orEmpty() }
-    val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true
+    val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(sl.clock.now(), sl.clock.zone()) == true
 
     val nags by remember { sl.db.nagStateDao().observeAll() }.collectAsState(initial = emptyList())
     val ignored = nags.filter { it.ownerKind == OwnerKind.HABIT }.associate { it.ownerId to it.nagCount }
@@ -172,7 +172,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val dueToday by remember { sl.taskService.observeBucket(TaskBucket.TODAY) }.collectAsState(initial = emptyList())
     val tasksToday = if (backfillDay != null) emptyList() else overdue + dueToday
     // "Check in a habit or finish a task" is only true while one of them is left to do.
-    val hasPendingWork = shownHabits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
+    // Backfill mode edits the past; the card's promise is about today, so it reads today's habits.
+    val hasPendingWork = habits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
 
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
         loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
@@ -350,7 +351,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     },
                     onOpen = openPass,
                 )
-                if (inBedtime && session == null) {
+                if (inBedtime && session == null && settings.bedtimeGraceMin > 0 && hasLeisureRules) {
                     TextButton(onClick = {
                         launchUi {
                             val r = sl.timeBank.startBedtimeGrace()
@@ -424,7 +425,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         com.earnd.app.ui.theme.SegmentBar(done, counted.size)
                     }
                 }
-            } else if (loadedHabits != null) {
+            } else if (loadedHabits != null && backfillDay == null && tasksToday.isEmpty()) {
                 item {
                     // Bedtime blocks a chosen leisure app before the empty-day allow, so an
                     // unconditional "nothing is locked" would contradict the block.
