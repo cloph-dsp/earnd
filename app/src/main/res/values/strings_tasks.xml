@@ -85,9 +85,9 @@
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>
     <string name="stats_row_answered">Answered</string>
-    <string name="stats_screen_time_row">Metered screen time</string>
+    <string name="stats_screen_time_row">Metered apps</string>
     <string name="stats_day_desc">%1$s: earned %2$d min, spent %3$d min</string>
-    <string name="stats_screen_time_today">Metered screen time today</string>
+    <string name="stats_screen_time_today">Screen time today</string>
     <string name="stats_usage_access_explain">Allow usage access to see which apps took your time today. It is read on this phone only.</string>
     <string name="stats_allow_usage_access">Allow usage access</string>
     <string name="stats_on_screen_so_far">%1$s on screen so far.</string>
@@ -117,9 +117,8 @@
     <string name="apps_add_site">Add site</string>
     <string name="apps_no_sites">No sites yet.</string>
     <string name="apps_remove_site">Remove %1$s</string>
-    <string name="stats_meter_title">Minutes spent per app (7 days)</string>
+    <string name="stats_meter_title">Minutes charged per app (7 days)</string>
     <string name="stats_meter_empty">Nothing counted yet.</string>
-    <string name="stats_meter_charged_screen">%1$s charged · %2$s on screen</string>
     <string name="tasks_due_pick">Pick a date</string>
     <string name="tasks_start_focus_minutes">Start %1$d min</string>
     <string name="tasks_focus_minutes_label">Focus minutes</string>

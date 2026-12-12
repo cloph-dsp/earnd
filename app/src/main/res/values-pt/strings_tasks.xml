@@ -85,9 +85,9 @@
     <string name="stats_row_check_ins">Registos</string>
     <string name="stats_row_tasks">Tarefas</string>
     <string name="stats_row_answered">Respostas</string>
-    <string name="stats_screen_time_row">Tempo de ecrã medido</string>
+    <string name="stats_screen_time_row">Apps com medidor</string>
     <string name="stats_day_desc">%1$s: ganho %2$d min, gasto %3$d min</string>
-    <string name="stats_screen_time_today">Tempo de ecrã medido hoje</string>
+    <string name="stats_screen_time_today">Tempo de ecrã hoje</string>
     <string name="stats_usage_access_explain">É necessário permitir o acesso ao uso para ver que apps ocuparam o tempo hoje. Os dados são lidos apenas neste telemóvel.</string>
     <string name="stats_allow_usage_access">Permitir acesso ao uso</string>
     <string name="stats_on_screen_so_far">%1$s em ecrã até agora.</string>
@@ -117,9 +117,8 @@
     <string name="apps_add_site">Adicionar site</string>
     <string name="apps_no_sites">Ainda sem sites.</string>
     <string name="apps_remove_site">Remover %1$s</string>
-    <string name="stats_meter_title">Minutos gastos por app (7 dias)</string>
+    <string name="stats_meter_title">Minutos cobrados por app (7 dias)</string>
     <string name="stats_meter_empty">Ainda nada contado.</string>
-    <string name="stats_meter_charged_screen">%1$s cobrados · %2$s em ecrã</string>
     <string name="tasks_due_pick">Escolher data</string>
     <string name="tasks_start_focus_minutes">Iniciar %1$d min</string>
     <string name="tasks_focus_minutes_label">Minutos de foco</string>
