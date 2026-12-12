@@ -618,6 +618,7 @@ class GuardAccessibilityService : AccessibilityService() {
 
     private fun teardown() {
         GuardWatch.setRunning(false)
+        ForegroundTracker.set(null) // tracker must not outlive the service
         runCatching { screenReceiver?.let { unregisterReceiver(it) } }
         screenReceiver = null
         overlay?.hide()

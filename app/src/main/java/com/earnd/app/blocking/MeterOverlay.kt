@@ -71,6 +71,8 @@ class MeterOverlay(private val context: Context, private val wm: WindowManager) 
 
     fun hide() {
         handler.removeCallbacksAndMessages(null)
+        nudge = null // transient streak text must not survive into the next show()
+        showLabelUntil = 0L // stale label timer would suppress the next package name
         view?.let { runCatching { wm.removeView(it) } }
         view = null
         params = null
