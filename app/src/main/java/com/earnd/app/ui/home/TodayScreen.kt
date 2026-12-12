@@ -55,6 +55,8 @@ import com.earnd.app.data.entity.OwnerKind
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.earnd.app.domain.TaskBucket
+import com.earnd.app.domain.AllDoneWindow
+import com.earnd.app.domain.startOfDay
 import com.earnd.app.ui.common.formatElapsed
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.tasks.TaskRow
@@ -120,7 +122,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val session by remember { sl.timeBank.observeActiveSession() }.collectAsState(initial = null)
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
     // Same query/window TimeBank.bagCapacity uses, so this line can never contradict the purse.
-    val earned7 by produceState<Int?>(null, todayDay, balance?.minutes) {
+    // A ledger write is the only thing that moves the 7-day window, so it keys the read: an earn
+    // or spend that leaves the net balance unchanged must still refresh this figure.
+    val ledgerTick by remember { sl.db.ledgerDao().observeRecent(1) }.collectAsState(initial = emptyList())
+    val earned7 by produceState<Int?>(null, todayDay, ledgerTick) {
         value = sl.db.ledgerDao().earnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
     val snackbar = remember { SnackbarHostState() }
@@ -141,6 +146,18 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val core = if (settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) habits else habits.filterNot { it.habit.bonus }
     val shownCore = if (settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) shownHabits else shownHabits.filterNot { it.habit.bonus }
     val allDone = core.isNotEmpty() && core.all(doneOf)
+    // The card's "window closed" state shares the screen's 15 s tick, so the ticker sits above it.
+    var nowMs by remember { mutableStateOf(sl.clock.now()) }
+    val clock = formatMinuteOfDay(sl.clock.minuteOfDay(nowMs))
+    LaunchedEffect(Unit) { while (true) { nowMs = sl.clock.now(); delay(15_000) } }
+    // The instant the day closed (pinned by the completing check-in); the unlock is only offered
+    // while the bought window is open. Same inputs as BlockPolicy.
+    val allDoneSince by produceState<Long?>(null, todayDay, allDone, lastAt) {
+        value = sl.habitService.allDoneSince(sl.clock.today())
+    }
+    val windowOpen = AllDoneWindow.open(
+        allDoneSince, nowMs, AllDoneWindow.capFor(settings), sl.clock.startOfDay(LocalDate.ofEpochDay(todayDay + 1)),
+    )
     // The habits whose completion closes the day, with their check-ins: the ALL_DONE lump preview.
     val corePairs = shownCore.map { it.habit to byHabit[it.habit.id].orEmpty() }
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
@@ -149,7 +166,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
         rolling = settings.resetPeriod == ResetPeriod.ROLLING, earned7 = earned7,
-        minutesExpiringNext = balance?.minutesExpiringNext ?: 0)
+        minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen)
     val inBedtime = TimeBank.bedtimeWindow(settings)?.contains(System.currentTimeMillis(), sl.clock.zone()) == true
 
     val nags by remember { sl.db.nagStateDao().observeAll() }.collectAsState(initial = emptyList())
@@ -157,20 +174,19 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val overdue by remember { sl.taskService.observeBucket(TaskBucket.OVERDUE) }.collectAsState(initial = emptyList())
     val dueToday by remember { sl.taskService.observeBucket(TaskBucket.TODAY) }.collectAsState(initial = emptyList())
     val tasksToday = if (backfillDay != null) emptyList() else overdue + dueToday
-    var nowMs by remember { mutableStateOf(sl.clock.now()) }
-    val clock = formatMinuteOfDay(sl.clock.minuteOfDay(nowMs))
-    LaunchedEffect(Unit) { while (true) { nowMs = sl.clock.now(); delay(15_000) } }
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
-    // Every successful check-in announces what it actually paid; nothing is announced when it paid 0.
+    // Every successful check-in announces what it actually paid. A tap that paid 0 still says
+    // "Checked in." — the tick may be scrolled away, and silence reads as a failed tap. A habit
+    // cue takes precedence, and it is never doubled with the plain confirmation.
     val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val paid = r.checkIn.minutesEarned + r.bonus + r.dayBonus
         val msg = when {
             paid > 0 -> cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.home_earned_cued, paid, it) }
                 ?: context.getString(R.string.home_earned_banked, paid)
-            else -> cue?.takeIf { it.isNotBlank() }
+            else -> cue?.takeIf { it.isNotBlank() } ?: context.getString(R.string.home_checked_in)
         }
         if (msg != null) snackbar.showSnackbar(msg)
     }
@@ -200,7 +216,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val habitRow: @Composable (HabitDay) -> Unit = { hd ->
         val last = checkIns.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }
         HabitRow(
-            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), corePairs, settings, ignored[hd.habit.id] ?: 0,
+            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), corePairs, settings, backfill = backfillDay != null,
             onOpen = { onOpenHabit(hd.habit.id) },
             onCheck = { doCheck(hd) },
             onStart = {
@@ -229,7 +245,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
-            val byIgnored = compareBy<HabitDay> { it.habit.bonus }.thenByDescending { ignored[it.habit.id] ?: 0 }
+            val byIgnored = compareBy<HabitDay> { it.habit.bonus }.thenByDescending { ignored[it.habit.id] ?: 0 } // A nagged habit waits behind fresher ones; the count itself is not shown.
             val pendingHabits = shownHabits.filterNot(doneOf).sortedWith(byIgnored)
             val doneHabits = shownHabits.filter(doneOf)
             val pendingTasks = tasksToday.filter { it.completedAt == null }
@@ -342,17 +358,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         SectionTitle(stringResource(R.string.home_next))
                         if (nextHabit != null) {
                             val h = nextHabit.habit
-                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings, corePairs)
-                            val nagCount = ignored[h.id] ?: 0
+                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings, corePairs, backfill = backfillDay != null)
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     }
-                                    Row {
-                                        if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
-                                        if (nagCount > 0) Num((if (reward > 0) " · " else "") + stringResource(R.string.home_ignored, nagCount), color = p.muted)
-                                    }
+                                    if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 val label = when {
@@ -472,7 +484,7 @@ fun refuseText(reason: String): String = when (reason) {
 }
 
 @Composable
-private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, core: List<Pair<HabitEntity, List<CheckInEntity>>>, settings: Settings, ignored: Int, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
+private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, core: List<Pair<HabitEntity, List<CheckInEntity>>>, settings: Settings, backfill: Boolean, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
     val h = hd.habit
     val p = Earnd.palette
     val compact = settings.listDensity == ListDensity.COMPACT
@@ -508,10 +520,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
             }
             val focusing = com.earnd.app.focus.focusLabel(h.id)
             if (focusing != null) Num(focusing, color = p.amber)
-            else Row {
-                if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary)
-                if (!complete && ignored > 0) Num((if (parts.isNotEmpty()) " · " else "") + stringResource(R.string.home_ignored, ignored), color = p.muted)
-            }
+            else if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary)
         }
         when {
             complete && !com.earnd.app.domain.HabitProgress.isQuantity(h) ->
@@ -526,7 +535,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
         if (!complete && last != null) IconButton(onClick = { onUndo(last) }) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
-        val rewardMin = HabitRules.nextReward(h, todays, settings, core)
+        val rewardMin = HabitRules.nextReward(h, todays, settings, core, backfill = backfill)
         if (rewardMin > 0) Box(Modifier.padding(start = 8.dp).widthIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
             // The reward owns the row's last slot, the same one task rows use, so the
             // column holds still whatever action sits before it.

@@ -50,7 +50,6 @@
     <string name="home_nothing_scheduled">Nothing scheduled today, so nothing is locked. Add a habit when you\'re ready.</string>
     <string name="home_next">Next</string>
     <string name="home_reward_min">+%1$d min</string>
-    <string name="home_ignored">reminders %1$d×</string>
     <string name="home_action_photo">Photo</string>
     <string name="home_action_add">Add</string>
     <string name="home_action_check_in">Check in</string>
@@ -110,4 +109,6 @@
     <string name="home_awake_for">Awake %1$s</string>
     <string name="home_earned_banked">+%1$d min earned.</string>
     <string name="home_earned_cued">+%1$d min earned · %2$s</string>
+    <!-- Shared by Today and Habits: a 0-pay tap is real, so it still confirms the check-in. -->
+    <string name="home_checked_in">Checked in.</string>
 </resources>

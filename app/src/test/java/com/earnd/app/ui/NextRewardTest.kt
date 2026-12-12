@@ -87,4 +87,17 @@ class NextRewardTest {
         assertEquals(5, HabitRules.nextReward(h, listOf(checkIn(0, quantity = 3.0)), s))
         assertEquals(0, HabitRules.nextReward(h, listOf(checkIn(5, quantity = 10.0)), s))
     }
+
+    @Test fun backfilledTapOnADayThatAlreadyPaidShowsNothing() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        // Yesterday already paid this habit: adding another tap there pays nothing, so it promises nothing.
+        assertEquals(0, HabitRules.nextReward(habit(), listOf(checkIn(5)), s, backfill = true))
+    }
+
+    @Test fun backfilledFirstTapKeepsTheNormalPreview() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        assertEquals(5, HabitRules.nextReward(habit(), emptyList(), s, backfill = true))
+        // An earlier check-in that paid 0 does not count as "already paid".
+        assertEquals(5, HabitRules.nextReward(habit(timesPerDay = 2), listOf(checkIn(0)), s, backfill = true))
+    }
 }

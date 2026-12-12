@@ -79,14 +79,16 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     var checkInFlight by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
-    // Every successful check-in announces what it actually paid; nothing is announced when it paid 0.
+    // Every successful check-in announces what it actually paid. A tap that paid 0 still says
+    // "Checked in." — the tick may be scrolled away, and silence reads as a failed tap. A habit
+    // cue takes precedence, and it is never doubled with the plain confirmation.
     val announce: suspend (com.earnd.app.domain.CheckInResult, String?) -> Unit = { r, cue ->
         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         val paid = r.checkIn.minutesEarned + r.bonus + r.dayBonus
         val msg = when {
             paid > 0 -> cue?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.habits_earned_cued, paid, it) }
                 ?: context.getString(R.string.habits_earned_banked, paid)
-            else -> cue?.takeIf { it.isNotBlank() }
+            else -> cue?.takeIf { it.isNotBlank() } ?: context.getString(R.string.home_checked_in)
         }
         if (msg != null) snackbar.showSnackbar(msg)
     }

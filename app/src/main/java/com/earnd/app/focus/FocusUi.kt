@@ -48,10 +48,6 @@ fun startLabel(h: com.earnd.app.data.entity.HabitEntity, s: com.earnd.app.data.S
     }
 }
 
-/** "+5 min · +3 comeback bonus" style confirmation, or null when there was no bonus. */
-fun bonusText(r: com.earnd.app.domain.CheckInResult): String? =
-    if (r.bonus > 0) Str.get(R.string.focus_bonus_text, r.checkIn.minutesEarned, r.bonus) else null
-
 /** Pending duration choice, shown by [FocusPickerHost]. */
 object FocusPicker {
     data class Request(val habitId: Long, val name: String, val options: List<FocusOption>)

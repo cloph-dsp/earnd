@@ -74,6 +74,8 @@ data class BankState(
     val earned7: Int? = null,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
     val loading: Boolean = false,
+    /** True while the bought all-done window is still open; the unlock button hides once it closes. */
+    val windowOpen: Boolean = false,
 )
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week is explained, not silent. */
@@ -160,9 +162,12 @@ fun TimeBankCard(
                 if (!state.loading && state.earned7?.let { reserveZeroVisible(state.rolling, state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 when {
                     state.allDone && state.allDoneUnlock -> {
+                        // Past the cap the window is gone: the line stays, the button does not.
                         Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
-                        Spacer(Modifier.height(4.dp))
-                        AmberPrimaryButton(onClick = onAllDoneUnlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_bank_unlock_today)) }
+                        if (state.windowOpen) {
+                            Spacer(Modifier.height(4.dp))
+                            AmberPrimaryButton(onClick = onAllDoneUnlock, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.home_bank_unlock_today)) }
+                        }
                     }
                     state.hardMode -> Text(
                         stringResource(R.string.home_bank_hard_mode),

@@ -23,11 +23,15 @@ object HabitRules {
      * `HabitService.checkInWithBonus` uses, so a row never promises minutes the tap will not pay.
      * [dayCore] is the habits that close the day with their check-ins (HabitService.core); only
      * ALL_DONE needs it. There the lump is paid once, by the tap that closes the whole day.
+     * [backfill] is a tap being added to a past day: that day's minutes were paid as it happened,
+     * so once an earlier check-in on it earned anything the preview promises nothing.
      */
     fun nextReward(
         h: HabitEntity, before: List<CheckInEntity>, s: Settings,
         dayCore: List<Pair<HabitEntity, List<CheckInEntity>>> = emptyList(),
+        backfill: Boolean = false,
     ): Int {
+        if (backfill && before.any { it.minutesEarned > 0 }) return 0
         val per = rewardMinutes(h, s)
         if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) {
             if (HabitProgress.isComplete(h, before)) return 0

@@ -52,7 +52,6 @@
     <string name="home_nothing_scheduled">Nada previsto para hoje, por isso nada fica bloqueado. Adicionar um hábito quando for altura.</string>
     <string name="home_next">Seguinte</string>
     <string name="home_reward_min">+%1$d min</string>
-    <string name="home_ignored">lembretes %1$d×</string>
     <string name="home_action_photo">Foto</string>
     <string name="home_action_add">Adicionar</string>
     <string name="home_action_check_in">Registar</string>
@@ -112,4 +111,6 @@
     <string name="home_awake_for">Acordado há %1$s</string>
     <string name="home_earned_banked">+%1$d min ganhos.</string>
     <string name="home_earned_cued">+%1$d min ganhos · %2$s</string>
+    <!-- Shared by Today and Habits: a 0-pay tap is real, so it still confirms the check-in. -->
+    <string name="home_checked_in">Registado.</string>
 </resources>
