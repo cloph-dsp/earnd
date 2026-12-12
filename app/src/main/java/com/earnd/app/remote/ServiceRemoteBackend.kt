@@ -13,6 +13,7 @@ import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
 import com.earnd.app.domain.Clock
+import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitSchedule
 import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TaskBucket
@@ -21,6 +22,10 @@ import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.today
 import java.io.File
 import java.time.LocalDate
+
+/** How many of [habits] are complete for the day, by the same rule the phone uses. */
+internal fun completedCount(habits: List<HabitEntity>, byHabit: Map<Long, List<CheckInEntity>>): Int =
+    habits.count { HabitProgress.isComplete(it, byHabit[it.id].orEmpty()) }
 
 /** [RemoteBackend] backed by the real domain services. */
 class ServiceRemoteBackend(
@@ -46,7 +51,7 @@ class ServiceRemoteBackend(
         val bal = bank.balance(now)
         val session = bank.activeSession(now)
         val habits = db.habitDao().active().filter { HabitSchedule.isScheduled(it, today) }
-        val counts = db.checkInDao().forDay(today.toEpochDay()).groupingBy { it.habitId }.eachCount()
+        val counts = db.checkInDao().forDay(today.toEpochDay()).groupBy { it.habitId }
         val buckets = db.taskDao().open().filter { it.parentId == null }
             .groupingBy { TaskService.bucketOf(it, today.toEpochDay()) }.eachCount()
         return Json.obj(
@@ -66,7 +71,7 @@ class ServiceRemoteBackend(
             "bedtimeEnabled" to s.bedtimeEnabled,
             "onVacation" to s.onVacation(today.toEpochDay()),
             "habitsScheduled" to habits.size,
-            "habitsComplete" to habits.count { (counts[it.id] ?: 0) >= it.timesPerDay },
+            "habitsComplete" to completedCount(habits, counts),
             "tasksOverdue" to (buckets[TaskBucket.OVERDUE] ?: 0),
             "tasksToday" to (buckets[TaskBucket.TODAY] ?: 0),
             "counting" to com.earnd.app.ServiceLocator.meterEngine.current()?.let { Json.obj("pkg" to it.pkg, "rate" to it.ratePct, "since" to it.since) },
@@ -86,7 +91,7 @@ class ServiceRemoteBackend(
         val mon = HabitSchedule.weekStart(today)
         if (h.scheduleKind != com.earnd.app.data.entity.ScheduleKind.TIMES_PER_WEEK || mon == today) return 0
         return db.checkInDao().forHabitBetween(h.id, mon.toEpochDay(), today.toEpochDay() - 1)
-            .groupBy { it.epochDay }.count { (_, cs) -> com.earnd.app.domain.HabitProgress.isComplete(h, cs) }
+            .groupBy { it.epochDay }.count { (_, cs) -> HabitProgress.isComplete(h, cs) }
     }
 
     override suspend fun streak(habitId: Long) = habitsSvc.streak(habitId, today())
