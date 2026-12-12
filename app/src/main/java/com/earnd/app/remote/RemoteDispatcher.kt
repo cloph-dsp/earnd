@@ -632,8 +632,8 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         chk("bedtimeStartMin", s.bedtimeStartMin, 0..1439)
         chk("bedtimeEndMin", s.bedtimeEndMin, 0..1439)
         chk("bedtimeGraceMin", s.bedtimeGraceMin, 0..15)
-        chk("defaultTaskRewardMin", s.defaultTaskRewardMin, REWARD_RANGE)
-        chk("defaultHabitRewardMin", s.defaultHabitRewardMin, REWARD_RANGE)
+        chk("defaultTaskRewardMin", s.defaultTaskRewardMin, SETTINGS_REWARD_RANGE)
+        chk("defaultHabitRewardMin", s.defaultHabitRewardMin, SETTINGS_REWARD_RANGE)
     }
 
     private suspend fun habitOr404(id: Long) = backend.habit(id) ?: throw NotFound("habit $id")
@@ -678,6 +678,13 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         private val REPEAT_KEYS = listOf("repeat", "days", "interval", "monthday", "nth", "count", "until")
         private val PHOTO_KEYS = listOf("photo", "photoRequired")
         private val REWARD_RANGE = 0..240
+
+        /**
+         * Defaults are a setting, not a payout: the phone UI and the codec both stop at 600.
+         * REWARD_RANGE stays at 240 for habit/task creation: the remote direction is lower-only,
+         * and [com.earnd.app.ui.settings.SettingsChanges] classifies a default raise as weakening anyway.
+         */
+        private val SETTINGS_REWARD_RANGE = 0..600
         private val ALARM_KEYS = listOf("alarm", "at_due", "offsets", "nag", "nag_every", "nag_max", "vibrate", "snooze_max", "ring_sec", "volume", "sound")
 
         /** Settings keys `settings.tighten` accepts (and then only for non-weakening values). */

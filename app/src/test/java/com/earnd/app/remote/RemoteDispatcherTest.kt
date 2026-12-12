@@ -196,6 +196,16 @@ class RemoteDispatcherTest {
         assertEquals(30, b.settings.unlockCapMin)
     }
 
+    @Test fun settingsTightenSurvivesARewardDefaultAboveTheItemCap() = runTest {
+        b.settings = Settings(defaultHabitRewardMin = 300, defaultTaskRewardMin = 300)
+        // Unrelated tighten must not be rejected by the 300-minute default.
+        assertTrue(d.handle("settings.tighten", mapOf("hardMode" to "on")).contains("\"changed\":true"))
+        // Lowering a default still works, and raising one is still the phone's job.
+        assertTrue(d.handle("settings.tighten", mapOf("defaultHabitRewardMin" to "60")).contains("\"changed\":true"))
+        val raise = d.handle("settings.tighten", mapOf("defaultHabitRewardMin" to "400"))
+        assertTrue(raise.contains("loosens blocking") && !raise.contains("\"changed\":true"))
+    }
+
     @Test fun weeklyTaskGetsDays() = runTest {
         d.handle("tasks.create", mapOf("title" to "Gym", "due" to "2026-03-10", "repeat" to "weekly", "days" to "mon,thu"))
         val t = b.tasks.values.single()
