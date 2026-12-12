@@ -254,7 +254,8 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                 style = MaterialTheme.typography.bodyMedium, color = p.secondary)
         } else {
             // The headline already states the balance when there is enough; only add it when it is the shortfall.
-            if (!enough) {
+            // Hard mode has its own headline: a banked-minutes line would contradict "opens by finishing habits".
+            if (!enough && !hardMode) {
                 Text(pluralStringResource(R.plurals.blocking_balance, balance, balance),
                     style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
