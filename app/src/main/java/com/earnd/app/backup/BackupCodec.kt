@@ -25,6 +25,37 @@ object BackupCodec {
     /** First schema with the rolling ledger; older rows restore NULL expiresAt and a silent zero balance. */
     const val MIN_SCHEMA = 7
 
+    /** child to parent — keep in step with @ForeignKey */
+    private val FK_PARENTS = listOf("habit_checkin" to "habit")
+
+    /**
+     * Insert order for a restore: every table after the tables it references, so a foreign key
+     * never points at a row that is not there yet. Snapshots and restores must not depend on map
+     * order. A cycle (or a parent that is still pending) cannot be honoured, so the remainder is
+     * appended in input order and the call still terminates.
+     */
+    internal fun insertOrder(
+        tables: Collection<String>,
+        parents: List<Pair<String, String>> = FK_PARENTS,
+    ): List<String> {
+        val pending = tables.distinct().toMutableList()
+        val out = ArrayList<String>(pending.size)
+        while (pending.isNotEmpty()) {
+            var progressed = false
+            val it = pending.iterator()
+            while (it.hasNext()) {
+                val t = it.next()
+                if (parents.none { (child, parent) -> child == t && parent in pending }) {
+                    out += t
+                    it.remove()
+                    progressed = true
+                }
+            }
+            if (!progressed) { out += pending; break }
+        }
+        return out
+    }
+
     fun encode(data: BackupData): String = Json.encode(
         Json.obj(
             "format" to FORMAT,

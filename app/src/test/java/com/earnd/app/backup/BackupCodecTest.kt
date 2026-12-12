@@ -56,4 +56,21 @@ class BackupCodecTest {
             BackupCodec.validate(sample.copy(schemaVersion = 6), BackupCodec.MIN_SCHEMA, columns),
         )
     }
+
+    @Test fun insertOrderPutsParentBeforeChild() {
+        assertEquals(listOf("habit", "habit_checkin"), BackupCodec.insertOrder(listOf("habit_checkin", "habit")))
+    }
+
+    @Test fun insertOrderKeepsUnconstrainedTablesInInputOrder() {
+        // The child waits for its parent, so it lands after the later unconstrained table.
+        assertEquals(
+            listOf("zzz", "habit", "aaa", "habit_checkin"),
+            BackupCodec.insertOrder(listOf("zzz", "habit_checkin", "habit", "aaa")),
+        )
+    }
+
+    @Test fun insertOrderTerminatesOnACycle() {
+        val parents = listOf("a" to "b", "b" to "a")
+        assertEquals(listOf("a", "b"), BackupCodec.insertOrder(listOf("a", "b"), parents))
+    }
 }

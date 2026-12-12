@@ -34,10 +34,14 @@ class BackupStore(private val db: EarndDatabase) {
     }
 
     suspend fun snapshot(): BackupData = withContext(Dispatchers.IO) {
-        val tables = columns().keys.sorted().associateWith { t ->
-            sql.query("SELECT * FROM `$t`").use { c -> buildList { while (c.moveToNext()) add(row(c)) } }
+        // One transaction so every table comes from the same instant; Room's writer lock is the
+        // only consistent-read shape this handle offers. Weekly export, short.
+        db.runInTransaction<BackupData> {
+            val tables = columns().keys.sorted().associateWith { t ->
+                sql.query("SELECT * FROM `$t`").use { c -> buildList { while (c.moveToNext()) add(row(c)) } }
+            }
+            BackupData(db.openHelper.readableDatabase.version, System.currentTimeMillis(), tables)
         }
-        BackupData(db.openHelper.readableDatabase.version, System.currentTimeMillis(), tables)
     }
 
     suspend fun export(context: Context, uri: Uri): Int = withContext(Dispatchers.IO) {
@@ -68,8 +72,10 @@ class BackupStore(private val db: EarndDatabase) {
         BackupCodec.validate(data, sql.version, known)?.let { throw BackupFormatException(it) }
         db.runInTransaction {
             known.keys.forEach { sql.delete(it, null, null) }
-            data.tables.forEach { (t, rows) ->
-                rows.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_REPLACE, values(r)) }
+            // Parents first, so the FK never sees a child before its parent; a table absent from
+            // the backup inserts nothing.
+            BackupCodec.insertOrder(known.keys).forEach { t ->
+                data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_REPLACE, values(r)) }
             }
         }
         announce()
