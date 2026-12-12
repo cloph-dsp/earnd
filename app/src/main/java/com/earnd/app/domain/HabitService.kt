@@ -195,7 +195,8 @@ open class HabitService(
         // The all-done window is bought by a check-in that credited the wallet; a remote check-in
         // (creditBank = false) buys nothing, and the legacy walk below must agree or it would pin
         // the same instant on the first lock consult. Only today is pinned: a backfill is never read.
-        if (creditBank && !completeBefore && day == clock.today() && allDone(day)) pinAnchor(day, now)
+        if (creditBank && !completeBefore && day == clock.today() && allDone(day) &&
+            dayPaid(day, checkIns.forDay(day.toEpochDay()), s)) pinAnchor(day, now)
         bus.emit(ChangeKind.CHECKINS)
         CheckInResult(saved, bonus, dayBonus)
     }
@@ -241,6 +242,14 @@ open class HabitService(
     }
 
     /**
+     * True when [day]'s check-ins credited the wallet, so a window is owed: the ALL_DONE lump was
+     * paid, or a PER_CHECKIN tap earned minutes. Completeness alone buys nothing.
+     */
+    private suspend fun dayPaid(day: LocalDate, dayCheckIns: List<CheckInEntity>, s: Settings): Boolean =
+        if (s.rewardMode == RewardMode.ALL_DONE) bank.netFor(OwnerKind.HABIT, dayBonusSource(day)) > 0
+        else dayCheckIns.any { it.minutesEarned > 0 }
+
+    /**
      * The instant at which [day]'s all-done window opened, or null when no window was bought.
      * The window is bought once, at the instant the day first became complete; it is not refunded
      * or restarted. A habit added for the same day, or a completion undone, does not revoke it —
@@ -250,16 +259,15 @@ open class HabitService(
         anchor(day)?.let { return it }
         val summary = core(daySummary(day))
         if (summary.isEmpty() || !summary.all { it.complete }) return null
-        // A window is bought for the wallet: in ALL_DONE an uncredited lump (the remote path checks
-        // in with creditBank = false) must not derive one, or the legacy walk would pin it anyway.
-        // In PER_CHECKIN each tap already paid itself, so a complete day is enough.
-        if (settingsNow().rewardMode == RewardMode.ALL_DONE &&
-            bank.netFor(OwnerKind.HABIT, dayBonusSource(day)) <= 0
-        ) return null
+        // A window is bought by credit, not by completeness: ALL_DONE needs the day's lump credited
+        // (a remote path checks in with creditBank = false), PER_CHECKIN needs a tap that paid itself.
+        // The walk below must not pin what the predicate rejects.
+        val dayCheckIns = checkIns.forDay(day.toEpochDay()).sortedBy { it.at }
+        if (!dayPaid(day, dayCheckIns, settingsNow())) return null
         // Legacy fallback: no anchor yet, so walk the surviving check-ins in [CheckInEntity.at] order.
         val watched = summary.map { it.habit }.associateBy { it.id }
         val sofar = mutableMapOf<Long, MutableList<CheckInEntity>>()
-        for (c in checkIns.forDay(day.toEpochDay()).sortedBy { it.at }) {
+        for (c in dayCheckIns) {
             val h = watched[c.habitId] ?: continue
             sofar.getOrPut(h.id) { mutableListOf() } += c
             if (summary.all { HabitProgress.isComplete(it.habit, sofar[it.habit.id].orEmpty()) }) {

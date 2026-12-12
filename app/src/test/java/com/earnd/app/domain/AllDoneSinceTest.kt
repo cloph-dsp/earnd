@@ -183,6 +183,34 @@ class AllDoneSinceTest {
         assertNull(anchorRow(today))
     }
 
+    @Test fun perCheckInRemoteCheckInsBuyNoWindow() = runTest {
+        // PER_CHECKIN is the default. A remote check-in credits no minutes, so a complete day
+        // has still paid the wallet nothing.
+        val a = habit("Meds")
+        val b = habit("Dentes")
+        service.checkInWithBonus(a, creditBank = false)
+        clock.advanceMin(5)
+        service.checkInWithBonus(b, creditBank = false)
+
+        assertNull(service.allDoneSince(today))
+        assertNull(anchorRow(today))
+    }
+
+    @Test fun zeroRewardAllDoneDayPinsNothing() = runTest {
+        settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
+        val a = habits.upsert(HabitEntity(name = "Meds", iconKey = "check", colorArgb = 0, rewardMinutes = 0,
+            anchorEpochDay = LocalDate.of(2026, 3, 1).toEpochDay(), createdAt = clock.now()))
+        val b = habits.upsert(HabitEntity(name = "Dentes", iconKey = "check", colorArgb = 0, rewardMinutes = 0,
+            anchorEpochDay = LocalDate.of(2026, 3, 1).toEpochDay(), createdAt = clock.now()))
+        service.checkIn(a)
+        clock.advanceMin(5)
+        service.checkIn(b)
+
+        // Complete but worth 0: the lump paid nothing, so pin and walk must both stay silent (L3).
+        assertNull(service.allDoneSince(today))
+        assertNull(anchorRow(today))
+    }
+
     @Test fun localAllDoneCompletionBuysTheWindow() = runTest {
         settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
         val a = habit("Meds")
