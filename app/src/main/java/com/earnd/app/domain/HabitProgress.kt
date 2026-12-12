@@ -4,6 +4,15 @@ import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 
+/** Highest minutes one reward may mint; a restored row may carry anything. */
+const val MAX_REWARD_MINUTES = 600
+
+/**
+ * Clamp at the mint invariant: restore may carry anything, so every pay path bounds here.
+ * Not shared with the settings codec, which clamps a setting rather than a mint.
+ */
+fun clampReward(minutes: Int): Int = minutes.coerceIn(0, MAX_REWARD_MINUTES)
+
 /**
  * Pure completion and reward rules. A quantity habit (target > 0) is complete when its
  * check-in amounts add up to the target; any other habit when it has `timesPerDay` check-ins.
@@ -25,11 +34,12 @@ object HabitProgress {
 
     /** Minutes for one check-in of [h]: the habit's override or the global default. */
     fun rewardMinutes(h: HabitEntity, s: Settings): Int =
-        (h.rewardMinutes ?: s.defaultHabitRewardMin).coerceAtLeast(0)
+        clampReward(h.rewardMinutes ?: s.defaultHabitRewardMin)
 
     /** Minutes the habit is worth for a whole day (used for the "all done" lump sum). */
     fun dayValue(h: HabitEntity, s: Settings): Int =
-        rewardMinutes(h, s) * if (isQuantity(h)) 1 else required(h)
+        (rewardMinutes(h, s).toLong() * if (isQuantity(h)) 1 else required(h))
+            .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 
     /**
      * Whether a new check-in earns, given the day's check-ins before it and after it.

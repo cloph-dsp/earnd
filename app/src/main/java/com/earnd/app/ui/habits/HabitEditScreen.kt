@@ -255,7 +255,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             hint = if (h.rewardMinutes == null) stringResource(R.string.habits_default_reward_hint, settings.defaultHabitRewardMin) else null,
         )
         h.rewardMinutes?.let { r ->
-            NumberField(stringResource(R.string.habits_minutes_per_checkin), r, { set(h.copy(rewardMinutes = (it ?: 0).coerceIn(0, 600))) })
+            NumberField(stringResource(R.string.habits_minutes_per_checkin), r, { set(h.copy(rewardMinutes = (it ?: 0).coerceIn(0, com.earnd.app.domain.MAX_REWARD_MINUTES))) })
         }
         run {
             // The day's ceiling as it now stands, so a habit is priced honestly before it is saved.
@@ -371,7 +371,7 @@ private fun FocusDurations(h: HabitEntity, settings: com.earnd.app.data.Settings
     }
     extra.forEach { (m, r) ->
         NumberField(stringResource(R.string.habits_reward_for_min, m), r ?: com.earnd.app.domain.TimedHabit.linearReward(h, settings, m), { v ->
-            set(h.copy(focusOptions = com.earnd.app.domain.TimedHabit.format(extra.map { if (it.first == m) m to (v ?: 0).coerceIn(0, 600) else it })))
+            set(h.copy(focusOptions = com.earnd.app.domain.TimedHabit.format(extra.map { if (it.first == m) m to (v ?: 0).coerceIn(0, com.earnd.app.domain.MAX_REWARD_MINUTES) else it })))
         }, Modifier.fillMaxWidth())
     }
 }

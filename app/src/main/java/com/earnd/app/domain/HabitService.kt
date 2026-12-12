@@ -179,7 +179,7 @@ open class HabitService(
             photoPath = photoPath, minutesEarned = 0)
         val perCheckIn = creditBank && s.rewardMode == RewardMode.PER_CHECKIN &&
             HabitProgress.earns(h, before, before + draft)
-        val base = (rewardOverride ?: HabitProgress.rewardMinutes(h, s)).coerceAtLeast(0)
+        val base = clampReward(rewardOverride ?: HabitProgress.rewardMinutes(h, s))
         val alreadyEarned = onDay != null && before.any { it.minutesEarned > 0 }
         val minutes = if (alreadyEarned) 0 else if (!perCheckIn) 0 else if (HabitProgress.isQuantity(h)) base else HabitProgress.checkInReward(h, before, base)
         val bonus = if (onDay == null && minutes > 0 && s.comebackBonus) {

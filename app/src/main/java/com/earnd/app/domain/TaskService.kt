@@ -58,7 +58,7 @@ open class TaskService(
         if (t.completedAt != null) return@run null
         val now = clock.now()
         tasks.upsert(t.copy(completedAt = now))
-        t.rewardMinutes?.takeIf { creditBank && it > 0 }?.let { bank.earn(it, LedgerKind.EARN_TASK, OwnerKind.TASK, t.id) }
+        t.rewardMinutes?.takeIf { creditBank && it > 0 }?.let { bank.earn(clampReward(it), LedgerKind.EARN_TASK, OwnerKind.TASK, t.id) }
         val next = if (t.parentId == null) spawnNext(t, clock.localDate(now)) else null
         bus.emit(ChangeKind.TASKS)
         next
@@ -70,7 +70,7 @@ open class TaskService(
      * the task later reverses everything that task paid (TimeBank.reverse semantics).
      */
     open suspend fun focusEarn(taskId: Long, reward: Int) = tx.run {
-        bank.earn(reward, LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
+        bank.earn(clampReward(reward), LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
     }
 
     /** Reopens a task, reverses its reward and removes the untouched occurrence it spawned. */

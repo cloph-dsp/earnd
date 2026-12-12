@@ -87,6 +87,7 @@ internal object SettingsCodec {
             bedtimeGraceMin = int("bedtimeGraceMin", d.bedtimeGraceMin).coerceIn(0, 120),
             vacationFromDay = optLong("vacationFromDay", d.vacationFromDay),
             vacationToDay = optLong("vacationToDay", d.vacationToDay),
+            // 600 here clamps a setting, not a mint: HabitProgress.MAX_REWARD_MINUTES bounds payouts — conscious non-dedup.
             defaultTaskRewardMin = optInt("defaultTaskRewardMin", d.defaultTaskRewardMin)?.coerceIn(0, 600),
             quietStartMin = int("quietStartMin", d.quietStartMin).coerceIn(0, 1439),
             quietEndMin = int("quietEndMin", d.quietEndMin).coerceIn(0, 1439),

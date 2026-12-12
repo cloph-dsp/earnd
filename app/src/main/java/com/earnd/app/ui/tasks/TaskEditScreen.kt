@@ -37,6 +37,7 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.Priority
+import com.earnd.app.domain.MAX_REWARD_MINUTES
 import com.earnd.app.domain.RRule
 import com.earnd.app.ui.common.RecurrencePicker
 import java.time.LocalDate
@@ -121,7 +122,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             SwitchRow(stringResource(R.string.tasks_reward_switch), t.rewardMinutes != null, { on ->
                 set(t.copy(rewardMinutes = if (on) (taskDefaultReward ?: 5) else null))
             }, hint = stringResource(R.string.tasks_reward_hint))
-            t.rewardMinutes?.let { r -> NumberField(stringResource(R.string.tasks_reward_minutes), r, { set(t.copy(rewardMinutes = (it ?: 0).coerceIn(0, 600))) }) }
+            t.rewardMinutes?.let { r -> NumberField(stringResource(R.string.tasks_reward_minutes), r, { set(t.copy(rewardMinutes = (it ?: 0).coerceIn(0, MAX_REWARD_MINUTES))) }) }
 
             SwitchRow(stringResource(R.string.tasks_focus_minutes_label), t.focusMinutes != null, { on ->
                 set(t.copy(focusMinutes = if (on) 20 else null))
