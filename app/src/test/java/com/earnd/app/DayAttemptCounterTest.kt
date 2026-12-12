@@ -1,7 +1,11 @@
 package com.earnd.app
 
 import com.earnd.app.blocking.DayAttemptCounter
+import com.earnd.app.blocking.countsAttempt
+import com.earnd.app.domain.BlockCause
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DayAttemptCounterTest {
@@ -21,5 +25,13 @@ class DayAttemptCounterTest {
         assertEquals(1, counter.hit(11))
         assertEquals(1, counter.current(11))
         assertEquals(0, counter.current(10))
+    }
+
+    @Test fun onlyLockCausesCountAsAttempts() {
+        assertTrue(countsAttempt(BlockCause.NO_BALANCE))
+        assertTrue(countsAttempt(BlockCause.BEDTIME))
+        assertFalse(countsAttempt(BlockCause.HARD_MODE))
+        assertFalse(countsAttempt(BlockCause.FOCUS))
+        assertFalse(countsAttempt(BlockCause.CONFIRM))
     }
 }

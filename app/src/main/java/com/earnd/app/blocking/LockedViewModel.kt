@@ -57,16 +57,33 @@ class DayAttemptCounter {
     @Synchronized fun current(epochDay: Long): Int = if (epochDay == day) count else 0
 }
 
-class LockedViewModel(val cause: BlockCause) : ViewModel() {
+/** The lock screen is an attempt; the CONFIRM gate and a plain hard-mode/focus block are not. */
+internal fun countsAttempt(cause: BlockCause): Boolean =
+    cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME
+
+class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     private val bank = ServiceLocator.timeBank
     private val habits = ServiceLocator.habitService
     private val tasks = ServiceLocator.taskService
 
-    init {
-        // One hit per lock-screen showing, lock causes only — never the CONFIRM gate.
-        if (cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) {
-            attempts.hit(ServiceLocator.clock.today().toEpochDay())
-        }
+    private var cause = initialCause
+    private var counted = false
+    private val attemptCount = MutableStateFlow(0)
+
+    init { countLock() }
+
+    /** LockedActivity re-renders on a new intent; the same VM keeps one count per showing. */
+    fun onCauseChanged(next: BlockCause) {
+        if (next == cause) return
+        cause = next
+        countLock()
+    }
+
+    // One hit per lock-screen showing, lock causes only — never the CONFIRM gate.
+    private fun countLock() {
+        if (counted || !countsAttempt(cause)) return
+        counted = true
+        attemptCount.value = attempts.hit(ServiceLocator.clock.today().toEpochDay())
     }
 
     private val _message = MutableStateFlow<String?>(null)
@@ -91,8 +108,8 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
     }
 
     val ui: StateFlow<LockedUi> = combine(
-        bank.observeBalance(), ServiceLocator.settings.settings, habitItems, taskItems,
-    ) { bal, s, h, t ->
+        bank.observeBalance(), ServiceLocator.settings.settings, habitItems, taskItems, attemptCount,
+    ) { bal, s, h, t, tries ->
         val clock = ServiceLocator.clock
         val today = clock.today().toEpochDay()
         val pending = s.wakeGate && !s.onVacation(today) && !s.onOffDay(today) && !WakeDay.started(s, clock)
@@ -100,7 +117,7 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
             balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
             graceMin = s.bedtimeGraceMin,
-            attemptsToday = attempts.current(today),
+            attemptsToday = tries,
         )
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())

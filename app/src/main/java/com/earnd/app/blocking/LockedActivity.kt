@@ -8,6 +8,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,6 +53,8 @@ class LockedActivity : ComponentActivity() {
             EarndTheme {
                 // Activity-scoped: one VM per lock showing, so the attempt counter is hit once even if the cause changes.
                 val vm: LockedViewModel = viewModel { LockedViewModel(cause) }
+                // The frame that paints `cause` is the frame that tells the VM, so its policy matches.
+                SideEffect { vm.onCauseChanged(cause) }
                 val ui by vm.ui.collectAsStateWithLifecycle()
                 val message by vm.message.collectAsStateWithLifecycle()
                 val unlocked by vm.unlocked.collectAsStateWithLifecycle()
