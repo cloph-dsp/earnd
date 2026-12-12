@@ -31,8 +31,8 @@ class FakeLedgerDao : LedgerDao {
     override fun observeSum(periodKey: Long): Flow<Int?> =
         rows.map { l -> l.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes } }
     override suspend fun sum(periodKey: Long) = rows.value.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes }
-    override suspend fun earnedSince(since: Long) = rows.value
-        .filter { it.minutes > 0 && it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK) }
+    override suspend fun netEarnedSince(since: Long) = rows.value
+        .filter { it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO) }
         .sumOf { it.minutes }
     override suspend fun reserveLots() = rows.value.filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 }
     override suspend fun expiredBetween(after: Long, now: Long) = rows.value

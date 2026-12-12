@@ -129,27 +129,35 @@ class TimeBank(
     private suspend fun sweep(now: Long, s: Settings) {
         if (s.resetPeriod != ResetPeriod.ROLLING) return
         drainBag(now, s.weekStartsOn)
-        sweepExpired(now, s)
-        trimBag(bagCapacity(s, now))
+        // One read of the week's net earnings for both the expiry fill and the trim.
+        val cap = bagCapacity(s, now)
+        sweepExpired(now, cap)
+        trimBag(cap)
     }
 
     private suspend fun bagCapacity(s: Settings, now: Long): Int {
         if (s.reserveMax <= 0) return 0
-        val week = ledger.earnedSince(now - 7 * DAY)
-        return minOf(s.reserveMax, week / BAG_DIVISOR)
+        val week = ledger.netEarnedSince(now - 7 * DAY)
+        return minOf(s.reserveMax, (week / BAG_DIVISOR).coerceAtLeast(0))
     }
 
-    private suspend fun sweepExpired(now: Long, s: Settings) {
+    private suspend fun sweepExpired(now: Long, cap: Int) {
         // A watermark, not a rewrite: an expired lot keeps its remaining minutes, which an undo of its
         // own source still has to take back. Each expiry therefore counts for the purse exactly once.
         val after = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
+        // A restore or a clock set back can carry a watermark from the future: reset it instead of
+        // stalling the purse until wall time catches up.
+        if (after > now) {
+            settings.rawPut(BAG_SWEPT_KEY, now.toString())
+            return
+        }
         val expired = ledger.expiredBetween(after, now)
         if (expired.isEmpty()) return
         settings.rawPut(BAG_SWEPT_KEY, now.toString())
         val wasted = expired.sumOf { it.remaining }
         val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
         settings.rawPut(BAG_CARRY_KEY, (carry % BAG_DIVISOR).toString())
-        val add = minOf(carry / BAG_DIVISOR, bagCapacity(s, now) - bag())
+        val add = minOf(carry / BAG_DIVISOR, cap - bag())
         if (add > 0) {
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
                 periodKey = 0, remaining = add))

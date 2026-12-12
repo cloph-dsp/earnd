@@ -12,10 +12,10 @@ interface LedgerDao {
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
     suspend fun sum(periodKey: Long): Int
 
-    /** Minutes really earned in a window: what sizes the reserve. */
-    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE minutes > 0 AND at >= :since " +
-        "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'COMEBACK')")
-    suspend fun earnedSince(since: Long): Int
+    /** Minutes net of undo in a window (earns minus undos): what sizes the reserve. */
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE at >= :since " +
+        "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'COMEBACK', 'UNDO')")
+    suspend fun netEarnedSince(since: Long): Int
 
     @Insert
     suspend fun insert(e: LedgerEntryEntity): Long

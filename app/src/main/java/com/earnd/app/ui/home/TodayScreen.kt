@@ -130,7 +130,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     // or spend that leaves the net balance unchanged must still refresh this figure.
     val ledgerTick by remember { sl.db.ledgerDao().observeRecent(1) }.collectAsState(initial = emptyList())
     val earned7 by produceState<Int?>(null, todayDay, ledgerTick) {
-        value = sl.db.ledgerDao().earnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
+        value = sl.db.ledgerDao().netEarnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
     val snackbar = remember { SnackbarHostState() }
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }

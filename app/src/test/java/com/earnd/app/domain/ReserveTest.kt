@@ -23,7 +23,7 @@ import java.time.LocalDateTime
 class ReserveTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0)) // a Wednesday
 
-    private fun env(weekStartsOn: DayOfWeek = DayOfWeek.MONDAY): Pair<TimeBank, SettingsRepository> {
+    private fun env(weekStartsOn: DayOfWeek = DayOfWeek.MONDAY): Triple<TimeBank, SettingsRepository, FakeLedgerDao> {
         val dao = FakeSettingDao().apply {
             rows.value = mapOf(
                 "s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString(),
@@ -33,7 +33,8 @@ class ReserveTest {
             )
         }
         val settings = SettingsRepository(dao, clock)
-        return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
+        val ledger = FakeLedgerDao()
+        return Triple(TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus()), settings, ledger)
     }
 
     private suspend fun TimeBank.earn(m: Int, src: Long) = earn(m, LedgerKind.EARN_HABIT, OwnerKind.HABIT, src)
@@ -151,5 +152,59 @@ class ReserveTest {
         clock.set(LocalDateTime.of(2026, 3, 7, 9, 0)) // Saturday 09:00: two days left
         // ceil(6 / 2) = 3 drained, not the whole bag.
         assertEquals(3, bank.balance().reserve)
+    }
+
+    @Test fun reversingAnEarnEmptiesThePurse() = runTest {
+        val (bank, _, ledger) = env()
+        bank.earn(30, 1)
+        clock.advanceMin(13 * 60)
+        assertEquals(10, bank.balance().reserve) // a third of the week kept
+        // The check-in is taken back: the purse was sized by gross earnings, so it must not survive.
+        assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
+        val b = bank.balance()
+        assertEquals(0, b.reserve)
+        assertEquals(0, b.minutes)
+        assertEquals(0, ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }.sumOf { it.remaining })
+    }
+
+    @Test fun undoingAnOldEarnLeavesNoNegativeCapacity() = runTest {
+        val (bank, _, _) = env()
+        clock.set(LocalDateTime.of(2026, 2, 24, 10, 0)) // eight days back: outside the 7-day window
+        bank.earn(30, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 10, 0))
+        bank.balance()
+        // The undo lands in the window while the earn it reverses does not: the net week is negative.
+        assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
+        val b = bank.balance()
+        assertEquals(0, b.reserve) // capped at zero, never a negative purse
+        assertEquals(0, b.minutes)
+    }
+
+    @Test fun aWatermarkFromTheFutureIsResetNotHonoured() = runTest {
+        val (bank, settings, ledger) = env()
+        bank.earn(30, 1)
+        clock.advanceMin(13 * 60)
+        // A restore (or a clock set back) carries a watermark past every expiry.
+        settings.rawPut("bank.bagSwept", (clock.now() + 86_400_000L).toString())
+        val b = bank.balance()
+        // No replay of the expiry: nothing is awarded.
+        assertEquals(0, b.reserve)
+        assertEquals(0, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        // ...but the watermark moves to now, so the purse works from here on.
+        assertEquals(clock.now().toString(), settings.rawGet("bank.bagSwept"))
+    }
+
+    @Test fun eachExpiryFillsThePurseExactlyOnce() = runTest {
+        val (bank, _, ledger) = env()
+        bank.earn(30, 1)
+        clock.advanceMin(13 * 60)
+        assertEquals(10, bank.balance().reserve)
+        bank.earn(30, 2)
+        clock.advanceMin(13 * 60)
+        bank.balance()
+        assertEquals(2, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        // A third read with nothing newly expired must not add a row.
+        bank.balance()
+        assertEquals(2, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
     }
 }
