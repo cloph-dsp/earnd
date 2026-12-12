@@ -124,13 +124,13 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
     SwitchRow(stringResource(R.string.settings_bank_all_done_unlock), cur.allDoneUnlock, { v -> change { it.copy(allDoneUnlock = v) } })
     if (cur.resetPeriod == ResetPeriod.ROLLING) {
         Label(stringResource(R.string.settings_bank_credit_label))
-        ChoiceChips(listOf(0, 15, 30, 60, 120), cur.borrowCapMin, {
+        ChoiceChips(chipValues(listOf(0, 15, 30, 60, 120), cur.borrowCapMin), cur.borrowCapMin, {
             if (it == 0) Str.get(R.string.settings_bank_credit_off) else Str.get(R.string.settings_bank_credit_min, it)
         }) { v -> change { it.copy(borrowCapMin = v) } }
         Helper(stringResource(R.string.settings_bank_credit_helper))
 
         Label(stringResource(R.string.settings_bank_reserve_label))
-        ChoiceChips(listOf(0, 5, 15, 30), cur.reserveMax, {
+        ChoiceChips(chipValues(listOf(0, 5, 15, 30), cur.reserveMax), cur.reserveMax, {
             if (it == 0) Str.get(R.string.settings_bank_reserve_off)
             else Str.get(R.string.settings_bank_reserve_min, it)
         }) { v -> change { it.copy(reserveMax = v) } }
@@ -167,6 +167,9 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
         )
     }
 }
+
+/** A stored value outside the offered list becomes its own chip, so the control can show it. */
+internal fun chipValues(base: List<Int>, cur: Int): List<Int> = (base + cur).distinct().sorted()
 
 /** The published rates, rendered from live [Settings] so the panel can never go stale. */
 fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int, Array<out Any>>> {
@@ -379,4 +382,4 @@ private fun EarndSliderThumb() {
 }
 
 private const val MIN_EXPIRY_H = 6
-private const val MAX_EXPIRY_H = 168
+private const val MAX_EXPIRY_H = Settings.MAX_ROLLING_EXPIRY_HOURS   // 336, the codec's cap
