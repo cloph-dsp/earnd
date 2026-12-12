@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,13 +51,15 @@ import com.earnd.app.R
 fun PermissionCards(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     var tick by remember { mutableIntStateOf(0) }
+    // shortcut: onboarding-scoped flag, a process restart after two denials costs one silent tap
+    var asked by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++; asked = true }
     Column(modifier) {
         val perms = AppPermissions.all()
         perms.forEachIndexed { i, p ->
@@ -73,7 +76,12 @@ fun PermissionCards(modifier: Modifier = Modifier) {
                             val intentFn = p.settingsIntent
                             if (intentFn == null) {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    // After a second denial the OS stops showing the dialog: send the user to settings instead of a dead button.
+                                    val act = context.findActivity()
+                                    val permanently = asked && act != null && !act.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                                    if (permanently) context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                    else notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                                         .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

@@ -1,10 +1,12 @@
 package com.earnd.app.ui.onboarding
 
 import android.Manifest
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -26,6 +28,16 @@ data class PermissionItem(
     /** Null when the permission is a runtime request handled by the caller (notifications). */
     val settingsIntent: ((Context) -> Intent)?,
 )
+
+/** The Activity behind a (possibly wrapped) Compose context; null when there is none. */
+internal fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
 
 object AppPermissions {
     const val NOTIFICATIONS = "notifications"
