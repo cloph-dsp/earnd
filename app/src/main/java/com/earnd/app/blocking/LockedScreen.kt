@@ -192,7 +192,7 @@ fun LockedScreen(
                 }
                 // Spending the reserve is announced: these are minutes kept back from expiry, not fresh earnings.
                 val fromReserve = (need - (ui.balanceMinutes - ui.reserveMinutes)).coerceIn(0, ui.reserveMinutes)
-                if (!confirm && fromReserve > 0) {
+                if (!confirm && !ui.hardMode && fromReserve > 0) {
                     Text(stringResource(R.string.blocking_using_reserve, fromReserve),
                         style = MaterialTheme.typography.bodySmall, color = Earnd.palette.amber)
                 }
