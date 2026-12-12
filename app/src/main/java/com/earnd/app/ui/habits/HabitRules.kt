@@ -5,6 +5,7 @@ import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
+import com.earnd.app.domain.HabitDay
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.i18n.Str
 
@@ -46,6 +47,33 @@ object HabitRules {
         return if (HabitProgress.isQuantity(h)) {
             if (HabitProgress.isComplete(h, before)) 0 else per
         } else HabitProgress.checkInReward(h, before, per)
+    }
+
+    /**
+     * What the next tap on [day] pays, read from the day's aggregates (the lock screen has no
+     * check-in rows). Same rules as [nextReward] and the settle path: [all] is the full day list,
+     * completed habits included, or an ALL_DONE lump can never see the others.
+     * A comeback bonus is not included, matching [nextReward].
+     * Counted overflows keep [nextReward]'s value even when the habit is already complete: the lock
+     * row filters completed days out, and the two previews must not disagree on the same day.
+     */
+    fun nextRewardOfDay(day: HabitDay, s: Settings, all: List<HabitDay>): Int {
+        val h = day.habit
+        val per = rewardMinutes(h, s)
+        if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) {
+            if (day.complete) return 0
+            // A quantity amount is chosen in a dialog, so any tap below target may close it.
+            if (!HabitProgress.isQuantity(h) && day.done + 1 < day.required) return 0
+            if (all.any { it.habit.id != h.id && !it.complete }) return 0
+            return all.sumOf { HabitProgress.dayValue(it.habit, s) }
+        }
+        if (HabitProgress.isQuantity(h)) return if (day.complete) 0 else per
+        // Counted habits earn past the target too, up to the same +50% overflow cap
+        // (HabitProgress.checkInReward), with overEarned standing in for its check-in scan.
+        if (day.done < day.required) return per
+        if (!h.overTargetReward) return 0
+        val cap = (day.required * per + 1) / 2
+        return minOf(per, (cap - day.overEarned).coerceAtLeast(0))
     }
 
     fun dayComplete(h: HabitEntity, dayCheckIns: List<CheckInEntity>): Boolean = HabitProgress.isComplete(h, dayCheckIns)

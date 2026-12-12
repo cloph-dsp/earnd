@@ -5,12 +5,12 @@ import androidx.lifecycle.viewModelScope
 import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.BlockCause
 import com.earnd.app.domain.HabitDay
-import com.earnd.app.domain.HabitProgress
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.domain.SpendResult
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
+import com.earnd.app.ui.habits.HabitRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -86,8 +86,7 @@ class LockedViewModel(val cause: BlockCause) : ViewModel() {
 
     private val habitItems = combine(habits.observeToday(), ServiceLocator.settings.settings) { days, s ->
         days.filter { !it.complete }.map { d ->
-            val minutes = if (s.rewardMode == RewardMode.ALL_DONE) 0 else HabitProgress.rewardMinutes(d.habit, s)
-            EarnItem.Habit(d, minutes, habits.photoRequired(d.habit, s), habits.checkInKind(d.habit, s) != com.earnd.app.domain.HabitService.CheckInKind.TAP)
+            EarnItem.Habit(d, HabitRules.nextRewardOfDay(d, s, days), habits.photoRequired(d.habit, s), habits.checkInKind(d.habit, s) != com.earnd.app.domain.HabitService.CheckInKind.TAP)
         }.filter { it.minutes > 0 || s.rewardMode == RewardMode.ALL_DONE }
     }
 
