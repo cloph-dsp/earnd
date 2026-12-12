@@ -6,6 +6,7 @@ import com.earnd.app.domain.ChangeBus
 import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.SystemTimeClock
+import com.earnd.app.domain.today
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
@@ -37,6 +38,12 @@ class SettingsRepository(
         val old = decode(dao.all())
         val new = transform(old)
         write(PREFIX, new)
+        // Statistical history for the Stats "Starting the day" line: WakeDay.start() is the only
+        // writer of wakeStartDay/wakeStartedAt, and every writer goes through update().
+        if (new.wakeStartDay != old.wakeStartDay && new.wakeStartedAt != null) {
+            rawPut("wake.at.${new.wakeStartDay}", new.wakeStartedAt.toString())
+            pruneRaw("wake.at.", 30, clock.today())
+        }
         notifyPeriodChange(old, new)
         bus?.emit(ChangeKind.SETTINGS)
     }
@@ -108,6 +115,15 @@ class SettingsRepository(
 
     /** Writes [key] only if it has no value yet; a concurrent first writer is never overwritten. */
     suspend fun rawPutIfAbsent(key: String, value: String) = dao.insertIfAbsent(SettingEntity(RAW + key, value))
+
+    /** `raw.[prefix]<epochDay>` rows as epochDay -> Long; a key or value that does not parse is skipped. */
+    suspend fun rawDays(prefix: String): Map<Long, Long> = dao.all()
+        .filter { it.key.startsWith(RAW + prefix) }
+        .mapNotNull { row ->
+            val day = row.key.removePrefix(RAW + prefix).toLongOrNull() ?: return@mapNotNull null
+            val value = row.value.toLongOrNull() ?: return@mapNotNull null
+            day to value
+        }.toMap()
 
     /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days before [today]: [keepDays] past days plus today stay, i.e. at most [keepDays] + 1 anchor rows. */
     suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) {

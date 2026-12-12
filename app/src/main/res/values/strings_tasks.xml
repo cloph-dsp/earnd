@@ -82,6 +82,8 @@
     <string name="stats_share_all_done">All-done unlocks</string>
     <string name="stats_share_vacation">Vacation days</string>
     <string name="stats_section_done_per_day">Done per day</string>
+    <string name="stats_regularity_title">Starting the day</string>
+    <string name="stats_regularity_line">Median %1$s · usually within %2$d min (last 14 days, %3$d days)</string>
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>
     <string name="stats_row_answered">Answered</string>

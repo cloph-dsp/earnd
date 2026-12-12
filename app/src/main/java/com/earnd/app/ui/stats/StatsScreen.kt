@@ -107,6 +107,9 @@ fun StatsScreen() {
     val allDone by produceState(0, ledger.size) {
         value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
     }
+    val regularity by produceState<Regularity.Summary?>(null, ledger.size, settings.wakeStartedAt) {
+        value = Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today)
+    }
     val earnedByDay = days.associate { d ->
         d.toEpochDay() to ledger.filter {
             (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
@@ -229,6 +232,19 @@ fun StatsScreen() {
                 stringResource(R.string.stats_row_answered) to answered,
                 stringResource(R.string.stats_screen_time_row) to screenByDay,
             ))
+        }
+
+        regularity?.let { r ->
+            SectionTitle(stringResource(R.string.stats_regularity_title))
+            Text(
+                stringResource(
+                    R.string.stats_regularity_line,
+                    com.earnd.app.domain.DateTimeFormats.current.formatTime(r.medianMinuteOfDay),
+                    r.spreadMin,
+                    r.days,
+                ),
+                style = MaterialTheme.typography.bodySmall, color = p.muted,
+            )
         }
 
         MeterSection(DAYS)
