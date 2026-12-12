@@ -107,7 +107,15 @@ class FocusManager(
         return true
     }
 
-    /** Credits the session if its time is up. Safe to call from several places; only one wins. */
+    /**
+     * Credits the session if its time is up. Safe to call from several places; only one wins.
+     *
+     * The habit is paid even if it was archived while the timer ran: the time was spent, the habit
+     * list already hides archived rows ([HabitDao.active]), and the check-in stays undoable from
+     * the ledger. Known residual: a DB failure or cancellation between the DONE claim and the pay
+     * below still drops the minutes (no retry, because [running] ignores DONE) — accepted; paying
+     * before claiming would need a claim state to avoid a double payment.
+     */
     suspend fun completeIfDue(): Boolean {
         val s = running() ?: return false
         if (!FocusMath.isDue(s, clock.now())) return false
@@ -128,7 +136,7 @@ class FocusManager(
         } else {
             val h = habitDao.get(s.habitId)
             val name = h?.name ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
-            val r = if (h != null && !h.archived) runCatching { habits.checkInWithBonus(h.id, rewardOverride = s.rewardMinutes) }.getOrNull() else null
+            val r = if (h != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = s.rewardMinutes) }.getOrNull() else null
             if (r != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, r.checkIn.minutesEarned, r.bonus) }
             else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
             r != null

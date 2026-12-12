@@ -190,6 +190,21 @@ class FocusManagerTest {
     }
 
     @Test
+    fun archivedHabitMidSessionStillPaysOnCompletion() = runTest {
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        fm.start(hid, 10)
+        habitDao.archive(hid) // archived while the timer runs
+        assertTrue(habitDao.rows[hid]!!.archived)
+        clock.nowMs += 10 * 60_000L
+        assertTrue(fm.completeIfDue())
+        assertEquals(FocusState.DONE, focusDao.get()!!.state)
+        assertEquals(1, habits.calls.size)
+        assertEquals(hid, habits.calls.single().first)
+        assertTrue((habits.calls.single().second ?: 0) > 0)
+    }
+
+    @Test
     fun completeIfDueReportsFailureWhenCheckInThrows() = runTest {
         val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
         val hid = habitDao.upsert(h)
