@@ -210,7 +210,11 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         ResetPeriod.WEEKLY -> Str.get(R.string.settings_sum_resets_weekly)
         ResetPeriod.ROLLING -> Str.get(R.string.settings_sum_expires_after, s.rollingExpiryHours)
     } +
-        " · " + Str.get(R.string.settings_sum_min_per_habit, s.defaultHabitRewardMin) +
+        " · " + Str.get(
+            if (s.rewardMode == RewardMode.PER_CHECKIN) R.string.settings_sum_min_per_checkin
+            else R.string.settings_sum_min_per_habit,
+            s.defaultHabitRewardMin,
+        ) +
         (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "")
     Page.SCHEDULE -> (
         if (s.laterWeekendStart) {
@@ -225,8 +229,7 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
             Str.get(R.string.settings_sum_bedtime_off)
         }
         )
-    Page.REMINDERS -> Str.get(R.string.settings_sum_quiet, formatMinuteOfDay(s.quietStartMin), formatMinuteOfDay(s.quietEndMin)) +
-        " · " + (
+    Page.REMINDERS -> (
         if (s.morningNudgeEnabled) Str.get(R.string.settings_sum_nudge, formatMinuteOfDay(s.morningNudgeMin))
         else Str.get(R.string.settings_sum_nudge_off)
         ) +

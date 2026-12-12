@@ -20,7 +20,7 @@
     <string name="blocking_check_in">Check in</string>
     <string name="blocking_go_home">Back to home</string>
     <string name="blocking_grace">%1$d min to wrap up</string>
-    <string name="blocking_hard_mode_note">Hard mode: apps open once today\'s habits are done.</string>
+    <string name="blocking_hard_mode_note">Hard mode: apps open once today\'s habits are done (a bedtime grace window still applies).</string>
     <string name="blocking_hard_mode_headline">Finish today\'s habits to open %1$s</string>
     <string name="blocking_not_enough">Not enough banked time.</string>
     <string name="blocking_wake_gate_note">Credit waits until you start the day.</string>

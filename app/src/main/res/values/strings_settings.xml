@@ -31,6 +31,7 @@
     <string name="settings_sum_resets_weekly">Resets weekly</string>
     <string name="settings_sum_expires_after">Expires after %1$d h</string>
     <string name="settings_sum_min_per_habit">%1$d min per habit</string>
+    <string name="settings_sum_min_per_checkin">%1$d min per check-in</string>
     <string name="settings_sum_credit">%1$d min credit</string>
     <string name="settings_sum_day_starts">Day starts %1$s</string>
     <string name="settings_sum_day_starts_weekend">Day starts %1$s, weekends %2$s</string>
@@ -63,7 +64,7 @@
     <string name="settings_blocking_choose_apps">Choose apps, sites and always-open apps</string>
     <string name="settings_blocking_unlock_section">Unlock window</string>
     <string name="settings_blocking_passes">Blocks of minutes</string>
-    <string name="settings_blocking_passes_hint">Buy 5/10/15 min before opening a leisure app. Off: it counts as you use it.</string>
+    <string name="settings_blocking_passes_hint">Buy a block of minutes before opening a leisure app — 5 min and up, within your balance and cap. Off: it counts as you use it.</string>
     <string name="settings_blocking_longest">Longest single unlock</string>
     <string name="settings_blocking_no_cap">No cap</string>
     <string name="settings_blocking_cap_helper">"Unlocks stop after this long. Minutes you don't use stay banked for the next one."</string>
@@ -73,7 +74,7 @@
     <string name="settings_puzzle_arithmetic">Arithmetic</string>
     <string name="settings_puzzle_sentence">Type a sentence</string>
     <string name="settings_blocking_hard_mode">Hard mode</string>
-    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand; leisure opens only when everything is done. Loosening any setting waits for the cooldown."</string>
+    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand; leisure opens only when everything is done (a bedtime grace window still applies). Loosening any setting waits for the cooldown."</string>
     <string name="settings_blocking_cooldown">Cooldown before loosening (minutes)</string>
 
     <!-- Time bank -->
@@ -147,7 +148,7 @@
     <string name="settings_rem_morning_nudge">Morning nudge</string>
     <string name="settings_rem_morning_nudge_hint">"A short summary of today's habits. Later on weekends when the weekend start is later."</string>
     <string name="settings_rem_daily_report">Daily report</string>
-    <string name="settings_rem_daily_report_hint">"In the evening: what got done, what didn't, and leisure minutes used."</string>
+    <string name="settings_rem_daily_report_hint">"What got done, what didn't, and leisure minutes used."</string>
     <string name="settings_rem_ringing_section">Alarm ringing</string>
     <string name="settings_rem_ring_for">Ring for</string>
     <string name="settings_rem_volume">Alarm volume: %1$d%%</string>
@@ -355,10 +356,10 @@
     <string name="settings_rem_off_day_weekdays">Recurring off days</string>
     <string name="settings_rem_off_day_weekdays_hint">Alarms vibrate on these weekdays</string>
     <string name="settings_rem_cap_per_day">Reminders per day</string>
-    <string name="settings_rem_cap_per_day_hint">Total across all items. Leave empty for no cap; resets at day start.</string>
+    <string name="settings_rem_cap_per_day_hint">Total across all items. Leave empty for no cap; resets at midnight.</string>
     <string name="settings_sum_nag_cap">%1$d/day</string>
     <string name="settings_sum_nag_no_cap">no cap</string>
     <string name="settings_wake_section">Morning</string>
     <string name="settings_wake_gate">Ask to start the day</string>
-    <string name="settings_wake_gate_helper">The first unlock after 04:00 asks whether the day has begun. Until you start it, habit reminders with a clock time stay quiet; habits set after waking count from the start.</string>
+    <string name="settings_wake_gate_helper">The first unlock after 04:00 asks whether the day has begun. Until you start it, habit reminders with a clock time stay quiet; reminders that count from the day\'s start wait for it too.</string>
 </resources>

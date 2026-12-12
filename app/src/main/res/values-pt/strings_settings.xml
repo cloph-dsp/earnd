@@ -31,6 +31,7 @@
     <string name="settings_sum_resets_weekly">Reposição semanal</string>
     <string name="settings_sum_expires_after">Expira após %1$d h</string>
     <string name="settings_sum_min_per_habit">%1$d min por hábito</string>
+    <string name="settings_sum_min_per_checkin">%1$d min por registo</string>
     <string name="settings_sum_credit">%1$d min de crédito</string>
     <string name="settings_sum_day_starts">Início do dia %1$s</string>
     <string name="settings_sum_day_starts_weekend">Início do dia %1$s, fins de semana %2$s</string>
@@ -63,7 +64,7 @@
     <string name="settings_blocking_choose_apps">Escolher apps, sites e apps sempre abertas</string>
     <string name="settings_blocking_unlock_section">Janela de desbloqueio</string>
     <string name="settings_blocking_passes">Blocos de minutos</string>
-    <string name="settings_blocking_passes_hint">Comprar 5/10/15 min antes de abrir uma app de lazer. Desligado: conta à medida que usas.</string>
+    <string name="settings_blocking_passes_hint">Compra um bloco de minutos antes de abrir uma app de lazer — de 5 min para cima, dentro do saldo e do limite. Desligado: conta à medida que usas.</string>
     <string name="settings_blocking_longest">Desbloqueio único mais longo</string>
     <string name="settings_blocking_no_cap">Sem limite</string>
     <string name="settings_blocking_cap_helper">Os desbloqueios terminam após este tempo. Os minutos não usados ficam guardados para o seguinte.</string>
@@ -73,7 +74,7 @@
     <string name="settings_puzzle_arithmetic">Aritmética</string>
     <string name="settings_puzzle_sentence">Escrever uma frase</string>
     <string name="settings_blocking_hard_mode">Modo rígido</string>
-    <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer só abre quando tudo está feito. Flexibilizar qualquer definição aguarda o período de espera.</string>
+    <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer só abre quando tudo está feito (uma tolerância de deitar ainda se aplica). Flexibilizar qualquer definição aguarda o período de espera.</string>
     <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos)</string>
 
     <!-- Time bank -->
@@ -147,7 +148,7 @@
     <string name="settings_rem_morning_nudge">Aviso da manhã</string>
     <string name="settings_rem_morning_nudge_hint">Um resumo curto dos hábitos de hoje. Mais tarde ao fim de semana, quando o início do fim de semana é mais tarde.</string>
     <string name="settings_rem_daily_report">Relatório diário</string>
-    <string name="settings_rem_daily_report_hint">À noite: o que ficou feito, o que não ficou e os minutos de lazer usados.</string>
+    <string name="settings_rem_daily_report_hint">O que ficou feito, o que não ficou e os minutos de lazer usados.</string>
     <string name="settings_rem_ringing_section">Toque do alarme</string>
     <string name="settings_rem_ring_for">Tocar durante</string>
     <string name="settings_rem_volume">Volume do alarme: %1$d%%</string>
@@ -359,10 +360,10 @@
     <string name="settings_rem_off_day_weekdays">Folgas semanais</string>
     <string name="settings_rem_off_day_weekdays_hint">Os alarmes vibram nestes dias da semana</string>
     <string name="settings_rem_cap_per_day">Lembretes por dia</string>
-    <string name="settings_rem_cap_per_day_hint">Total em todos os itens. Vazio significa sem limite; reinicia no início do dia.</string>
+    <string name="settings_rem_cap_per_day_hint">Total em todos os itens. Vazio significa sem limite; reinicia à meia-noite.</string>
     <string name="settings_sum_nag_cap">%1$d/dia</string>
     <string name="settings_sum_nag_no_cap">sem limite</string>
     <string name="settings_wake_section">Manhã</string>
-    <string name="settings_wake_gate">Perguntar ao acordar</string>
-    <string name="settings_wake_gate_helper">O primeiro desbloqueio depois das 04:00 pergunta se o dia já começou. Até começares, os hábitos com hora ficam calados; os definidos a partir do acordar contam desde o início.</string>
+    <string name="settings_wake_gate">Perguntar para começar o dia</string>
+    <string name="settings_wake_gate_helper">O primeiro desbloqueio depois das 04:00 pergunta se o dia já começou. Até começares, os hábitos com hora ficam calados; também esperam os lembretes contados a partir do início do dia.</string>
 </resources>
