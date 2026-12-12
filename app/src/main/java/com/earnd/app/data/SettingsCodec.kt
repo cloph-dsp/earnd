@@ -67,7 +67,11 @@ internal object SettingsCodec {
     fun decode(m: Map<String, String>): Settings {
         val d = Settings()
         fun int(k: String, def: Int) = m[k]?.toIntOrNull() ?: def
-        fun bool(k: String, def: Boolean) = m[k]?.toBooleanStrictOrNull() ?: def
+        fun bool(k: String, def: Boolean) = when (m[k]?.lowercase()) {
+            "true", "1" -> true
+            "false", "0" -> false
+            else -> def
+        }
         fun optLong(k: String, def: Long?) = m[k]?.let { it.toLongOrNull() } ?: if (k in m) null else def
         fun optInt(k: String, def: Int?) = m[k]?.let { it.toIntOrNull() } ?: if (k in m) null else def
         return Settings(
@@ -76,28 +80,28 @@ internal object SettingsCodec {
             weekStartsOn = m["weekStartsOn"]?.let { v -> DayOfWeek.entries.find { it.name == v } } ?: d.weekStartsOn,
             allDoneUnlock = bool("allDoneUnlock", d.allDoneUnlock),
             hardMode = bool("hardMode", d.hardMode),
-            weakenCooldownMin = int("weakenCooldownMin", d.weakenCooldownMin),
+            weakenCooldownMin = int("weakenCooldownMin", d.weakenCooldownMin).coerceIn(1, 1440),
             bedtimeEnabled = bool("bedtimeEnabled", d.bedtimeEnabled),
-            bedtimeStartMin = int("bedtimeStartMin", d.bedtimeStartMin),
-            bedtimeEndMin = int("bedtimeEndMin", d.bedtimeEndMin),
-            bedtimeGraceMin = int("bedtimeGraceMin", d.bedtimeGraceMin),
+            bedtimeStartMin = int("bedtimeStartMin", d.bedtimeStartMin).coerceIn(0, 1439),
+            bedtimeEndMin = int("bedtimeEndMin", d.bedtimeEndMin).coerceIn(0, 1439),
+            bedtimeGraceMin = int("bedtimeGraceMin", d.bedtimeGraceMin).coerceIn(0, 120),
             vacationFromDay = optLong("vacationFromDay", d.vacationFromDay),
             vacationToDay = optLong("vacationToDay", d.vacationToDay),
-            defaultTaskRewardMin = optInt("defaultTaskRewardMin", d.defaultTaskRewardMin),
-            quietStartMin = int("quietStartMin", d.quietStartMin),
-            quietEndMin = int("quietEndMin", d.quietEndMin),
+            defaultTaskRewardMin = optInt("defaultTaskRewardMin", d.defaultTaskRewardMin)?.coerceIn(0, 600),
+            quietStartMin = int("quietStartMin", d.quietStartMin).coerceIn(0, 1439),
+            quietEndMin = int("quietEndMin", d.quietEndMin).coerceIn(0, 1439),
             blockingEnabled = bool("blockingEnabled", d.blockingEnabled),
             segmentMode = bool("segmentMode", d.segmentMode),
-            morningStartMin = int("morningStartMin", d.morningStartMin),
-            afternoonStartMin = int("afternoonStartMin", d.afternoonStartMin),
-            eveningStartMin = int("eveningStartMin", d.eveningStartMin),
+            morningStartMin = int("morningStartMin", d.morningStartMin).coerceIn(0, 1439),
+            afternoonStartMin = int("afternoonStartMin", d.afternoonStartMin).coerceIn(0, 1439),
+            eveningStartMin = int("eveningStartMin", d.eveningStartMin).coerceIn(0, 1439),
             rewardMode = m["rewardMode"]?.let { v -> RewardMode.entries.find { it.name == v } } ?: d.rewardMode,
-            defaultHabitRewardMin = int("defaultHabitRewardMin", d.defaultHabitRewardMin),
+            defaultHabitRewardMin = int("defaultHabitRewardMin", d.defaultHabitRewardMin).coerceIn(0, 600),
             photoRequiredDefault = bool("photoRequiredDefault", d.photoRequiredDefault),
             morningNudgeEnabled = bool("morningNudgeEnabled", d.morningNudgeEnabled),
-            morningNudgeMin = int("morningNudgeMin", d.morningNudgeMin),
+            morningNudgeMin = int("morningNudgeMin", d.morningNudgeMin).coerceIn(0, 1439),
             dailyReportEnabled = bool("dailyReportEnabled", d.dailyReportEnabled),
-            dailyReportMin = int("dailyReportMin", d.dailyReportMin),
+            dailyReportMin = int("dailyReportMin", d.dailyReportMin).coerceIn(0, 1439),
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
             unlockCapMin = UnlockCap.canonical(optInt("unlockCapMin", d.unlockCapMin)),
             borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),

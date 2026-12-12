@@ -10,7 +10,12 @@ import com.earnd.app.domain.TimeFormatPref
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** Typed user settings. Minute-of-day values are 0..1439 local time. */
+/**
+ * Typed user settings. Minute-of-day values are 0..1439 local time.
+ *
+ * Invariant: [SettingsCodec.decode] normalises every value into its legal band, so any reader may
+ * rely on these ranges. A writer that persists without the codec is a bug.
+ */
 data class Settings(
     val resetPeriod: ResetPeriod = ResetPeriod.ROLLING,
     /** Lifetime of earned minutes in rolling mode. */

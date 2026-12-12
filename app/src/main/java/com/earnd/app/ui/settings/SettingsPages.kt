@@ -145,7 +145,7 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
     NumberField(stringResource(R.string.settings_bank_default_habit_min), cur.defaultHabitRewardMin,
         { v -> change { it.copy(defaultHabitRewardMin = (v ?: 0).coerceIn(0, 600)) } }, Modifier.fillMaxWidth())
     NumberField(stringResource(R.string.settings_bank_default_task_reward), cur.defaultTaskRewardMin,
-        { v -> change { it.copy(defaultTaskRewardMin = v) } }, Modifier.fillMaxWidth())
+        { v -> change { it.copy(defaultTaskRewardMin = v?.coerceIn(0, 600)) } }, Modifier.fillMaxWidth())
     SwitchRow(
         stringResource(R.string.settings_bank_promise), cur.photoRequiredDefault, { v -> change { it.copy(photoRequiredDefault = v) } },
         hint = stringResource(R.string.settings_bank_promise_hint),

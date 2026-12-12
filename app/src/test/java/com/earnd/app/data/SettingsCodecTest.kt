@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.earnd.app.domain.DailyWindow
 
 class SettingsCodecTest {
     @Test
@@ -89,5 +90,35 @@ class SettingsCodecTest {
         assertFalse(back.wakeGate)
         assertEquals(20_000L, back.wakeStartDay)
         assertEquals(1_700_000_000_000L, back.wakeStartedAt)
+    }
+
+    @Test
+    fun corruptMinuteFieldsClampAtDecode() {
+        // A hand-edited backup holds minutes no picker can produce; decode is the last wall.
+        val bedtime = SettingsCodec.decode(mapOf("bedtimeStartMin" to "9999"))
+        assertEquals(1439, bedtime.bedtimeStartMin)
+        val window = DailyWindow(bedtime.bedtimeStartMin, bedtime.bedtimeEndMin)
+        assertTrue(window.contains(1439))
+        assertFalse(window.contains(12 * 60))
+        assertEquals(120, SettingsCodec.decode(mapOf("bedtimeGraceMin" to "99999")).bedtimeGraceMin)
+        assertEquals(1, SettingsCodec.decode(mapOf("weakenCooldownMin" to "-30")).weakenCooldownMin)
+        assertEquals(600, SettingsCodec.decode(mapOf("defaultTaskRewardMin" to "99999")).defaultTaskRewardMin)
+        assertEquals(1439, SettingsCodec.decode(mapOf("dailyReportMin" to "5000")).dailyReportMin)
+    }
+
+    @Test
+    fun boolAcceptsLooselyCasedFlags() {
+        assertTrue(SettingsCodec.decode(mapOf("hardMode" to "TRUE")).hardMode)
+        assertTrue(SettingsCodec.decode(mapOf("hardMode" to "1")).hardMode)
+        // allDoneUnlock defaults to true, so a parsed "false"/"0" has to change it.
+        assertFalse(SettingsCodec.decode(mapOf("allDoneUnlock" to "FALSE")).allDoneUnlock)
+        assertFalse(SettingsCodec.decode(mapOf("allDoneUnlock" to "0")).allDoneUnlock)
+        assertTrue(SettingsCodec.decode(mapOf("allDoneUnlock" to "yes")).allDoneUnlock)
+    }
+
+    @Test
+    fun defaultSettingsRoundTripsToTheSameDocument() {
+        val once = SettingsCodec.encode(Settings())
+        assertEquals(once, SettingsCodec.encode(SettingsCodec.decode(once)))
     }
 }
