@@ -25,7 +25,7 @@
     <string name="home_bank_expire_at">%1$d min expires %2$s</string>
     <string name="home_bank_all_done">Everything for today is done.</string>
     <string name="home_bank_unlock_today">Unlock for today</string>
-    <string name="home_bank_hard_mode">Hard mode: apps open once today\'s habits are done.</string>
+    <string name="home_bank_hard_mode">Hard mode: apps open once today\'s habits are done (a bedtime grace window still applies).</string>
     <string name="home_bank_earn_hint">Check in a habit or finish a task to earn minutes.</string>
     <string name="home_bank_minutes_to_open">Minutes available</string>
     <string name="home_bank_pick_all">All</string>

@@ -37,7 +37,6 @@
     <string name="settings_sum_day_starts_weekend">Início do dia %1$s, fins de semana %2$s</string>
     <string name="settings_sum_bedtime">Hora de deitar %1$s-%2$s</string>
     <string name="settings_sum_bedtime_off">Hora de deitar desativada</string>
-    <string name="settings_sum_quiet">Silêncio %1$s-%2$s</string>
     <string name="settings_sum_nudge">Aviso da manhã %1$s</string>
     <string name="settings_sum_nudge_off">Aviso da manhã desativado</string>
     <string name="settings_sum_report">Relatório %1$s</string>

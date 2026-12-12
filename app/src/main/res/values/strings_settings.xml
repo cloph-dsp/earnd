@@ -37,7 +37,6 @@
     <string name="settings_sum_day_starts_weekend">Day starts %1$s, weekends %2$s</string>
     <string name="settings_sum_bedtime">Bedtime %1$s-%2$s</string>
     <string name="settings_sum_bedtime_off">Bedtime off</string>
-    <string name="settings_sum_quiet">Quiet %1$s-%2$s</string>
     <string name="settings_sum_nudge">Morning nudge %1$s</string>
     <string name="settings_sum_nudge_off">Morning nudge off</string>
     <string name="settings_sum_report">Report %1$s</string>

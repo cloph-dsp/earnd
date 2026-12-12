@@ -25,7 +25,7 @@
     <string name="home_bank_expire_at">%1$d min expira %2$s</string>
     <string name="home_bank_all_done">Tudo feito por hoje.</string>
     <string name="home_bank_unlock_today">Desbloquear por hoje</string>
-    <string name="home_bank_hard_mode">Modo rígido: as apps abrem quando os hábitos de hoje estiverem feitos.</string>
+    <string name="home_bank_hard_mode">Modo rígido: as apps abrem quando os hábitos de hoje estiverem feitos (uma tolerância de deitar ainda se aplica).</string>
     <string name="home_bank_earn_hint">Registar um hábito ou concluir uma tarefa para ganhar minutos.</string>
     <string name="home_bank_minutes_to_open">Minutos disponíveis</string>
     <string name="home_bank_pick_all">Tudo</string>
