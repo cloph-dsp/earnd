@@ -196,6 +196,34 @@ class AllDoneSinceTest {
         assertNull(anchorRow(today))
     }
 
+    @Test fun perCheckInBonusCreditDoesNotBackdateTheWindow() = runTest {
+        val core = habit("Meds")
+        val extra = habit("Extra", bonus = true)
+        clock.set(LocalDateTime.of(2026, 3, 4, 8, 0))
+        service.checkInWithBonus(core, creditBank = false) // remote: the day closes, nothing is paid
+        clock.set(LocalDateTime.of(2026, 3, 4, 10, 0))
+        service.checkInWithBonus(extra) // the first tap that credits the wallet
+
+        // Complete at 08:00 but unpaid: the window must not open before the paying tap.
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)), service.allDoneSince(today))
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)).toString(), anchorRow(today))
+    }
+
+    @Test fun allDoneLateLumpAnchorsAtThePayingTap() = runTest {
+        settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
+        val a = habit("Meds")
+        val b = habit("Dentes")
+        clock.set(LocalDateTime.of(2026, 3, 4, 8, 0))
+        service.checkInWithBonus(a, creditBank = false)
+        clock.set(LocalDateTime.of(2026, 3, 4, 9, 0))
+        service.checkInWithBonus(b, creditBank = false) // remote: complete, lump unpaid
+        clock.set(LocalDateTime.of(2026, 3, 4, 10, 0))
+        service.checkInWithBonus(a) // duplicate local tap pays the late lump
+
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)), service.allDoneSince(today))
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)).toString(), anchorRow(today))
+    }
+
     @Test fun zeroRewardAllDoneDayPinsNothing() = runTest {
         settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
         val a = habits.upsert(HabitEntity(name = "Meds", iconKey = "check", colorArgb = 0, rewardMinutes = 0,

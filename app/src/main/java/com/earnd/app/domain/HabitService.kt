@@ -194,8 +194,10 @@ open class HabitService(
             settleDayBonus(day, s, allowPayout = day == clock.today() || !wasDone) else 0
         // The all-done window is bought by a check-in that credited the wallet; a remote check-in
         // (creditBank = false) buys nothing, and the legacy walk below must agree or it would pin
-        // the same instant on the first lock consult. Only today is pinned: a backfill is never read.
-        if (creditBank && !completeBefore && day == clock.today() && allDone(day) &&
+        // the same instant on the first lock consult. A tap that completes an already-done day but
+        // pays the late lump pins its own instant; an existing anchor makes that a no-op. Only today
+        // is pinned: a backfill is never read.
+        if (creditBank && day == clock.today() && allDone(day) &&
             dayPaid(day, checkIns.forDay(day.toEpochDay()), s)) pinAnchor(day, now)
         bus.emit(ChangeKind.CHECKINS)
         CheckInResult(saved, bonus, dayBonus)
@@ -251,9 +253,12 @@ open class HabitService(
 
     /**
      * The instant at which [day]'s all-done window opened, or null when no window was bought.
-     * The window is bought once, at the instant the day first became complete; it is not refunded
-     * or restarted. A habit added for the same day, or a completion undone, does not revoke it —
-     * it runs to `min(midnight, anchor + cap)`. Nothing extends it.
+     * The window is bought once, at the instant the day first became complete *and* paid; it is not
+     * refunded or restarted. A habit added for the same day, or a completion undone, does not revoke
+     * it — it runs to `min(midnight, anchor + cap)`. Nothing extends it.
+     *
+     * Known limit: on the upgrade day only, an ALL_DONE day paid before an app update that ships
+     * this rule has no anchor and still pins at completion (no worse than before).
      */
     suspend fun allDoneSince(day: LocalDate): Long? {
         anchor(day)?.let { return it }
@@ -262,20 +267,28 @@ open class HabitService(
         // A window is bought by credit, not by completeness: ALL_DONE needs the day's lump credited
         // (a remote path checks in with creditBank = false), PER_CHECKIN needs a tap that paid itself.
         // The walk below must not pin what the predicate rejects.
+        val s = settingsNow()
         val dayCheckIns = checkIns.forDay(day.toEpochDay()).sortedBy { it.at }
-        if (!dayPaid(day, dayCheckIns, settingsNow())) return null
+        if (!dayPaid(day, dayCheckIns, s)) return null
         // Legacy fallback: no anchor yet, so walk the surviving check-ins in [CheckInEntity.at] order.
+        // The window opens when both halves of dayPaid hold, so take the later of the completing tap
+        // and the first tap that credited the wallet (the ALL_DONE lump is not a check-in `at`).
         val watched = summary.map { it.habit }.associateBy { it.id }
         val sofar = mutableMapOf<Long, MutableList<CheckInEntity>>()
+        var completeAt: Long? = null
         for (c in dayCheckIns) {
             val h = watched[c.habitId] ?: continue
             sofar.getOrPut(h.id) { mutableListOf() } += c
             if (summary.all { HabitProgress.isComplete(it.habit, sofar[it.habit.id].orEmpty()) }) {
-                pinAnchor(day, c.at)
-                return c.at
+                completeAt = c.at
+                break
             }
         }
-        return null
+        val paidAt = if (s.rewardMode == RewardMode.ALL_DONE) 0L
+            else dayCheckIns.firstOrNull { it.minutesEarned > 0 }?.at ?: 0L
+        val at = maxOf(completeAt ?: return null, paidAt)
+        pinAnchor(day, at)
+        return at
     }
 
     /** Raw setting holding a day's pinned first-complete instant; one row per completed day. */
