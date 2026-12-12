@@ -77,7 +77,7 @@ internal object SettingsCodec {
         return Settings(
             resetPeriod = m["resetPeriod"]?.let { v -> ResetPeriod.entries.find { it.name == v } } ?: d.resetPeriod,
             rollingExpiryHours = int("rollingExpiryHours", d.rollingExpiryHours).coerceIn(1, 24 * 14),
-            weekStartsOn = m["weekStartsOn"]?.let { v -> DayOfWeek.entries.find { it.name == v } } ?: d.weekStartsOn,
+            weekStartsOn = m["weekStartsOn"]?.let { v -> DayOfWeek.entries.find { it.name == v } }?.takeIf { it in setOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY) } ?: d.weekStartsOn,   // only the chips the UI offers
             allDoneUnlock = bool("allDoneUnlock", d.allDoneUnlock),
             hardMode = bool("hardMode", d.hardMode),
             weakenCooldownMin = int("weakenCooldownMin", d.weakenCooldownMin).coerceIn(1, 1440),

@@ -117,6 +117,39 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun onVacationRejectsCorruptSpans() {
+        // Restore is the only door to an absurd span; it must not switch blocking off for good.
+        val corrupt = Settings(vacationFromDay = -5L, vacationToDay = 99_999L)
+        assertFalse(corrupt.onVacation(0L))
+        assertFalse(corrupt.onVacation(20_000L))
+        val long = Settings(vacationFromDay = 20_000L, vacationToDay = 20_499L)
+        assertFalse(long.onVacation(20_100L))
+        val reversed = Settings(vacationFromDay = 20_010L, vacationToDay = 20_000L)
+        assertFalse(reversed.onVacation(20_005L))
+    }
+
+    @Test
+    fun onVacationHonorsANormalRange() {
+        val s = Settings(vacationFromDay = 20_000L, vacationToDay = 20_006L)
+        assertTrue(s.onVacation(20_000L))
+        assertTrue(s.onVacation(20_003L))
+        assertTrue(s.onVacation(20_006L))
+        assertFalse(s.onVacation(19_999L))
+        assertFalse(s.onVacation(20_007L))
+        assertFalse(Settings().onVacation(20_000L))
+    }
+
+    @Test
+    fun weekStartsOnRejectsADayTheChipsCannotShow() {
+        // The chips offer MON/SAT/SUN only; a restored TUESDAY would leave every chip unselected.
+        assertEquals(java.time.DayOfWeek.MONDAY, SettingsCodec.decode(mapOf("weekStartsOn" to "TUESDAY")).weekStartsOn)
+        assertEquals(java.time.DayOfWeek.MONDAY, SettingsCodec.decode(mapOf("weekStartsOn" to "nonsense")).weekStartsOn)
+        assertEquals(java.time.DayOfWeek.MONDAY, SettingsCodec.decode(emptyMap()).weekStartsOn)
+        assertEquals(java.time.DayOfWeek.SATURDAY, SettingsCodec.decode(mapOf("weekStartsOn" to "SATURDAY")).weekStartsOn)
+        assertEquals(java.time.DayOfWeek.SUNDAY, SettingsCodec.decode(mapOf("weekStartsOn" to "SUNDAY")).weekStartsOn)
+    }
+
+    @Test
     fun defaultSettingsRoundTripsToTheSameDocument() {
         val once = SettingsCodec.encode(Settings())
         assertEquals(once, SettingsCodec.encode(SettingsCodec.decode(once)))

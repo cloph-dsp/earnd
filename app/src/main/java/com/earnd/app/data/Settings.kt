@@ -100,6 +100,7 @@ data class Settings(
     fun onVacation(epochDay: Long): Boolean {
         val from = vacationFromDay ?: return false
         val to = vacationToDay ?: return false
+        if (to < from || to - from > 366) return false   // a corrupt span must not disable blocking
         return epochDay in from..to
     }
 }
