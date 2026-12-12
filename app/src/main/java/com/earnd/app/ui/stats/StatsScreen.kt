@@ -101,9 +101,7 @@ fun StatsScreen() {
     val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
         value = sl.db.habitDao().all().associate { it.id to it.name }
     }
-    val settings by produceState(com.earnd.app.data.Settings(), ledger.size) {
-        value = sl.settings.current()
-    }
+    val settings by remember { sl.settings.settings }.collectAsState(initial = com.earnd.app.data.Settings())
     val allDone by produceState(0, ledger.size) {
         value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
     }
@@ -236,13 +234,12 @@ fun StatsScreen() {
 
         regularity?.let { r ->
             SectionTitle(stringResource(R.string.stats_regularity_title))
+            val median = com.earnd.app.domain.DateTimeFormats.current.formatTime(r.medianMinuteOfDay)
+            // A zero spread means every wake-up landed on the same minute: "usually within 0 min"
+            // reads as missing data, so name the exact day count instead.
             Text(
-                stringResource(
-                    R.string.stats_regularity_line,
-                    com.earnd.app.domain.DateTimeFormats.current.formatTime(r.medianMinuteOfDay),
-                    r.spreadMin,
-                    r.days,
-                ),
+                if (r.spreadMin == 0) stringResource(R.string.stats_regularity_line_exact, median, r.days)
+                else stringResource(R.string.stats_regularity_line, median, r.spreadMin, r.days),
                 style = MaterialTheme.typography.bodySmall, color = p.muted,
             )
         }
@@ -289,7 +286,7 @@ private fun Legend(hasEarned: Boolean, hasSpent: Boolean) {
 
 /** The chart and the "Done per day" table share one column model: this leading label width and
  *  seven equal cells, so a bar sits exactly over the table column it belongs to. */
-private val GridLabelWidth = 72.dp
+private val GridLabelWidth = 96.dp
 
 @Composable
 private fun PairedBars(days: List<LocalDate>, earned: Map<Long, Int>, spent: Map<Long, Int>, today: LocalDate) {
