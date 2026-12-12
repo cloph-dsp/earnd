@@ -63,6 +63,7 @@
     <string name="stats_paid_hint">Minutos guardados esta semana, por origem.</string>
     <string name="stats_paid_tasks">Tarefas</string>
     <string name="stats_paid_comeback">Regresso</string>
+    <string name="stats_paid_alldone">Dias completos</string>
     <string name="stats_paid_borrowed">Emprestado</string>
     <string name="stats_paid_other">Outros hábitos</string>
     <string name="stats_paid_min">%1$d min</string>

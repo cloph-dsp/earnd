@@ -29,8 +29,8 @@ class StatsHelpersTest {
     private val days = (0..6).map { weekStart.plusDays(it.toLong()) }
     private fun dayOf(at: Long): LocalDate = Instant.ofEpochMilli(at).atZone(ZoneOffset.UTC).toLocalDate()
     private fun at(t: LocalDateTime): Long = utc(t)
-    private fun row(at: Long, kind: LedgerKind, minutes: Int, expiresAt: Long? = null, remaining: Int = 0, sourceKind: OwnerKind? = null) =
-        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, expiresAt = expiresAt, remaining = remaining, sourceKind = sourceKind)
+    private fun row(at: Long, kind: LedgerKind, minutes: Int, expiresAt: Long? = null, remaining: Int = 0, sourceKind: OwnerKind? = null, sourceId: Long? = null) =
+        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, expiresAt = expiresAt, remaining = remaining, sourceKind = sourceKind, sourceId = sourceId)
 
     @Test fun earnedByDayCountsAnEarnPastTheThousandthNewestRow() {
         val earn = row(at(LocalDateTime.of(2026, 1, 5, 8, 0)), LedgerKind.EARN_HABIT, 60)
@@ -75,6 +75,31 @@ class StatsHelpersTest {
         // A task undone nets to zero, a habit undo is not the tasks figure, and last week's earn is out.
         assertEquals(0, paidByWeek(rows, days, ::dayOf).tasks)
         assertEquals(30, paidByWeek(rows.filter { it.kind != LedgerKind.UNDO }, days, ::dayOf).tasks)
+    }
+
+    @Test fun paidByWeekNetsAllDoneLump() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val tuesday = at(LocalDateTime.of(2026, 1, 6, 9, 0))
+        // Negative ids are the day pseudo-source; a habit check-in id is positive.
+        assertEquals(0, paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 40, sourceKind = OwnerKind.HABIT, sourceId = -6),
+            row(monday, LedgerKind.UNDO, -40, sourceKind = OwnerKind.HABIT, sourceId = -6),
+        ), days, ::dayOf).lump)
+        assertEquals(50, paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = -6),
+            row(tuesday, LedgerKind.EARN_HABIT, 20, sourceKind = OwnerKind.HABIT, sourceId = -7),
+        ), days, ::dayOf).lump)
+        // A habit check-in, and its undo, are not the lump.
+        assertEquals(0, paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 15, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        ), days, ::dayOf).lump)
+        assertEquals(0, paidByWeek(listOf(
+            row(monday, LedgerKind.UNDO, -15, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        ), days, ::dayOf).lump)
+        // A lump paid last week is out of this week.
+        assertEquals(0, paidByWeek(listOf(
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 40, sourceKind = OwnerKind.HABIT, sourceId = -5),
+        ), days, ::dayOf).lump)
     }
 
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {

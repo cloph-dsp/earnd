@@ -124,7 +124,7 @@ internal fun expiredUnused(
 }
 
 /** What the week paid besides habit check-ins. */
-internal data class WeekPaid(val tasks: Int, val comeback: Int, val borrowed: Int)
+internal data class WeekPaid(val tasks: Int, val comeback: Int, val borrowed: Int, val lump: Int)
 
 internal fun paidByWeek(
     rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
@@ -138,6 +138,12 @@ internal fun paidByWeek(
         comeback = rows.filter { it.kind == LedgerKind.COMEBACK && inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
         // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
         borrowed = -rows.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes },
+        // The all-done lump sums on the day pseudo-source, negative so it never matches a check-in;
+        // its UNDO reversals are the same source, so they net like the task rule above.
+        lump = rows.filter {
+            it.sourceKind == OwnerKind.HABIT && (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.UNDO) &&
+                (it.sourceId ?: 0L) < 0
+        }.filter { inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
     )
 }
 
@@ -191,10 +197,11 @@ fun StatsScreen() {
     val paid = paidByWeek(ledger, days, sl.clock::localDate)
     val paidTasks = paid.tasks
     val paidComeback = paid.comeback
+    val paidLump = paid.lump
     val borrowed = paid.borrowed
     val nowMs = sl.clock.now()
     val expiredUnused = expiredUnused(ledger, days, nowMs, sl.clock::localDate)
-    val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback).max()
+    val topPaid = listOf(1, paidHabits.maxOfOrNull { it.second } ?: 0, paidTasks, paidComeback, paidLump).max()
     val vacationDays = settings?.let { s -> days.count { s.onVacation(it.toEpochDay()) } } ?: 0
     val exceptions = exceptionsRes(allDone, vacationDays)
     val context = LocalContext.current
@@ -221,10 +228,11 @@ fun StatsScreen() {
             )
         }
 
-        if (paidHabits.isNotEmpty() || paidTasks > 0 || paidComeback > 0 || borrowed > 0) {
+        if (paidHabits.isNotEmpty() || paidTasks > 0 || paidComeback > 0 || borrowed > 0 || paidLump > 0) {
             SectionTitle(stringResource(R.string.stats_section_paid_by))
             Text(stringResource(R.string.stats_paid_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
             paidHabits.forEach { (name, min) -> PaidRow(name, min, topPaid, p.amber) }
+            if (paidLump > 0) PaidRow(stringResource(R.string.stats_paid_alldone), paidLump, topPaid, p.amber)
             if (paidTasks > 0) PaidRow(stringResource(R.string.stats_paid_tasks), paidTasks, topPaid, p.amber)
             if (paidComeback > 0) PaidRow(stringResource(R.string.stats_paid_comeback), paidComeback, topPaid, p.amber)
             if (borrowed > 0) PaidRow(stringResource(R.string.stats_paid_borrowed), borrowed, topPaid, p.secondary)
