@@ -14,6 +14,16 @@ class RearmReceiver : BroadcastReceiver() {
             AlarmPermissions.refresh(context)
             AlarmsModule.resync()
             com.earnd.app.blocking.GuardWatch.check(context)
+            // The midnight refresh was armed against the old clock/zone: re-arm, don't wait for the
+            // wrong fire. DATE_CHANGED is excluded: it arrives right after the midnight run.
+            if (intent.action == Intent.ACTION_TIME_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) {
+                runCatching {
+                    com.earnd.app.widgets.WidgetRefresher.scheduleMidnight(
+                        context,
+                        androidx.work.ExistingWorkPolicy.REPLACE,
+                    )
+                }
+            }
             // A new day (or a clock change): daily progress on the widgets starts from zero.
             runCatching { com.earnd.app.widgets.WidgetRefresher.updateAll(context) }
         }
