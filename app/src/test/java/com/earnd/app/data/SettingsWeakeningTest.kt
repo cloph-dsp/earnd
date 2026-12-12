@@ -23,6 +23,23 @@ class SettingsWeakeningTest {
             Settings(borrowCapMin = 15), Settings(borrowCapMin = 5)))
     }
 
+    @Test fun turningSegmentModeOffIsWeakening() {
+        assertTrue(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(segmentMode = true), Settings(segmentMode = false)))
+    }
+
+    @Test fun segmentModeStayingOffIsNotWeakening() {
+        assertFalse(com.earnd.app.ui.settings.SettingsChanges.isWeakening(Settings(), Settings()))
+        // the off->off case reaches the start-time check too; it must not fire
+        assertFalse(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(morningStartMin = 0), Settings(morningStartMin = 60)))
+    }
+
+    @Test fun movingASegmentStartIsStillWeakening() {
+        assertTrue(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(segmentMode = true), Settings(segmentMode = true, morningStartMin = 60)))
+    }
+
     @Test fun aQueuedChangeDoesNotUndoTighteningMadeMeanwhile() = runTest {
         hard()
         val at = repo.requestWeakening { it.copy(unlockCapMin = null) }

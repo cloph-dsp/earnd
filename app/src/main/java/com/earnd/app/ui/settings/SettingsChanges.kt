@@ -28,7 +28,8 @@ object SettingsChanges {
             new.reserveMax > old.reserveMax ||
             new.removalPuzzle.ordinal < old.removalPuzzle.ordinal ||
             (!old.comebackBonus && new.comebackBonus) ||
-            (old.wakeGate && !new.wakeGate)
+            (old.wakeGate && !new.wakeGate) ||
+            (old.segmentMode && !new.segmentMode)
 
     /** Removing the session cap or raising it lets one unlock run longer. */
     private fun capLoosened(old: Int?, new: Int?): Boolean = when {
@@ -39,8 +40,7 @@ object SettingsChanges {
 
     /** Turning segment mode on, or moving a segment start, can open apps earlier than before. */
     private fun segmentLoosened(old: Settings, new: Settings): Boolean {
-        if (!new.segmentMode) return false
-        if (!old.segmentMode) return true
+        if (!old.segmentMode) return new.segmentMode // off -> on; on -> off is a clause above
         return new.morningStartMin != old.morningStartMin ||
             new.afternoonStartMin != old.afternoonStartMin ||
             new.eveningStartMin != old.eveningStartMin
