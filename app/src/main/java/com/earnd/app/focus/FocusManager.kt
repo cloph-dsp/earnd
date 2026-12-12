@@ -152,7 +152,7 @@ class FocusManager(
         val elapsed = (clock.now() - s.startedAt).coerceAtLeast(0L)
         if (dao.finishStopwatch(s.startedAt, elapsed) == 0) return null
         context?.let { FocusNotifier.clearOngoing(it) }
-        val h = habitDao.get(s.habitId)?.takeIf { !it.archived }
+        val h = habitDao.get(s.habitId)
         val reward = h?.let { TimedHabit.stopwatchReward(it, elapsed) }
         val r = if (h != null && reward != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = reward) }.getOrNull() else null
         val minutes = (elapsed / 60_000L).toInt()

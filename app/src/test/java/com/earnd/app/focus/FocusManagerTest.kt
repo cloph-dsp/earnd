@@ -205,6 +205,22 @@ class FocusManagerTest {
     }
 
     @Test
+    fun archivedHabitMidSessionStillPaysOnStopwatch() = runTest {
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        fm.start(hid)
+        habitDao.archive(hid) // archived while the stopwatch runs
+        assertTrue(habitDao.rows[hid]!!.archived)
+        clock.nowMs += 10 * 60_000L
+        val result = fm.finishStopwatch()
+        assertNotNull(result)
+        assertTrue((result!!.earned ?: 0) > 0)
+        assertEquals(FocusState.DONE, focusDao.get()!!.state)
+        assertEquals(1, habits.calls.size)
+        assertEquals(hid, habits.calls.single().first)
+    }
+
+    @Test
     fun completeIfDueReportsFailureWhenCheckInThrows() = runTest {
         val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
         val hid = habitDao.upsert(h)
