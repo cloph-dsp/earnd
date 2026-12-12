@@ -8,6 +8,7 @@ import com.earnd.app.domain.Clock
 import com.earnd.app.domain.SystemTimeClock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 
 /**
  * Typed facade over the `setting` table. Settings live under "s.", a queued hard-mode
@@ -104,6 +105,18 @@ class SettingsRepository(
 
     suspend fun rawGet(key: String): String? = dao.get(RAW + key)
     suspend fun rawPut(key: String, value: String) = dao.put(SettingEntity(RAW + key, value))
+
+    /** Writes [key] only if it has no value yet; a concurrent first writer is never overwritten. */
+    suspend fun rawPutIfAbsent(key: String, value: String) = dao.insertIfAbsent(SettingEntity(RAW + key, value))
+
+    /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days; the newest [keepDays] and today are kept. */
+    suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) {
+        val cutoff = today.minusDays(keepDays).toEpochDay()
+        dao.all().filter { it.key.startsWith(RAW + prefix) }.forEach { row ->
+            val day = row.key.removePrefix(RAW + prefix).toLongOrNull() ?: return@forEach
+            if (day < cutoff) dao.delete(row.key)
+        }
+    }
 
     private suspend fun write(prefix: String, s: Settings) {
         SettingsCodec.encode(s).forEach { (k, v) -> dao.put(SettingEntity(prefix + k, v)) }

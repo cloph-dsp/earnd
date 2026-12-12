@@ -22,7 +22,12 @@ import java.time.LocalDate
  * A habit's progress for one day. [done] and [required] are comparable units; for quantity
  * habits [quantity] holds the amount logged so far against `habit.targetQuantity`.
  */
-data class HabitDay(val habit: HabitEntity, val done: Int, val required: Int, val quantity: Double = 0.0, val comebackMissed: Int = 0) {
+data class HabitDay(
+    val habit: HabitEntity, val done: Int, val required: Int, val quantity: Double = 0.0,
+    val comebackMissed: Int = 0,
+    /** Minutes already paid by this day's check-ins beyond [required]; 0 for quantity habits. */
+    val overEarned: Int = 0,
+) {
     val complete: Boolean get() = done >= required
 }
 
@@ -61,8 +66,15 @@ open class HabitService(
 
     private suspend fun settingsNow(): Settings = settings?.current() ?: Settings()
 
-    private fun dayOf(h: HabitEntity, cs: List<CheckInEntity>, missed: Int = 0) =
-        HabitDay(h, HabitProgress.doneUnits(h, cs), HabitProgress.required(h), HabitProgress.quantity(cs), missed)
+    private fun dayOf(h: HabitEntity, cs: List<CheckInEntity>, missed: Int = 0) = HabitDay(
+        h, HabitProgress.doneUnits(h, cs), HabitProgress.required(h), HabitProgress.quantity(cs), missed,
+        overEarned(h, cs),
+    )
+
+    /** Minutes this day's overflow check-ins earned beyond the target; quantity habits earn once, so 0. */
+    private fun overEarned(h: HabitEntity, cs: List<CheckInEntity>): Int =
+        if (HabitProgress.isQuantity(h)) 0
+        else cs.sortedBy { it.at }.drop(HabitProgress.required(h)).sumOf { it.minutesEarned }
 
     /** Days on which [h] was complete or a check-in earned minutes. */
     private fun activeDays(h: HabitEntity, cs: List<CheckInEntity>): Set<Long> =
@@ -180,9 +192,10 @@ open class HabitService(
         if (bonus > 0) bank.earn(bonus, LedgerKind.COMEBACK, OwnerKind.HABIT, saved.id)
         val dayBonus = if (creditBank && s.rewardMode == RewardMode.ALL_DONE)
             settleDayBonus(day, s, allowPayout = day == clock.today() || !wasDone) else 0
-        // The all-done window starts at the first completion; pin it then, so an undo and a later
-        // re-complete cannot restart it. Only today is pinned: a backfill is never read for a window.
-        if (!completeBefore && day == clock.today() && allDone(day)) pinAnchor(day, now)
+        // The all-done window is bought by a check-in that credited the wallet; a remote check-in
+        // (creditBank = false) buys nothing, and the legacy walk below must agree or it would pin
+        // the same instant on the first lock consult. Only today is pinned: a backfill is never read.
+        if (creditBank && !completeBefore && day == clock.today() && allDone(day)) pinAnchor(day, now)
         bus.emit(ChangeKind.CHECKINS)
         CheckInResult(saved, bonus, dayBonus)
     }
@@ -228,15 +241,21 @@ open class HabitService(
     }
 
     /**
-     * The first instant on [day] at which all core habits were complete, or null when the day is not
-     * complete now. The instant is pinned the first time it is known (by the completing check-in, or
-     * by the first legacy read), so an undo followed by a re-complete does not restart the all-done
-     * window. Adding a habit after completion keeps the older instant, so the window can only shrink.
+     * The instant at which [day]'s all-done window opened, or null when no window was bought.
+     * The window is bought once, at the instant the day first became complete; it is not refunded
+     * or restarted. A habit added for the same day, or a completion undone, does not revoke it —
+     * it runs to `min(midnight, anchor + cap)`. Nothing extends it.
      */
     suspend fun allDoneSince(day: LocalDate): Long? {
+        anchor(day)?.let { return it }
         val summary = core(daySummary(day))
         if (summary.isEmpty() || !summary.all { it.complete }) return null
-        anchor(day)?.let { return it }
+        // A window is bought for the wallet: in ALL_DONE an uncredited lump (the remote path checks
+        // in with creditBank = false) must not derive one, or the legacy walk would pin it anyway.
+        // In PER_CHECKIN each tap already paid itself, so a complete day is enough.
+        if (settingsNow().rewardMode == RewardMode.ALL_DONE &&
+            bank.netFor(OwnerKind.HABIT, dayBonusSource(day)) <= 0
+        ) return null
         // Legacy fallback: no anchor yet, so walk the surviving check-ins in [CheckInEntity.at] order.
         val watched = summary.map { it.habit }.associateBy { it.id }
         val sofar = mutableMapOf<Long, MutableList<CheckInEntity>>()
@@ -252,14 +271,18 @@ open class HabitService(
     }
 
     /** Raw setting holding a day's pinned first-complete instant; one row per completed day. */
-    private fun anchorKey(day: LocalDate) = "alldone.anchor.${day.toEpochDay()}"
+    private fun anchorKey(day: LocalDate) = "$ANCHOR_PREFIX${day.toEpochDay()}"
 
     private suspend fun anchor(day: LocalDate): Long? = settings?.rawGet(anchorKey(day))?.toLongOrNull()
 
-    /** Pins the instant once; a later completion never moves it, and an undo never clears it. */
+    /**
+     * Pins the instant once — a later completion never moves it and an undo never clears it — and
+     * prunes anchors past [ANCHOR_KEEP_DAYS]. Runs once per completing check-in, so no timer needed.
+     */
     private suspend fun pinAnchor(day: LocalDate, at: Long) {
         val repo = settings ?: return
-        if (repo.rawGet(anchorKey(day)) == null) repo.rawPut(anchorKey(day), at.toString())
+        repo.rawPutIfAbsent(anchorKey(day), at.toString())
+        repo.pruneRaw(ANCHOR_PREFIX, ANCHOR_KEEP_DAYS, clock.today())
     }
 
     /** True when [segment] has at least one habit scheduled on [day] and all of them are complete. */
@@ -407,5 +430,8 @@ open class HabitService(
     private companion object {
         /** Ledger source id for a day's "all done" lump sum; negative so it never matches a check-in. */
         fun dayBonusSource(day: LocalDate): Long = -(day.toEpochDay() + 1)
+
+        const val ANCHOR_PREFIX = "alldone.anchor."
+        const val ANCHOR_KEEP_DAYS = 30L
     }
 }

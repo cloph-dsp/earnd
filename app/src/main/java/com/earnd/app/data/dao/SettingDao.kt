@@ -18,6 +18,10 @@ interface SettingDao {
     @Upsert
     suspend fun put(s: SettingEntity)
 
+    /** Inserts only when the key is absent, so the first writer wins; returns -1 when ignored. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(s: SettingEntity): Long
+
     @Query("DELETE FROM setting WHERE `key` = :key")
     suspend fun delete(key: String)
 }

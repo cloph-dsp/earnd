@@ -76,5 +76,10 @@ class FakeSettingDao : SettingDao {
     override suspend fun all() = rows.value.map { SettingEntity(it.key, it.value) }
     override suspend fun get(key: String) = rows.value[key]
     override suspend fun put(s: SettingEntity) { rows.value = rows.value + (s.key to s.value) }
+    override suspend fun insertIfAbsent(s: SettingEntity): Long {
+        if (s.key in rows.value) return -1
+        rows.value = rows.value + (s.key to s.value)
+        return 0
+    }
     override suspend fun delete(key: String) { rows.value = rows.value - key }
 }
