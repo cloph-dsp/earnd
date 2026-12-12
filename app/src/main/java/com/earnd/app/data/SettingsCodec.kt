@@ -9,6 +9,7 @@ import com.earnd.app.domain.DateFormatPref
 import com.earnd.app.domain.TimeFormatPref
 import com.earnd.app.domain.UnlockCap
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /** Maps [Settings] to and from flat string key/values stored in the `setting` table. */
 internal object SettingsCodec {
@@ -74,6 +75,8 @@ internal object SettingsCodec {
         }
         fun optLong(k: String, def: Long?) = m[k]?.let { it.toLongOrNull() } ?: if (k in m) null else def
         fun optInt(k: String, def: Int?) = m[k]?.let { it.toIntOrNull() } ?: if (k in m) null else def
+        // A day that cannot be formatted must not be stored; drop it to null.
+        fun saneDay(v: Long?) = v?.takeIf { it in LocalDate.MIN.toEpochDay()..LocalDate.MAX.toEpochDay() }
         return Settings(
             resetPeriod = m["resetPeriod"]?.let { v -> ResetPeriod.entries.find { it.name == v } } ?: d.resetPeriod,
             rollingExpiryHours = int("rollingExpiryHours", d.rollingExpiryHours).coerceIn(1, 24 * 14),
@@ -84,9 +87,9 @@ internal object SettingsCodec {
             bedtimeEnabled = bool("bedtimeEnabled", d.bedtimeEnabled),
             bedtimeStartMin = int("bedtimeStartMin", d.bedtimeStartMin).coerceIn(0, 1439),
             bedtimeEndMin = int("bedtimeEndMin", d.bedtimeEndMin).coerceIn(0, 1439),
-            bedtimeGraceMin = int("bedtimeGraceMin", d.bedtimeGraceMin).coerceIn(0, 120),
-            vacationFromDay = optLong("vacationFromDay", d.vacationFromDay),
-            vacationToDay = optLong("vacationToDay", d.vacationToDay),
+            bedtimeGraceMin = int("bedtimeGraceMin", d.bedtimeGraceMin).coerceIn(0, 15),
+            vacationFromDay = saneDay(optLong("vacationFromDay", d.vacationFromDay)),
+            vacationToDay = saneDay(optLong("vacationToDay", d.vacationToDay)),
             // 600 here clamps a setting, not a mint: HabitProgress.MAX_REWARD_MINUTES bounds payouts — conscious non-dedup.
             defaultTaskRewardMin = optInt("defaultTaskRewardMin", d.defaultTaskRewardMin)?.coerceIn(0, 600),
             quietStartMin = int("quietStartMin", d.quietStartMin).coerceIn(0, 1439),

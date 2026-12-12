@@ -631,7 +631,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         chk("weakenCooldownMin", s.weakenCooldownMin, 0..1440)
         chk("bedtimeStartMin", s.bedtimeStartMin, 0..1439)
         chk("bedtimeEndMin", s.bedtimeEndMin, 0..1439)
-        chk("bedtimeGraceMin", s.bedtimeGraceMin, 0..120)
+        chk("bedtimeGraceMin", s.bedtimeGraceMin, 0..15)
         chk("defaultTaskRewardMin", s.defaultTaskRewardMin, REWARD_RANGE)
         chk("defaultHabitRewardMin", s.defaultHabitRewardMin, REWARD_RANGE)
     }

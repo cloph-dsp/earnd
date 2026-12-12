@@ -100,7 +100,7 @@ class SettingsCodecTest {
         val window = DailyWindow(bedtime.bedtimeStartMin, bedtime.bedtimeEndMin)
         assertTrue(window.contains(1439))
         assertFalse(window.contains(12 * 60))
-        assertEquals(120, SettingsCodec.decode(mapOf("bedtimeGraceMin" to "99999")).bedtimeGraceMin)
+        assertEquals(15, SettingsCodec.decode(mapOf("bedtimeGraceMin" to "99999")).bedtimeGraceMin)
         assertEquals(1, SettingsCodec.decode(mapOf("weakenCooldownMin" to "-30")).weakenCooldownMin)
         assertEquals(600, SettingsCodec.decode(mapOf("defaultTaskRewardMin" to "99999")).defaultTaskRewardMin)
         assertEquals(1439, SettingsCodec.decode(mapOf("dailyReportMin" to "5000")).dailyReportMin)
@@ -126,6 +126,20 @@ class SettingsCodecTest {
         assertFalse(long.onVacation(20_100L))
         val reversed = Settings(vacationFromDay = 20_010L, vacationToDay = 20_000L)
         assertFalse(reversed.onVacation(20_005L))
+        // A span near the Long range must not wrap the subtraction into a small value.
+        assertFalse(Settings(vacationFromDay = Long.MIN_VALUE + 1, vacationToDay = Long.MAX_VALUE).onVacation(0L))
+        assertFalse(Settings(vacationFromDay = -9_000_000_000_000_000_000L, vacationToDay = 9_000_000_000_000_000_000L).onVacation(0L))
+        assertFalse(Settings(vacationFromDay = Long.MAX_VALUE - 100, vacationToDay = Long.MAX_VALUE).onVacation(Long.MAX_VALUE - 50))
+    }
+
+    @Test
+    fun decodeDropsADayThatCannotBeFormatted() {
+        // LocalDate.ofEpochDay throws outside its range; a restored 1e15 must not reach the UI.
+        val from = SettingsCodec.decode(mapOf("vacationFromDay" to "1000000000000000"))
+        assertNull(from.vacationFromDay)
+        val to = SettingsCodec.decode(mapOf("vacationToDay" to "1000000000000000"))
+        assertNull(to.vacationToDay)
+        assertEquals(20_000L, SettingsCodec.decode(mapOf("vacationFromDay" to "20000")).vacationFromDay)
     }
 
     @Test

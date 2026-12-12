@@ -282,9 +282,10 @@ internal fun VacationEditor(cur: Settings, change: Change) {
             onChange = { d ->
                 if (d != null) {
                     val curTo = cur.vacationToDay
-                    // A range is only valid ordered: a From past To swaps them.
+                    // A range is only valid ordered: a From past To swaps them; a To more than a
+                    // year after From is cut back, so the field redraws the clamped date.
                     val (from, to) = if (curTo != null && d > curTo) Pair(curTo, d) else Pair(d, curTo)
-                    change { it.copy(vacationFromDay = from, vacationToDay = to) }
+                    change { it.copy(vacationFromDay = from, vacationToDay = to?.coerceAtMost(from!! + 366)) }
                 }
             },
             modifier = Modifier.weight(1f),
@@ -295,9 +296,10 @@ internal fun VacationEditor(cur: Settings, change: Change) {
             onChange = { d ->
                 if (d != null) {
                     val curFrom = cur.vacationFromDay
-                    // A range is only valid ordered: a To before From swaps them.
+                    // A range is only valid ordered: a To before From swaps them; a From more than a
+                    // year before To is pushed up, so the field redraws the clamped date.
                     val (from, to) = if (curFrom != null && d < curFrom) Pair(d, curFrom) else Pair(curFrom, d)
-                    change { it.copy(vacationFromDay = from, vacationToDay = to) }
+                    change { it.copy(vacationFromDay = from?.coerceAtLeast(to!! - 366), vacationToDay = to) }
                 }
             },
             modifier = Modifier.weight(1f),
