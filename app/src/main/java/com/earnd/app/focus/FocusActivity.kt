@@ -72,7 +72,7 @@ class FocusActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { askCancel = true }
         })
-        askCancel = intent.getBooleanExtra(EXTRA_ASK_CANCEL, false)
+        askCancel = savedInstanceState == null && intent.getBooleanExtra(EXTRA_ASK_CANCEL, false)
         setContent {
             EarndTheme {
                 val session by remember { ServiceLocator.focus.observe() }.collectAsState(initial = LOADING)

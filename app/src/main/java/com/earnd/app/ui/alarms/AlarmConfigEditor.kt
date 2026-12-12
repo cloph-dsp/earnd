@@ -108,10 +108,10 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
         Text(stringResource(R.string.alarmsui_if_no_response), style = MaterialTheme.typography.labelLarge)
         ChoiceChips(NagMode.values().toList(), cfg.nagMode, ::nagLabel) { onChange(cfg.copy(nagMode = it)) }
         if (cfg.nagMode == NagMode.FIXED) {
-            NumberField(stringResource(R.string.alarmsui_nag_every), cfg.nagEveryMin, { onChange(cfg.copy(nagEveryMin = (it ?: 1).coerceAtLeast(1))) })
+            NumberField(stringResource(R.string.alarmsui_nag_every), cfg.nagEveryMin, { onChange(cfg.copy(nagEveryMin = (it ?: 1).coerceIn(1, 1440))) })
         }
         if (cfg.nagMode != NagMode.OFF) {
-            NumberField(stringResource(R.string.alarmsui_nag_max), cfg.nagMaxCount, { onChange(cfg.copy(nagMaxCount = it)) })
+            NumberField(stringResource(R.string.alarmsui_nag_max), cfg.nagMaxCount, { onChange(cfg.copy(nagMaxCount = it?.coerceIn(1, 100))) })
         }
         SwitchRow(stringResource(R.string.alarmsui_vibrate), cfg.vibrate, { onChange(cfg.copy(vibrate = it)) })
         Row {
@@ -128,7 +128,7 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
             onChange(cfg.copy(volumePct = it))
         }
         if (cfg.style == AlarmStyle.FULL_SCREEN) {
-            NumberField(stringResource(R.string.alarmsui_snoozes_allowed), cfg.snoozeMaxCount, { onChange(cfg.copy(snoozeMaxCount = (it ?: 0).coerceIn(0, 10))) })
+            NumberField(stringResource(R.string.alarmsui_snoozes_allowed), cfg.snoozeMaxCount, { onChange(cfg.copy(snoozeMaxCount = (it ?: 0).coerceIn(0, 20))) })
         }
             }
         }

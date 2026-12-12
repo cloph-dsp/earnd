@@ -59,6 +59,7 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.today
 import com.earnd.app.ui.theme.Earnd
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneOffset
 
 @Composable
@@ -262,7 +263,8 @@ fun DateField(label: String, epochDay: Long?, onChange: (Long?) -> Unit, modifie
         )
     }
     if (open) {
-        val day = epochDay ?: ServiceLocator.clock.today().toEpochDay()
+        // The picker refuses a seed outside its year range; the stored day is still shown above.
+        val day = ((epochDay ?: ServiceLocator.clock.today().toEpochDay()).coerceIn(PICKER_MIN_DAY, PICKER_MAX_DAY))
         val state = rememberDatePickerState(initialSelectedDateMillis = day * MILLIS_PER_DAY)
         DatePickerDialog(
             onDismissRequest = { open = false },
@@ -283,3 +285,5 @@ fun DateField(label: String, epochDay: Long?, onChange: (Long?) -> Unit, modifie
 
 private const val DEFAULT_TIME_MIN = 8 * 60
 private const val MILLIS_PER_DAY = 86_400_000L
+private val PICKER_MIN_DAY = LocalDate.of(1900, 1, 1).toEpochDay()
+private val PICKER_MAX_DAY = LocalDate.of(2100, 12, 31).toEpochDay()

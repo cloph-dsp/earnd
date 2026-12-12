@@ -31,7 +31,7 @@ import androidx.compose.runtime.remember
 
 class MainActivity : ComponentActivity() {
     private var nav: NavHostController? = null
-    private var pendingLink: Intent? = null          // launch intent, until the NavHost exists
+    private var pendingLink: Intent? = null          // launch intent, until the NavHost exists; a uiMode/density recreate drops it
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
