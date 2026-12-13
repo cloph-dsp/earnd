@@ -218,7 +218,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
                             Page.REMINDERS -> RemindersPage(cur, change)
                             Page.APPEARANCE -> AppearancePage(cur, change)
                             Page.REMOTE -> RemoteSection(cur)
-                            Page.BACKUP -> BackupPage(snackbar)
+                            Page.BACKUP -> BackupPage(snackbar, cur.hardMode)
                             Page.PERMISSIONS -> {
                                 Text(
                                     stringResource(R.string.settings_permissions_blurb),

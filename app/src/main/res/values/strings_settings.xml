@@ -221,10 +221,8 @@
     <string name="backup_blurb">A JSON file with your habits, tasks, history, time bank, blocked apps and settings. Photos are not included.</string>
     <string name="backup_export">Export</string>
     <string name="backup_import">Import</string>
-    <plurals name="backup_exported">
-        <item quantity="one">Exported %1$d row.</item>
-        <item quantity="other">Exported %1$d rows.</item>
-    </plurals>
+    <string name="backup_export_saved">Saved as %1$s.</string>
+    <string name="backup_restore_hard_hint">"Unavailable in hard mode — a restore can't be changed by hand."</string>
     <string name="backup_export_failed">Export failed: %1$s</string>
     <string name="backup_cant_import">"Can't import: %1$s"</string>
     <string name="backup_imported">Backup imported.</string>
@@ -234,9 +232,15 @@
         <item quantity="one">"This backup has %1$d row. Everything on this phone is replaced by it. This can't be undone."</item>
         <item quantity="other">"This backup has %1$d rows. Everything on this phone is replaced by it. This can't be undone."</item>
     </plurals>
+    <plurals name="backup_replace_body_dated">
+        <item quantity="one">"This backup is from %1$s and has %2$d row. Everything on this phone is replaced by it. This can't be undone."</item>
+        <item quantity="other">"This backup is from %1$s and has %2$d rows. Everything on this phone is replaced by it. This can't be undone."</item>
+    </plurals>
     <string name="backup_replace_confirm">Replace</string>
     <string name="backup_clear_blurb">Deletes habits, tasks, history, saved minutes, blocked apps and settings from this phone.</string>
     <string name="backup_clear_button">Clear all data</string>
+    <string name="backup_clear_hard_hint">"Unavailable in hard mode — clearing can't be changed by hand."</string>
+    <string name="backup_clear_label">Type DELETE</string>
     <string name="backup_clear_title">Clear all data?</string>
     <string name="backup_clear_body">Habits, tasks, history, saved minutes, blocked apps and settings are all deleted. Type %1$s to confirm.</string>
     <string name="backup_clear_confirm">Delete everything</string>
@@ -245,11 +249,11 @@
 
     <!-- Backup file errors (shown to the user when an import is refused) -->
     <string name="backup_err_open">Could not open the file</string>
-    <string name="backup_err_not_json">Not a valid JSON file: %1$s</string>
+    <string name="backup_err_not_json">Not an Earnd backup file.</string>
     <string name="backup_err_not_backup">Not an Earnd backup</string>
     <string name="backup_err_no_format_version">Missing format version</string>
     <string name="backup_err_newer">Backup is from a newer version of Earnd</string>
-    <string name="backup_err_too_old">This backup is from an older version of earnd and cannot be restored safely.</string>
+    <string name="backup_err_too_old">This backup is from an older version of Earnd and cannot be restored safely.</string>
     <string name="backup_err_no_schema_version">Missing schema version</string>
     <string name="backup_err_no_tables">Missing tables</string>
     <string name="backup_err_table_not_list">Table %1$s is not a list</string>

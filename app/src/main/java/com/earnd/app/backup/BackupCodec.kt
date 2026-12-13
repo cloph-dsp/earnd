@@ -106,7 +106,8 @@ object BackupCodec {
     /** Parses and checks the envelope; throws [BackupFormatException] on anything unexpected. */
     fun decode(text: String): BackupData {
         val root = try { JsonParser(text).parseDocument() } catch (e: IllegalArgumentException) {
-            throw BackupFormatException(Str.get(R.string.backup_err_not_json, e.message ?: ""))
+            runCatching { android.util.Log.e("Earnd", "Backup import: not JSON", e) }
+            throw BackupFormatException(Str.get(R.string.backup_err_not_json))
         }
         if (root !is Map<*, *>) throw BackupFormatException(Str.get(R.string.backup_err_not_backup))
         if (root["format"] != FORMAT) throw BackupFormatException(Str.get(R.string.backup_err_not_backup))

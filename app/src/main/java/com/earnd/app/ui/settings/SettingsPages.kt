@@ -347,11 +347,11 @@ internal fun AppearancePage(cur: Settings, change: Change) {
 }
 
 @Composable
-internal fun BackupPage(snackbar: SnackbarHostState) {
+internal fun BackupPage(snackbar: SnackbarHostState, hardMode: Boolean) {
     SectionTitle(stringResource(R.string.settings_backup_section))
-    BackupSection(snackbar)
+    BackupSection(snackbar, hardMode)
     SectionTitle(stringResource(R.string.settings_danger_section))
-    ClearDataSection(snackbar)
+    ClearDataSection(snackbar, hardMode)
 }
 
 @Composable

@@ -221,11 +221,8 @@
     <string name="backup_blurb">Um ficheiro JSON com hábitos, tarefas, histórico, banco de tempo, apps bloqueadas e definições. As fotos não estão incluídas.</string>
     <string name="backup_export">Exportar</string>
     <string name="backup_import">Importar</string>
-    <plurals name="backup_exported">
-        <item quantity="one">%1$d linha exportada.</item>
-        <item quantity="other">%1$d linhas exportadas.</item>
-        <item quantity="many">%1$d linhas exportadas.</item>
-    </plurals>
+    <string name="backup_export_saved">Guardado como %1$s.</string>
+    <string name="backup_restore_hard_hint">Indisponível no modo rígido — repor não se faz à mão.</string>
     <string name="backup_export_failed">Falha ao exportar: %1$s</string>
     <string name="backup_cant_import">Não foi possível importar: %1$s</string>
     <string name="backup_imported">Cópia de segurança importada.</string>
@@ -236,9 +233,16 @@
         <item quantity="other">Esta cópia de segurança tem %1$d linhas. Tudo neste telemóvel é substituído por ela. Esta ação não pode ser anulada.</item>
         <item quantity="many">Esta cópia de segurança tem %1$d linhas. Tudo neste telemóvel é substituído por ela. Esta ação não pode ser anulada.</item>
     </plurals>
+    <plurals name="backup_replace_body_dated">
+        <item quantity="one">Esta cópia de segurança é de %1$s e tem %2$d linha. Tudo neste telemóvel é substituído por ela. Esta ação não pode ser anulada.</item>
+        <item quantity="other">Esta cópia de segurança é de %1$s e tem %2$d linhas. Tudo neste telemóvel é substituído por ela. Esta ação não pode ser anulada.</item>
+        <item quantity="many">Esta cópia de segurança é de %1$s e tem %2$d linhas. Tudo neste telemóvel é substituído por ela. Esta ação não pode ser anulada.</item>
+    </plurals>
     <string name="backup_replace_confirm">Substituir</string>
     <string name="backup_clear_blurb">Elimina hábitos, tarefas, histórico, minutos guardados, apps bloqueadas e definições deste telemóvel.</string>
     <string name="backup_clear_button">Eliminar todos os dados</string>
+    <string name="backup_clear_hard_hint">Indisponível no modo rígido — eliminar não se faz à mão.</string>
+    <string name="backup_clear_label">Digite DELETE</string>
     <string name="backup_clear_title">Eliminar todos os dados?</string>
     <string name="backup_clear_body">Hábitos, tarefas, histórico, minutos guardados, apps bloqueadas e definições são todos eliminados. Escrever %1$s para confirmar.</string>
     <string name="backup_clear_confirm">Eliminar tudo</string>
@@ -247,7 +251,7 @@
 
     <!-- Backup file errors (shown to the user when an import is refused) -->
     <string name="backup_err_open">Não foi possível abrir o ficheiro</string>
-    <string name="backup_err_not_json">Ficheiro JSON inválido: %1$s</string>
+    <string name="backup_err_not_json">Não é um ficheiro de cópia de segurança do Earnd.</string>
     <string name="backup_err_not_backup">Não é uma cópia de segurança do Earnd</string>
     <string name="backup_err_no_format_version">Falta a versão do formato</string>
     <string name="backup_err_newer">A cópia de segurança é de uma versão mais recente do Earnd</string>

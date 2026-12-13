@@ -54,7 +54,7 @@ class BackupCodecTest {
 
     @Test fun refusesSchemaOlderThanSeven() {
         assertEquals(
-            "This backup is from an older version of earnd and cannot be restored safely.",
+            "This backup is from an older version of Earnd and cannot be restored safely.",
             BackupCodec.validate(sample.copy(schemaVersion = 6), BackupCodec.MIN_SCHEMA, columns),
         )
     }
