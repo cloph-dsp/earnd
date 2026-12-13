@@ -266,6 +266,18 @@
   settings, required permissions say so, progress announces its step, and the
   wake gate scrolls, respects system bars, and no longer shows a start banner
   on vacation or off days.
+
+### Cycle 30 fixes (2026-12-13)
+- Home-screen widgets now roll over at midnight on their own, recurring tasks
+  advance even when the app is never opened, quantity habits show real
+  progress ("900/1000 ml") instead of 0/1, long task lists say "+N more", and
+  a failed tap no longer kills the widget until the next refresh; widget
+  taps also can't double-pay across a re-render, and a link without a tap
+  stamp never pays at all.
+- Stats stop flashing false zeros while loading, the answered row reads as
+  the percentage it is, big figures shrink instead of clipping, screen-time
+  rows add up to their headline, daily bars explain when they can't match
+  the weekly total, and an undo can no longer erase a different task's earn.
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
