@@ -91,7 +91,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private var prevKey: String? = null
     private var prevElapsed: Long? = null
     private var lastTickAdvance = 0L
-    private var lastExtraLockAt = 0L
+    private var lastExtraLockAt = elapsedNow()
     private var screenReceiver: BroadcastReceiver? = null
     private var lastAppSwitchAt = SystemClock.elapsedRealtime()
 
@@ -342,6 +342,11 @@ class GuardAccessibilityService : AccessibilityService() {
             if (!env.screenUsable) { pauseCounting(now, elapsed); return }
             // The state before this pass owns the interval just ended: a call starting now must not erase the time used before it.
             attempt { ServiceLocator.meterEngine.advance(elapsed, prevAllowed && !idleNow()) }
+            if (ServiceLocator.meterEngine.degraded()) {
+                pauseCounting(now, elapsed)
+                if (foregroundPkg == pkg) showLock(pkg, url, BlockDecision.Block(BlockCause.NO_BALANCE, null))
+                return
+            }
             prevAllowed = env.allowed
             // A broken DB must not silently turn the guard off: fail closed.
             val decision = attempt { ServiceLocator.blockPolicy.decide(pkg, url, now) }
@@ -415,8 +420,8 @@ class GuardAccessibilityService : AccessibilityService() {
         for (c in cand) {
             when (val d = ServiceLocator.blockPolicy.decide(c.pkg, null, now)) {
                 is BlockDecision.Metered -> out += c.copy(ratePct = d.ratePct)
-                is BlockDecision.Block -> if (now - lastExtraLockAt > EXTRA_LOCK_MS) {
-                    lastExtraLockAt = now
+                is BlockDecision.Block -> if (elapsedNow() - lastExtraLockAt > EXTRA_LOCK_MS) {
+                    lastExtraLockAt = elapsedNow()
                     showLock(c.pkg, null, d)
                 }
                 BlockDecision.Allow -> Unit
@@ -545,6 +550,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 if (elapsed - lastTickAdvance >= TICK_MS) {
                     lastTickAdvance = elapsed
                     attempt { ServiceLocator.meterEngine.advance(elapsed, e.allowed && !idleNow()) }
+                    if (ServiceLocator.meterEngine.degraded()) scope.launch { recheck(force = true) }
                 }
                 renderOverlay(elapsed)
             }

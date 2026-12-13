@@ -110,6 +110,10 @@ class MeterEngine(
     @Volatile private var balance = 0
     /** Raw ms seen since the last charge, recorded with the minutes those ms produced. */
     private var rawPending = 0L
+    @Volatile private var consecutiveFailures = 0
+
+    /** True after 3 straight debit failures: metering is not charging — the guard locks. */
+    fun degraded(): Boolean = consecutiveFailures >= 3
 
     /** What is being counted now, or null. */
     fun current(): MeterActive? = active
@@ -147,7 +151,10 @@ class MeterEngine(
         // whole-minute debit (meterCarry joins that tx). Process death between
         // whole minutes loses <1 virtual minute of carry — bounded by UNIT_MS,
         // same forgiveness class as MAX_STEP_MS.
-        val taken = if (step.units <= 0) 0 else debit(step.units, a.key, raw, step.carry)
+        val taken = try {
+            if (step.units <= 0) 0 else debit(step.units, a.key, raw, step.carry).also { consecutiveFailures = 0 }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+          catch (e: Throwable) { consecutiveFailures++; throw e }
         lastAt = now
         carry = step.carry
         rawPending = if (taken > 0) 0L else raw
@@ -167,7 +174,7 @@ class MeterEngine(
 
     /** Charge up to [now] and stop metering (service stopped, screen off, lock shown). */
     suspend fun stop(now: Long = elapsedNow()): Int = mutex.withLock {
-        advanceLocked(now, true).also { active = null; lastAt = now; rawPending = 0L }
+        try { advanceLocked(now, true) } finally { active = null; lastAt = now; rawPending = 0L; consecutiveFailures = 0 }
     }
 
     /** Forgets the cached carry (e.g. after a restore rewrote the persisted value); next advance/switchTo reloads it. */

@@ -248,6 +248,80 @@ class MeteringTest {
         assertEquals(listOf(90_000L), raw)
     }
 
+    @Test fun threeDebitFailuresDegrade() = runTest {
+        val e = MeterEngine({ _, _, _, _ -> throw IllegalStateException("tx failed") }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        assertFalse(e.degraded())
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        assertFalse(e.degraded())
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        assertTrue(e.degraded())
+    }
+
+    @Test fun zeroUnitAdvanceDoesNotResetFailureCount() = runTest {
+        val e = MeterEngine({ _, _, _, _ -> throw IllegalStateException("tx failed") }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now())) // 0-unit tick: no debit call, must not reset
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        assertTrue(e.degraded())
+    }
+
+    @Test fun successfulDebitResets() = runTest {
+        var fail = true
+        val e = MeterEngine({ m, _, _, _ -> if (fail) throw IllegalStateException("tx failed"); m }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        fail = false
+        clock.nowMs += 30_000
+        assertEquals(2, e.advance(clock.now())) // successful debit resets the count
+        fail = true
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        assertFalse(e.degraded())
+    }
+
+    @Test fun stopClearsActiveWhenAdvanceThrows() = runTest {
+        val e = MeterEngine({ _, _, _, _ -> throw IllegalStateException("tx failed") }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 120_000
+        var threw = false
+        try {
+            e.stop(clock.now())
+        } catch (ex: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertNull(e.current())
+        assertFalse(e.degraded())
+    }
+
+    private suspend fun assertAdvanceThrows(e: MeterEngine) {
+        var threw = false
+        try {
+            e.advance(clock.now())
+        } catch (ex: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+    }
+
     // Deleted with D9: the wall-at capture is gone — the record timestamp is TimeBank's clock
     // inside debitMetered's tx, covered by MeterRecordTxTest.debitMeteredWritesLedgerMeterAndCarryTogether.
 
