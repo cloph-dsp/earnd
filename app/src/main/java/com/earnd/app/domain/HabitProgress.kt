@@ -7,6 +7,9 @@ import com.earnd.app.data.entity.HabitEntity
 /** Highest minutes one reward may mint; a restored row may carry anything. */
 const val MAX_REWARD_MINUTES = 600
 
+/** What an "only when everything is done" day pays, flat: a whole day's habits are one reward. */
+const val ALL_DONE_BONUS_MIN = 10
+
 /**
  * Clamp at the mint invariant: restore may carry anything, so every pay path bounds here.
  * Not shared with the settings codec, which clamps a setting rather than a mint.
@@ -36,7 +39,10 @@ object HabitProgress {
     fun rewardMinutes(h: HabitEntity, s: Settings): Int =
         clampReward(h.rewardMinutes ?: s.defaultHabitRewardMin)
 
-    /** Minutes the habit is worth for a whole day (used for the "all done" lump sum). */
+    /**
+     * Minutes the habit is worth for a whole day: the per-habit price a preview shows. The "all done"
+     * lump itself is flat ([ALL_DONE_BONUS_MIN]), not a sum of these.
+     */
     fun dayValue(h: HabitEntity, s: Settings): Int =
         (rewardMinutes(h, s).toLong() * if (isQuantity(h)) 1 else required(h))
             .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()

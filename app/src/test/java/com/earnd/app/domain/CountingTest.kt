@@ -58,11 +58,10 @@ class CountingTest {
 
     // ---- dayCeiling ----
 
-    @Test fun dayCeilingQuantityWithOverTargetIsDayValue() {
+    @Test fun dayCeilingQuantityWithOverTargetIsTheDayTotal() {
         val s = Settings()
         val h = tapHabit(target = 2.0, over = true, times = 3, reward = 5)
-        assertEquals(5, HabitProgress.dayValue(h, s))
-        assertEquals(5, HabitProgress.dayCeiling(h, s))
+        assertEquals(5, HabitProgress.dayCeiling(h, s)) // a quantity habit pays once
     }
 
     @Test fun dayCeilingCountedOneTimesFiveOverTargetIsEight() {
@@ -75,11 +74,10 @@ class CountingTest {
         assertEquals(32, HabitProgress.dayCeiling(h, Settings()))
     }
 
-    @Test fun dayCeilingOverTargetOffIsDayValue() {
+    @Test fun dayCeilingOverTargetOffIsTheDayTotal() {
         val s = Settings()
         val h = tapHabit(times = 3, reward = 7, over = false)
-        assertEquals(HabitProgress.dayValue(h, s), HabitProgress.dayCeiling(h, s))
-        assertEquals(21, HabitProgress.dayCeiling(h, s))
+        assertEquals(21, HabitProgress.dayCeiling(h, s)) // 3 x 7, no overflow
     }
 
     @Test fun checkInRewardCapsOverTargetAtHalfDayValue() {

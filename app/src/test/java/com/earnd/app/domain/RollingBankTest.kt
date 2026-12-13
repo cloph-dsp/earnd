@@ -9,6 +9,7 @@ import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.utc
 import com.earnd.app.ui.settings.SettingsChanges
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,12 +36,12 @@ class RollingBankTest {
         assertEquals(24, Settings().rollingExpiryHours)
     }
 
-    @Test fun minutesExpireAfterConfiguredHours() = runTest {
+    @Test fun minutesDieAtTheDayBoundaryWhateverTheWindow() = runTest {
         earn(10, 1)
-        clock.advanceMin(24 * 60 - 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 59)) // a 24h window, but midnight comes first
         assertEquals(10, bank.balance().minutes)
-        clock.advanceMin(1)
-        assertEquals(0, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 0)) // the boundary is exclusive
+        assertEquals(0, bank.balance().minutes) // reserveMax is 0 here, so nothing is kept
     }
 
     @Test fun hoursSettingApplies() = runTest {
@@ -54,13 +55,13 @@ class RollingBankTest {
 
     @Test fun balanceReportsNextExpiry() = runTest {
         earn(10, 1)
-        val first = clock.now() + 24 * TimeBank.HOUR
+        val first = utc(LocalDateTime.of(2026, 3, 5, 0, 0))
         clock.advanceMin(60)
-        earn(5, 2)
+        earn(5, 2) // same day: same boundary, so the two lapse together
         val b = bank.balance()
         assertEquals(15, b.minutes)
         assertEquals(first, b.nextExpiryAt)
-        assertEquals(10, b.minutesExpiringNext)
+        assertEquals(15, b.minutesExpiringNext)
         assertNull(b.resetsAt)
     }
 
@@ -74,7 +75,7 @@ class RollingBankTest {
         assertEquals(8, b.minutes)
         assertEquals(8, b.minutesExpiringNext)
         clock.advanceMin(23 * 60 + 1)
-        assertEquals(8, bank.balance().minutes)
+        assertEquals(0, bank.balance().minutes) // that shared boundary was midnight
     }
 
     @Test fun partialSpendLeavesRemainderOfEntry() = runTest {
@@ -101,9 +102,9 @@ class RollingBankTest {
 
     @Test fun sessionCrossingAnExpiryKeepsItsMinutes() = runTest {
         earn(30, 1)
-        clock.advanceMin(23 * 60 + 50)
-        bank.spend(30) // runs 30 min, past the 24 h mark of the entry it drew from
-        clock.advanceMin(20)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 40))
+        bank.spend(30) // runs 30 min, past the day boundary of the entry it drew from
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
         assertEquals(0, bank.balance().minutes)
         assertNull(bank.balance().nextExpiryAt)
         assertTrue(bank.activeSession() != null)
@@ -111,13 +112,13 @@ class RollingBankTest {
 
     @Test fun earlyEndRefundsIntoSameExpiry() = runTest {
         earn(30, 1)
-        val exp = clock.now() + 24 * TimeBank.HOUR
+        val exp = utc(LocalDateTime.of(2026, 3, 5, 0, 0))
         bank.spend(30)
         clock.advanceMin(10)
         bank.endSession()
         val b = bank.balance()
         assertEquals(20, b.minutes)
-        assertEquals(exp, b.nextExpiryAt) // the refund does not buy a fresh 24 h
+        assertEquals(exp, b.nextExpiryAt) // the refund does not buy a fresh window
     }
 
     @Test fun refundLostWhenItsEntryAlreadyExpired() = runTest {
@@ -240,7 +241,8 @@ class RollingBankTest {
         earn(10, 1)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
         bank.resetIfPeriodRolled()
-        assertEquals(10, bank.balance().minutes)
+        assertEquals(0, bank.balance().minutes) // the day boundary took it, not a reset
+        assertTrue(ledger.rows.value.none { it.kind == LedgerKind.RESET })
     }
 
     @Test fun switchingToRollingIsWeakening() {

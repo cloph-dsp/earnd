@@ -646,13 +646,15 @@ class MeteringTest {
         assertNull(meter.expiresAt)
     }
 
-    @Test fun fifoMeansOldMinutesGoFirstAndNewOnesSurviveExpiry() = runTest {
+    @Test fun fifoMeansOldMinutesGoFirstAndNewOnesSurviveTheOlderLotsExpiry() = runTest {
         earn(4, 1)
-        clock.advanceMin(23 * 60)
+        clock.advanceMin(2 * 60)
         earn(6, 2)
-        bank.debitMetered(4)           // takes the old lot (about to expire)
-        clock.advanceMin(2 * 60)       // old lot would have expired by now
+        bank.debitMetered(4)           // takes the old lot
+        clock.advanceMin(2 * 60)       // the old lot's four minutes are spent, the new six are not
         assertEquals(6, bank.balance().minutes)
+        // The old row carries nothing now, so only the survivor can reach the day boundary.
+        assertEquals(listOf(0, 6), ledger.rows.value.filter { it.kind == LedgerKind.EARN_HABIT }.map { it.remaining })
     }
 
     @Test fun zeroBalanceDebitsNothingAndForgivesShortfall() = runTest {
@@ -739,12 +741,12 @@ class MeteringTest {
         assertTrue(SettingsChanges.isWeakening(old, old.copy(rollingExpiryHours = 36)))
     }
 
-    @Test fun fifteenHourExpiryApplies() = runTest {
+    @Test fun aFifteenHourWindowStillDiesAtMidnight() = runTest {
         settings.update { it.copy(rollingExpiryHours = 15) }
         earn(10, 1)
-        clock.advanceMin(15 * 60 - 1)
-        assertEquals(10, bank.balance().minutes)
-        clock.advanceMin(1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 59))
+        assertEquals(10, bank.balance().minutes) // the window has hours left, the day has minutes
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 0))
         assertEquals(0, bank.balance().minutes)
     }
 

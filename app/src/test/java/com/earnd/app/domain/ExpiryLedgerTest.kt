@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -50,11 +51,11 @@ class ExpiryLedgerTest {
     }
 
     @Test fun spendReportsMinExpiryNotFirstTouched() {
-        // lot 2 is newer (FIFO touches it last) but carries a short custom expiry (a refund lot);
-        // the refund must take the earliest expiry drawn, not the first-touched lot's.
+        // The soonest expiry is spent first; the refund must take the earliest expiry drawn, not the
+        // last-touched lot's own.
         val lots = listOf(Lot(1, 0, 500, 10), Lot(2, 10, 50, 10), Lot(3, 20, 900, 10))
         val c = ExpiryLedger.spend(lots, 20, 25)!!
-        assertEquals(mapOf(1L to 0, 2L to 0, 3L to 5), c.remaining)
+        assertEquals(mapOf(2L to 0, 1L to 0, 3L to 5), c.remaining)
         assertEquals(50L, c.firstExpiresAt)
         assertEquals(900L, c.lastExpiresAt)
     }
@@ -103,8 +104,8 @@ class ExpiryLedgerTest {
     }
 
     @Test fun undoReportsReserveTaken() {
-        // F5: the deficit (10 net - 4 unspent) lands on the reserve lot (expiry Long.MAX_VALUE).
-        val lots = listOf(lot(1, 0, 4, src = 7), Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8))
+        // F5: the deficit (10 net - 4 unspent) lands on the reserve lot.
+        val lots = listOf(lot(1, 0, 4, src = 7), Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8, kind = LedgerKind.RESERVE))
         val c = ExpiryLedger.undo(lots, 2 * h, OwnerKind.HABIT, 7, 10)
         assertEquals(mapOf(1L to 0, 9L to 2), c.remaining)
         assertEquals(6, c.reserveTaken)
@@ -113,10 +114,35 @@ class ExpiryLedgerTest {
 
     @Test fun undoReportsNoReserveTakenWhenEarnLotsCoverDeficit() {
         // Opposite branch: an ordinary lot covers the deficit, the reserve is never touched.
-        val lots = listOf(lot(1, 0, 4, src = 7), lot(2, 1, 8, src = 8), Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8))
+        val lots = listOf(lot(1, 0, 4, src = 7), lot(2, 1, 8, src = 8),
+            Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8, kind = LedgerKind.RESERVE))
         val c = ExpiryLedger.undo(lots, 2 * h, OwnerKind.HABIT, 7, 10)
         assertEquals(mapOf(1L to 0, 2L to 2), c.remaining)
         assertEquals(0, c.reserveTaken)
+    }
+
+    @Test fun reserveIsSpentAfterEveryOtherLotEvenWhenItDiesLast() {
+        // A reserve lives a week; a lot earned later still pays first.
+        val reserve = Lot(9, 0, 7 * 24 * h, 5, kind = LedgerKind.RESERVE)
+        val base = Lot(2, 5 * h, 6 * h, 5)
+        val c = ExpiryLedger.spend(listOf(reserve, base), 5 * h + 1, 5)!!
+        assertEquals(mapOf(2L to 0), c.remaining)
+    }
+
+    @Test fun nextExpiryNeverReportsTheReserve() {
+        val reserve = Lot(9, 0, 7 * 24 * h, 5, kind = LedgerKind.RESERVE)
+        assertNull(ExpiryLedger.nextExpiry(listOf(reserve), 0))
+        val base = Lot(1, 0, 24 * h, 4)
+        assertEquals(24 * h, ExpiryLedger.nextExpiry(listOf(reserve, base), 0)!!.at)
+        // A legacy reserve carrying the old Long.MAX_VALUE stamp must not become the hero's line.
+        assertNull(ExpiryLedger.nextExpiry(listOf(Lot(8, 0, Long.MAX_VALUE, 3, kind = LedgerKind.RESERVE)), 0))
+    }
+
+    @Test fun spendTakesTheSoonestExpiryBeforeTheOlderLot() {
+        val older = Lot(1, 0, 30 * h, 5) // earned first, dies later
+        val sooner = Lot(2, 1 * h, 20 * h, 5) // earned later, dies first
+        val c = ExpiryLedger.spend(listOf(older, sooner), 2 * h, 5)!!
+        assertEquals(mapOf(2L to 0), c.remaining)
     }
 
     @Test fun refundExpiry() {

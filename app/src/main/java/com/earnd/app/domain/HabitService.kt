@@ -190,8 +190,13 @@ open class HabitService(
         } else 0
         val c = draft.copy(minutesEarned = minutes)
         val saved = c.copy(id = checkIns.insert(c))
-        if (minutes > 0) bank.earn(minutes, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id)
-        if (bonus > 0) bank.earn(bonus, LedgerKind.COMEBACK, OwnerKind.HABIT, saved.id)
+        // A counted habit's overflow past the target is a bonus, not the day's work: it mints as
+        // premium, with the shorter life that keeps it from becoming next week's balance.
+        val overflow = if (!HabitProgress.isQuantity(h) && before.size >= HabitProgress.required(h)) minutes else 0
+        val baseEarned = minutes - overflow
+        if (baseEarned > 0) bank.earn(baseEarned, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id)
+        if (overflow > 0) bank.earn(overflow, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id, premium = true)
+        if (bonus > 0) bank.earn(bonus, LedgerKind.COMEBACK, OwnerKind.HABIT, saved.id, premium = true)
         val dayBonus = if (creditBank && s.rewardMode == RewardMode.ALL_DONE)
             settleDayBonus(day, s, allowPayout = day == clock.today() || !wasDone) else 0
         // The all-done window is bought by a check-in that credited the wallet; a remote check-in
@@ -215,17 +220,18 @@ open class HabitService(
         Undone(c.photoPath, owed)
     }
 
-    /** Credits or takes back the "all done" lump sum so it matches the day's state; returns what it credited. */
+    /**
+     * Credits or takes back the "all done" lump sum so it matches the day's state; returns what it
+     * credited. The lump is flat ([ALL_DONE_BONUS_MIN]) whatever the habits are worth: the
+     * completion is the reward, and a day of zero-value habits still closes.
+     */
     private suspend fun settleDayBonus(day: LocalDate, s: Settings, allowPayout: Boolean = day == clock.today()): Int {
         val source = dayBonusSource(day)
         val credited = bank.netFor(OwnerKind.HABIT, source) > 0
         val done = allDone(day)
         if (done && !credited && s.rewardMode == RewardMode.ALL_DONE && allowPayout) {
-            val total = daySummary(day).sumOf { HabitProgress.dayValue(it.habit, s) }
-            if (total > 0) {
-                bank.earn(total, LedgerKind.EARN_HABIT, OwnerKind.HABIT, source)
-                return total
-            }
+            bank.earn(ALL_DONE_BONUS_MIN, LedgerKind.EARN_HABIT, OwnerKind.HABIT, source, premium = true)
+            return ALL_DONE_BONUS_MIN
         } else if (!done && credited) {
             bank.reverse(OwnerKind.HABIT, source)
         }

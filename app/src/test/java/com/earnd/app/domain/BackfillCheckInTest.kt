@@ -12,6 +12,7 @@ import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.RewardMode
+import com.earnd.app.utc
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -179,10 +180,12 @@ class BackfillCheckInTest {
         val earns = e.ledger.rows.value.filter { it.kind == LedgerKind.EARN_HABIT }
         assertEquals(1, earns.size)
         val earn = earns.single()
-        assertEquals(12, earn.minutes)
+        assertEquals(10, earn.minutes) // the lump is flat: 5 + 7 habits still pay 10
         assertEquals(-(yesterday.toEpochDay() + 1), earn.sourceId)
         assertEquals(e.today.toEpochDay(), earn.periodKey)
-        assertEquals(e.clock.now() + 24 * TimeBank.HOUR, earn.expiresAt)
+        // A premium mint: the sooner of six hours and the day boundary.
+        assertEquals(minOf(utc(LocalDateTime.of(e.today.plusDays(1), java.time.LocalTime.MIDNIGHT)),
+            e.clock.now() + 6 * TimeBank.HOUR), earn.expiresAt)
         assertTrue(e.checkIns.rows.all { it.minutesEarned == 0 })
     }
 
@@ -199,7 +202,7 @@ class BackfillCheckInTest {
         // An extra row in an already closed day must not re-pay, even from a new day.
         e.service.checkInWithBonus(first, onDay = yesterday)
 
-        assertEquals(12, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
+        assertEquals(10, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
         assertEquals(1, e.ledger.rows.value.count { it.kind == LedgerKind.EARN_HABIT })
     }
 
@@ -216,7 +219,7 @@ class BackfillCheckInTest {
 
         assertEquals(0, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
         val undo = e.ledger.rows.value.single { it.kind == LedgerKind.UNDO }
-        assertEquals(-12, undo.minutes)
+        assertEquals(-10, undo.minutes)
         assertEquals(e.today.toEpochDay(), undo.periodKey)
     }
 
@@ -232,7 +235,7 @@ class BackfillCheckInTest {
         val overflow = e.service.checkInWithBonus(first, onDay = yesterday)
         e.service.undoCheckIn(overflow.checkIn.id)
 
-        assertEquals(12, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
+        assertEquals(10, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
         assertEquals(1, e.ledger.rows.value.count { it.kind == LedgerKind.EARN_HABIT })
         assertEquals(0, e.ledger.rows.value.count { it.kind == LedgerKind.UNDO })
     }

@@ -5,6 +5,7 @@ import com.earnd.app.FakeLedgerDao
 import com.earnd.app.FakeSessionDao
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
@@ -53,23 +54,28 @@ class TimeBankTest {
         assertEquals(SpendResult.Refused(RefuseReason.HARD_MODE), r)
     }
 
-    @Test fun dailyResetZeroesBalance() = runTest {
+    @Test fun dailyResetClosesThePeriodAndTheThirdIsKept() = runTest {
         bank.resetIfPeriodRolled()
         bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 1))
-        assertEquals(0, bank.balance().minutes)
+        // The lot died at midnight; a third of it is kept as the reserve, which is real minutes.
+        assertEquals(4, bank.balance().minutes)
         bank.resetIfPeriodRolled()
         assertEquals(LedgerKind.RESET, ledger.rows.value.last().kind)
-        assertEquals(0, ledger.rows.value.sumOf { it.minutes })
+        // Bookkeeping closes the old period: the money lives in lot remainders, not in the column sum.
+        assertEquals(0, ledger.rows.value.filter { it.kind != LedgerKind.RESERVE }.sumOf { it.minutes })
     }
 
-    @Test fun weeklyPeriodKeepsBalanceWithinWeek() = runTest {
+    @Test fun weeklyMinutesDieAtTheirOwnMidnightToo() = runTest {
         settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
         bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
-        clock.set(LocalDateTime.of(2026, 3, 8, 23, 0)) // Sunday
-        assertEquals(12, bank.balance().minutes)
-        clock.set(LocalDateTime.of(2026, 3, 9, 0, 5)) // Monday
-        assertEquals(0, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 8, 23, 0)) // Sunday: the earn is a week behind the next reset
+        assertEquals(4, bank.balance().minutes) // its day's midnight took it; a third was kept
+        clock.set(LocalDateTime.of(2026, 3, 9, 0, 5)) // Monday: the week rolled, the reserve did not
+        val b = bank.balance()
+        assertEquals(4, b.minutes)
+        assertEquals(4, b.reserve)
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 16, 0, 0)), b.resetsAt)
     }
 
     @Test fun bedtimeGraceOncePerNight() = runTest {
@@ -110,7 +116,8 @@ class TimeBankTest {
         bank.earn(3, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // exile earn keys to the live period (clamped)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // forward past K again
         bank.resetIfPeriodRolled()
-        assertEquals(8, bank.balance().minutes)
+        // 5 live + the third the day boundary kept from the exile earn (3/3) and the closed 12.
+        assertEquals(10, bank.balance().minutes)
         assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESET })
     }
 
@@ -182,29 +189,29 @@ class TimeBankTest {
         assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
     }
 
-    @Test fun drainBagRunsOncePerEpochDayAcrossOscillation() = runTest {
+    @Test fun sweepCreditsTheReserveOnceAcrossOscillation() = runTest {
         settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12) }
         bank.earn(18, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
-        clock.advanceMin(13 * 60)
+        clock.advanceMin(13 * 60) // Wed 23:00: the lot died at 22:00 and left a third
         assertEquals(6, bank.balance().reserve)
-        clock.set(LocalDateTime.of(2026, 3, 5, 9, 0)) // Thursday: ceil(6/4)=2 drained
-        assertEquals(4, bank.balance().reserve)
-        clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // back a day: no second drain, key never moves backward
-        assertEquals(4, bank.balance().reserve)
-        assertEquals(LocalDate.of(2026, 3, 5).toEpochDay().toString(), settings.rawGet("bank.bagDay"))
-        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // forward again: still no second drain for Thursday
-        assertEquals(4, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // back before the expiry: nothing to re-credit
+        assertEquals(6, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0)) // forward again: still one credit, not two
+        assertEquals(6, bank.balance().reserve)
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(LocalDateTime.of(2026, 3, 4, 23, 0).let { com.earnd.app.utc(it) }.toString(),
+            settings.rawGet("bank.bagSwept"))
     }
 
-    @Test fun earnDuringWestwardExileSurvivesReturn() = runTest {
+    @Test fun exileEarnDiesAtItsOwnDayBoundary() = runTest {
         clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // Thursday: live period
         bank.resetIfPeriodRolled()
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         clock.set(LocalDateTime.of(2026, 3, 4, 20, 0)) // westward exile: Wednesday
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
         assertEquals(40, bank.balance().minutes)
-        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0)) // back east
-        assertEquals(40, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0)) // back east: the exile earn died at its own midnight
+        assertEquals(20, bank.balance().minutes) // the 10, plus the third the 30 left behind
     }
 
     @Test fun spendDuringExileDrawsLivePeriod() = runTest {
@@ -222,6 +229,7 @@ class TimeBankTest {
     }
 
     @Test fun reverseDuringExileUndoesExileEarn() = runTest {
+        settings.rawPut("bank.earnDayBound.v1", "1") // the conversion ran in some earlier session
         clock.set(LocalDateTime.of(2026, 3, 5, 10, 0))
         bank.resetIfPeriodRolled()
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
@@ -241,10 +249,12 @@ class TimeBankTest {
         assertTrue(bank.open(30) is SpendResult.Started)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
         bank.resetIfPeriodRolled() // plants CLAMP = 03-05, the caller-dependent reproduction
-        assertEquals(0, bank.balance().minutes)
+        // The 30 unspent died at midnight and kept a third: the reserve, not a new day's balance.
+        assertEquals(10, bank.balance().minutes)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 10))
         bank.endSession()
-        assertEquals(0, bank.balance().minutes) // no phantom +10 in the new period
+        // The lot the spend drew from is gone, so the refund is gone with it: no phantom minutes.
+        assertEquals(10, bank.balance().minutes)
     }
 
     @Test fun refundDuringBackwardExileStillLands() = runTest {
@@ -262,28 +272,17 @@ class TimeBankTest {
     @Test fun refundExpiresAtLastTouchedLot() = runTest {
         // reserveMax 0 keeps the expiry-purse sweep out of the balance this test prices.
         settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
-        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // A: expires T0+24h
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // A
         clock.advanceMin(60)
-        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // B: expires T0+25h
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // B
         assertTrue(bank.open(40) is SpendResult.Started) // FIFO: all of A, 10 of B
         clock.advanceMin(1)
         bank.endSession() // refund 39
-        clock.set(LocalDateTime.of(2026, 3, 5, 10, 30)) // T0+24h30m: A's expiry passed, B's not
-        // F3: the refund lot takes the last touched lot's expiry (B), so it is still alive here.
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 30)) // still the earn day
+        // F3: the refund lot takes the last touched lot's expiry, so it is still alive here.
         assertEquals(59, bank.balance().minutes) // B remainder 20 + refund 39
-        clock.set(LocalDateTime.of(2026, 3, 5, 11, 30)) // T0+25h30m: B's expiry passed too
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 30)) // the day boundary took everything
         assertEquals(0, bank.balance().minutes)
-    }
-
-    @Test fun drainBagAppliesMissedDays() = runTest {
-        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12) }
-        bank.earn(18, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
-        clock.advanceMin(13 * 60) // Wed 23:00: expiry fills the bag, bagDay = Wednesday
-        assertEquals(6, bank.balance().reserve)
-        clock.set(LocalDateTime.of(2026, 3, 6, 9, 0)) // Friday, no activity Thursday
-        // F4: Thursday (4 days left: ceil(6/4)=2) and Friday (3 left: ceil(4/3)=2) both drain.
-        assertEquals(2, bank.balance().reserve)
-        assertEquals(LocalDate.of(2026, 3, 6).toEpochDay().toString(), settings.rawGet("bank.bagDay"))
     }
 
     @Test fun refusedSpendDoesNotEndRunningPass() = runTest {
@@ -318,8 +317,8 @@ class TimeBankTest {
         clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
         assertEquals(6, bank.balance().reserve) // a third of the 20 wasted
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 3) // src3
-        clock.set(LocalDateTime.of(2026, 3, 5, 12, 0)) // Thursday: src3 expired too
-        assertEquals(14, bank.balance().reserve) // Thursday drain 6->4, then +10 from src3
+        clock.set(LocalDateTime.of(2026, 3, 5, 12, 0)) // Thursday: src3 expired at midnight
+        assertEquals(16, bank.balance().reserve) // a third of the 20 plus a third of the 30, with carry
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // replacement minutes
         assertTrue(bank.spend(10) is SpendResult.Started)
         clock.advanceMin(10)
@@ -327,8 +326,8 @@ class TimeBankTest {
         // F5: undoing src1 needs 10 past its 20 unspent; the undo itself drains 10 from the bag,
         // so the bag-share trim (20/3=6) must not claw a second time.
         assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
-        assertEquals(4, bank.balance().reserve)
-        assertEquals(4, bank.balance().minutes)
+        assertEquals(6, bank.balance().reserve)
+        assertEquals(6, bank.balance().minutes)
         assertEquals(0, bank.balance().debt)
     }
 
@@ -417,5 +416,93 @@ class TimeBankTest {
         assertTrue(bank.open(5) is SpendResult.Started)
         clock.advanceMin(6)
         assertNull(bank.activeSession())
+    }
+
+    // ---- premium lots: six hours, or midnight, whichever comes first ----
+
+    @Test fun premiumDiesAtSixHoursDuringTheDay() = runTest {
+        bank.earn(10, LedgerKind.COMEBACK, OwnerKind.HABIT, 1, premium = true)
+        clock.advanceMin(6 * 60 - 1)
+        assertEquals(10, bank.balance().minutes)
+        clock.advanceMin(1) // 16:00 exactly
+        assertEquals(0, bank.balance().minutes)
+        assertEquals(0, bank.balance().reserve) // a comeback never feeds the purse
+    }
+
+    @Test fun premiumDiesAtMidnightInTheEvening() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 4, 22, 0))
+        bank.earn(10, LedgerKind.COMEBACK, OwnerKind.HABIT, 1, premium = true)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 59))
+        assertEquals(10, bank.balance().minutes) // not 04:00: midnight came first
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 0))
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    @Test fun baseDiesAtMidnightEvenUnderAFourteenDayWindow() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 24 * 14, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 59))
+        assertEquals(10, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 0))
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    // ---- every mode spends lots, and records the expiry it drew from ----
+
+    @Test fun spendRowCarriesTheLotExpiryInDailyMode() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(20, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 5, 0, 0)),
+            ledger.rows.value.last { it.kind == LedgerKind.SPEND }.expiresAt)
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun meterDebitsTheDayLotInDailyMode() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertEquals(4, bank.debitMetered(4))
+        assertEquals(6, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // the day ended
+        assertEquals(0, bank.debitMetered(4))
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    // ---- one-off conversion into the day-bound model ----
+
+    @Test fun conversionSalvagesAPeriodBanksBalanceAndAnnouncesTheRest() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        // As HEAD wrote it: no expiry, no remaining, money in the period sum.
+        ledger.insert(LedgerEntryEntity(at = clock.now(), kind = LedgerKind.EARN_HABIT, minutes = 30,
+            sourceKind = OwnerKind.HABIT, sourceId = 1, periodKey = LocalDate.of(2026, 3, 4).toEpochDay()))
+        val b = bank.balance()
+        assertEquals(10, b.minutes) // a third of the week's 30, the purse's own cap
+        assertEquals(10, b.reserve)
+        assertEquals("10:20", settings.rawGet(TimeBank.NOTICE_KEY))
+        assertEquals(0, ledger.sum(LocalDate.of(2026, 3, 4).toEpochDay())) // the period was closed
+    }
+
+    @Test fun conversionRunsOnceEvenAcrossRepeatedReads() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        ledger.insert(LedgerEntryEntity(at = clock.now(), kind = LedgerKind.EARN_HABIT, minutes = 30,
+            sourceKind = OwnerKind.HABIT, sourceId = 1, periodKey = LocalDate.of(2026, 3, 4).toEpochDay()))
+        bank.balance()
+        bank.balance()
+        bank.balance()
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESET })
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun conversionRunsAtTheFirstEarnTooAndDoesNotEatIt() = runTest {
+        // Nothing earned yet, a legacy period row in the live key: the first earn must convert first,
+        // then bank itself on top.
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        ledger.insert(LedgerEntryEntity(at = clock.now() - 60_000, kind = LedgerKind.EARN_HABIT, minutes = 6,
+            sourceKind = OwnerKind.HABIT, sourceId = 9, periodKey = LocalDate.of(2026, 3, 4).toEpochDay()))
+        bank.earn(4, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
+        val b = bank.balance()
+        assertEquals(2 + 4, b.minutes) // a third of the 6 is kept, and the new 4 banks on top
+        assertEquals(2, b.reserve)
     }
 }

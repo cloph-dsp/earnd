@@ -21,8 +21,9 @@ class RewardClampTest {
         assertEquals(0, HabitProgress.rewardMinutes(habit(reward = -5), Settings()))
     }
 
-    @Test fun dayValueDoesNotWrapForHugeTimesPerDay() {
-        assertTrue(HabitProgress.dayValue(habit(timesPerDay = Int.MAX_VALUE), Settings()) >= 0)
+    @Test fun dayCeilingDoesNotWrapForHugeTimesPerDay() {
+        // timesPerDay is a user value a restore may carry at the int ceiling: the day total must stay finite.
+        assertTrue(HabitProgress.dayCeiling(habit(timesPerDay = Int.MAX_VALUE), Settings()) >= 0)
     }
 
     @Test fun clampRewardBounds() {

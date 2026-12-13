@@ -1,8 +1,12 @@
 package com.earnd.app.domain
 
+import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 
-/** An earned ledger entry in rolling mode: [remaining] unspent minutes that expire at [expiresAt]. */
+/**
+ * An earned ledger entry: [remaining] unspent minutes that expire at [expiresAt]. [kind] says what
+ * minted it; a RESERVE lot is spent after every other lot whatever its expiry says.
+ */
 data class Lot(
     val id: Long,
     val at: Long,
@@ -10,6 +14,7 @@ data class Lot(
     val remaining: Int,
     val sourceKind: OwnerKind? = null,
     val sourceId: Long? = null,
+    val kind: LedgerKind? = null,
 )
 
 /** Minutes that lapse together at [at] (grouped to the minute). */
@@ -20,20 +25,24 @@ data class LotChanges(val remaining: Map<Long, Int>, val lastExpiresAt: Long? = 
                       val firstExpiresAt: Long? = null, val reserveTaken: Int = 0)
 
 /**
- * Pure rolling-expiry arithmetic. A lot counts while `expiresAt > now`; spending consumes the oldest
- * (earliest [Lot.at], then id) unexpired lots first.
+ * Pure expiry arithmetic. A lot counts while `expiresAt > now`. Spending consumes the reserve last,
+ * then the soonest expiry, then the oldest, then the lowest id.
  */
 object ExpiryLedger {
     private const val MINUTE = 60_000L
 
-    private fun live(lots: List<Lot>, now: Long) =
-        lots.filter { it.remaining > 0 && it.expiresAt > now }.sortedWith(compareBy({ it.at }, { it.id }))
+    private fun isReserve(lot: Lot) = lot.kind == LedgerKind.RESERVE
+
+    private fun live(lots: List<Lot>, now: Long) = lots
+        .filter { it.remaining > 0 && it.expiresAt > now }
+        .sortedWith(compareBy({ isReserve(it) }, { it.expiresAt }, { it.at }, { it.id }))
 
     fun balance(lots: List<Lot>, now: Long): Int = live(lots, now).sumOf { it.remaining }
 
     /** The soonest expiry and how many minutes lapse within that same minute, or null if nothing is banked. */
     fun nextExpiry(lots: List<Lot>, now: Long): NextExpiry? {
-        val l = live(lots, now).filter { it.expiresAt != Long.MAX_VALUE }
+        // The reserve is never reported: its expiry is housekeeping, not the hero's countdown.
+        val l = live(lots, now).filter { !isReserve(it) && it.expiresAt != Long.MAX_VALUE }
         val first = l.minOfOrNull { it.expiresAt } ?: return null
         val bucket = first / MINUTE
         return NextExpiry(first, l.filter { it.expiresAt / MINUTE == bucket }.sumOf { it.remaining })
@@ -61,7 +70,7 @@ object ExpiryLedger {
 
     /**
      * Undo of a source that netted [net] minutes. The source's own unspent minutes are removed; whatever part
-     * of [net] was already spent comes off the other lots (oldest first), never taking the balance below zero;
+     * of [net] was already spent comes off the other lots (reserve last), never taking the balance below zero;
      * what even they cannot cover is returned as [LotChanges.uncovered], a debt that future earnings pay down.
      * Expired unspent minutes of the source are simply gone and cost nothing.
      */
@@ -79,7 +88,7 @@ object ExpiryLedger {
             val take = minOf(deficit, lot.remaining)
             changes[lot.id] = lot.remaining - take
             deficit -= take
-            if (lot.expiresAt == Long.MAX_VALUE) reserveTaken += take
+            if (isReserve(lot)) reserveTaken += take
         }
         return LotChanges(changes, uncovered = deficit, reserveTaken = reserveTaken)
     }

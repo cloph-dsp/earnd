@@ -33,18 +33,30 @@ interface LedgerDao {
     @Query("SELECT * FROM ledger WHERE sourceKind = :kind AND sourceId = :id ORDER BY at")
     suspend fun forSource(kind: OwnerKind, id: Long): List<LedgerEntryEntity>
 
-    /** Earned entries that still have unspent minutes and have not expired at [now], oldest first. */
-    @Query("SELECT * FROM ledger WHERE expiresAt IS NOT NULL AND remaining > 0 AND expiresAt > :now ORDER BY at, id")
+    /** Earned entries that still have unspent minutes and have not expired at [now], soonest expiry first. */
+    @Query("SELECT * FROM ledger WHERE expiresAt IS NOT NULL AND remaining > 0 AND expiresAt > :now " +
+        "AND kind != 'RESERVE' ORDER BY expiresAt, at, id")
     suspend fun unexpiredLots(now: Long): List<LedgerEntryEntity>
 
-    /** Minutes kept back from expiry: a reserved lot has no expiry and is spent after every other lot. */
-    @Query("SELECT * FROM ledger WHERE kind = 'RESERVE' AND remaining > 0")
-    suspend fun reserveLots(): List<LedgerEntryEntity>
+    /** Minutes kept back from expiry: a reserved lot is spent after every other lot and lives 7 days. */
+    @Query("SELECT * FROM ledger WHERE kind = 'RESERVE' AND remaining > 0 " +
+        "AND (expiresAt IS NULL OR expiresAt > :now) ORDER BY expiresAt, at, id")
+    suspend fun reserveLots(now: Long): List<LedgerEntryEntity>
 
     /** Lots whose window closed after [after] and no later than [now]: what the reserve may keep, once each. */
     @Query("SELECT * FROM ledger WHERE expiresAt IS NOT NULL AND remaining > 0 AND expiresAt > :after " +
-        "AND expiresAt <= :now ORDER BY expiresAt, id")
+        "AND expiresAt <= :now AND kind != 'RESERVE' ORDER BY expiresAt, id")
     suspend fun expiredBetween(after: Long, now: Long): List<LedgerEntryEntity>
+
+    /** Pulls every live lot's expiry back to [midnight] (mode transition into the day-bound world). */
+    @Query("UPDATE ledger SET expiresAt = :midnight WHERE expiresAt IS NOT NULL AND expiresAt > :midnight " +
+        "AND remaining > 0 AND kind != 'RESERVE'")
+    suspend fun clampExpiries(midnight: Long)
+
+    /** Dates every live reserve lot at [stamp]: a reserve's life starts now, whenever it was kept. */
+    @Query("UPDATE ledger SET expiresAt = :stamp WHERE kind = 'RESERVE' AND remaining > 0 " +
+        "AND (expiresAt IS NULL OR expiresAt > :stamp)")
+    suspend fun stampReserveExpiries(stamp: Long)
 
     @Query("UPDATE ledger SET remaining = :remaining WHERE id = :id")
     suspend fun setRemaining(id: Long, remaining: Int)

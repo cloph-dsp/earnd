@@ -187,18 +187,15 @@ class CreditTest {
         assertEquals(28, bank.balance().minutes)
     }
 
-    @Test fun aNegativeCarryDoesNotGrowTheDebt() = kotlinx.coroutines.runBlocking {
+    @Test fun aUndoOfSpentMinutesLeavesDebtInEveryMode() = kotlinx.coroutines.runBlocking {
         val (bank, settings) = env()
-        bank.open(15)
-        clock.advanceMin(16) // the pass expires: no refund, the debt stays
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         bank.open(10) // spends the daily 10
-        bank.reverse(OwnerKind.HABIT, 1) // leaves the day at -10
-        assertEquals(15, bank.balance().debt)
-        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        // Unified reverse: minutes already spent come back as debt, whichever mode the bank resets on.
+        assertEquals(10, bank.reverse(OwnerKind.HABIT, 1))
+        assertEquals(10, bank.balance().debt)
         assertEquals(0, bank.balance().minutes)
-        assertEquals(15, bank.balance().debt) // a negative carry cannot add to the debt
         assertEquals(0, bank.balance().credit)
     }
 

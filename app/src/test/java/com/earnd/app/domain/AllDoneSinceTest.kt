@@ -226,7 +226,7 @@ class AllDoneSinceTest {
         assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 0)).toString(), anchorRow(today))
     }
 
-    @Test fun zeroRewardAllDoneDayPinsNothing() = runTest {
+    @Test fun zeroRewardAllDoneDayStillPaysTheFlatLump() = runTest {
         settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
         val a = habits.upsert(HabitEntity(name = "Meds", iconKey = "check", colorArgb = 0, rewardMinutes = 0,
             anchorEpochDay = LocalDate.of(2026, 3, 1).toEpochDay(), createdAt = clock.now()))
@@ -236,9 +236,11 @@ class AllDoneSinceTest {
         clock.advanceMin(5)
         service.checkIn(b)
 
-        // Complete but worth 0: the lump paid nothing, so pin and walk must both stay silent (L3).
-        assertNull(service.allDoneSince(today))
-        assertNull(anchorRow(today))
+        // The lump is flat whatever the habits are worth, so a complete zero-value day still pays and
+        // buys its window (deliberate: closing the day is the reward).
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 5)), service.allDoneSince(today))
+        assertEquals(utc(LocalDateTime.of(2026, 3, 4, 10, 5)).toString(), anchorRow(today))
+        assertEquals(ALL_DONE_BONUS_MIN, 10)
     }
 
     @Test fun localAllDoneCompletionBuysTheWindow() = runTest {

@@ -5,6 +5,7 @@ import com.earnd.app.FakeLedgerDao
 import com.earnd.app.FakeSessionDao
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
@@ -12,24 +13,23 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 /**
- * The reserve: minutes that would expire are kept at 1 in 3, capped by the last week's earnings,
- * and drain to nothing by the last day of the user's week. It is a return on a good week, not a gift.
+ * The reserve: minutes that would expire are kept at 1 in 3, capped by the last week's earnings, and
+ * live seven days from the moment they are kept. It is a return on a good week, not a gift — and a
+ * premium mint (a comeback, the day's lump, an overflow) never feeds it.
  */
 class ReserveTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0)) // a Wednesday
 
-    private fun env(weekStartsOn: DayOfWeek = DayOfWeek.MONDAY): Triple<TimeBank, SettingsRepository, FakeLedgerDao> {
+    private fun env(): Triple<TimeBank, SettingsRepository, FakeLedgerDao> {
         val dao = FakeSettingDao().apply {
             rows.value = mapOf(
                 "s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString(),
                 // The phone runs the 12h window; the default 24h would outlast every test below.
                 "s.rollingExpiryHours" to "12",
-                "s.weekStartsOn" to weekStartsOn.name,
             )
         }
         val settings = SettingsRepository(dao, clock)
@@ -37,7 +37,11 @@ class ReserveTest {
         return Triple(TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus()), settings, ledger)
     }
 
-    private suspend fun TimeBank.earn(m: Int, src: Long) = earn(m, LedgerKind.EARN_HABIT, OwnerKind.HABIT, src)
+    private suspend fun TimeBank.earn(m: Int, src: Long, premium: Boolean = false) =
+        earn(m, LedgerKind.EARN_HABIT, OwnerKind.HABIT, src, premium)
+
+    private suspend fun reserveRows(ledger: FakeLedgerDao) =
+        ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }
 
     @Test fun wastedMinutesAreKeptAtOneInThree() = runTest {
         val (bank, _) = env()
@@ -65,18 +69,19 @@ class ReserveTest {
         assertEquals(4, bank.balance().reserve)
     }
 
-    @Test fun thePurseDrainsToNothingBySunday() = runTest {
-        val (bank, _) = env() // Wednesday
-        bank.earn(60, 1)
-        clock.advanceMin(13 * 60)
-        assertEquals(15, bank.balance().reserve)
-        val left = mutableListOf<Int>()
-        repeat(7) {
-            clock.advanceMin(24 * 60)
-            left += bank.balance().reserve
-        }
-        // A quarter off on Thursday, then a third off the rest, doubling as the week ends.
-        assertEquals(listOf(11, 7, 3, 0, 0, 0, 0), left)
+    @Test fun aReserveLotLivesSevenDaysAndThenIsGone() = runTest {
+        val (bank, _, ledger) = env()
+        bank.earn(30, 1)
+        clock.advanceMin(13 * 60) // Wed 23:00: the purse is kept
+        assertEquals(10, bank.balance().reserve)
+        val kept = reserveRows(ledger).single()
+        assertEquals(clock.now() + 7 * 24 * 60 * 60_000L, kept.expiresAt)
+        clock.advanceMin(2 * 24 * 60) // two days on: still kept, well short of the week
+        assertEquals(10, bank.balance().reserve)
+        clock.advanceMin(5 * 24 * 60 + 1) // exactly seven days after it was kept: gone
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.balance().minutes)
+        assertEquals(1, reserveRows(ledger).size) // a reserve never salvages itself
     }
 
     @Test fun thePurseIsSpentAfterEverythingElse() = runTest {
@@ -103,56 +108,75 @@ class ReserveTest {
         assertEquals(5, bank.balance().minutes)
     }
 
-    @Test fun otherPeriodsHaveNoPurse() = runTest {
+    @Test fun everyResetModeKeepsAPurse() = runTest {
         val (bank, settings) = env()
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
         bank.earn(30, 1)
-        clock.advanceMin(13 * 60)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // the lot died at midnight
+        assertEquals(10, bank.balance().reserve)
+        settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
+        // The flip carries it as one lot, which loses its reserve identity (accepted: the carry
+        // conflates where the minutes came from); the minutes themselves survive.
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun aComebackNeverFillsThePurse() = runTest {
+        val (bank, _) = env()
+        bank.earn(10, LedgerKind.COMEBACK, OwnerKind.HABIT, 1, premium = true)
+        clock.advanceMin(7 * 60) // past the 6h premium window
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    @Test fun theDayLumpNeverFillsThePurse() = runTest {
+        val (bank, _) = env()
+        bank.earn(ALL_DONE_BONUS_MIN, LedgerKind.EARN_HABIT, OwnerKind.HABIT, TimeBank.PERIOD_CARRY_SOURCE_ID * 5,
+            premium = true)
+        clock.advanceMin(7 * 60)
         assertEquals(0, bank.balance().reserve)
     }
 
-    @Test fun daysLeftInWeekCountsToday() {
-        val monday = LocalDate.of(2026, 3, 2)
-        val saturday = LocalDate.of(2026, 3, 7)
-        val sunday = LocalDate.of(2026, 3, 8)
-        // Plan examples: MONDAY week Monday 7, Sunday 1; SUNDAY week Sunday 7, Saturday 1.
-        assertEquals(7, Periods.daysLeftInWeek(monday, DayOfWeek.MONDAY))
-        assertEquals(1, Periods.daysLeftInWeek(sunday, DayOfWeek.MONDAY))
-        assertEquals(7, Periods.daysLeftInWeek(sunday, DayOfWeek.SUNDAY))
-        assertEquals(1, Periods.daysLeftInWeek(saturday, DayOfWeek.SUNDAY))
-        // ...and the one place the two weeks disagree.
-        assertEquals(2, Periods.daysLeftInWeek(saturday, DayOfWeek.MONDAY))
-    }
-
-    @Test fun thePurseEmptiesOnTheLastDayOfTheUsersWeek() = runTest {
-        val (bank, _) = env(DayOfWeek.MONDAY) // Wednesday
-        bank.earn(18, 1)
-        clock.advanceMin(13 * 60)
-        assertEquals(6, bank.balance().reserve) // expiry fills the bag
-        clock.set(LocalDateTime.of(2026, 3, 8, 9, 0)) // Sunday 09:00: the last day of a Monday week
-        // One day left: the whole bag goes.
+    @Test fun overflowNeverFillsThePurse() = runTest {
+        val (bank, _, ledger) = env()
+        bank.earn(5, 1) // the target
+        bank.earn(3, 1, premium = true) // the overflow
+        clock.advanceMin(7 * 60) // the overflow is gone, the base lives until midnight
+        assertEquals(5, bank.balance().minutes)
         assertEquals(0, bank.balance().reserve)
-    }
-
-    @Test fun aSundayWeekBagEmptiesOnTheAbsentSaturday() = runTest {
-        val (bank, _) = env(DayOfWeek.SUNDAY) // Wednesday
-        bank.earn(18, 1)
-        clock.advanceMin(13 * 60)
-        assertEquals(6, bank.balance().reserve)
-        clock.set(LocalDateTime.of(2026, 3, 8, 9, 0)) // Sunday 09:00: the first day of a Sunday week
-        // F4: the missed Saturday was the old week's last day (1 day left), so the bag emptied
-        // then even though nobody opened the app that day.
-        assertEquals(0, bank.balance().reserve)
-    }
-
-    @Test fun thePurseKeepsItsShareWhenTheWeekHasMoreDaysLeft() = runTest {
-        val (bank, _) = env(DayOfWeek.MONDAY) // Wednesday
-        bank.earn(18, 1)
-        clock.advanceMin(13 * 60)
-        assertEquals(6, bank.balance().reserve)
-        clock.set(LocalDateTime.of(2026, 3, 7, 9, 0)) // Saturday 09:00: two days left
-        // F4: Thursday (ceil(6/4)=2), Friday (ceil(4/3)=2) and Saturday (ceil(2/2)=1) all drain.
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // the base died too: its third is kept (5/3 = 1)
         assertEquals(1, bank.balance().reserve)
+        assertTrue(reserveRows(ledger).isNotEmpty())
+    }
+
+    @Test fun eveningPremiumIsIndistinguishableAndKeepsItsThird() = runTest {
+        // Accepted edge: at 23:00 a premium stamp lands on midnight, the same stamp a base lot gets,
+        // so the purse cannot tell it apart and keeps its third.
+        val (bank, _) = env()
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
+        bank.earn(30, 1, premium = true)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        assertEquals(10, bank.balance().reserve) // a third of 30, and the week's net is that same 10
+    }
+
+    @Test fun daytimeBaseUnderASixHourWindowLooksPremiumAndLosesItsThird() = runTest {
+        // Accepted edge: with a 6h expiry a daylight base lot is stamped exactly like a premium one,
+        // so it does not salvage.
+        val (bank, settings) = env()
+        settings.update { it.copy(rollingExpiryHours = 6) }
+        bank.earn(30, 1)
+        clock.advanceMin(7 * 60) // 17:00: the lot died at 16:00
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    @Test fun thePurseIsTrimmedToTheCapWhenTheSettingShrinks() = runTest {
+        val (bank, settings) = env()
+        bank.earn(60, 1)
+        clock.advanceMin(13 * 60)
+        assertEquals(15, bank.balance().reserve)
+        settings.update { it.copy(reserveMax = 5) }
+        assertEquals(5, bank.balance().reserve)
+        assertEquals(5, bank.balance().minutes)
     }
 
     @Test fun reversingAnEarnEmptiesThePurse() = runTest {
@@ -165,7 +189,7 @@ class ReserveTest {
         val b = bank.balance()
         assertEquals(0, b.reserve)
         assertEquals(0, b.minutes)
-        assertEquals(0, ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }.sumOf { it.remaining })
+        assertEquals(0, reserveRows(ledger).sumOf { it.remaining })
     }
 
     @Test fun undoOfExpiredEarnClawsBagShareImmediatelyMultiEarn() = runTest {
@@ -178,6 +202,16 @@ class ReserveTest {
         val b = bank.balance()
         assertEquals(0, b.reserve)
         assertEquals(30, b.minutes)
+    }
+
+    @Test fun undoingAPremiumEarnClawsNothingFromThePurse() = runTest {
+        val (bank, _) = env()
+        bank.earn(30, 1, premium = true)
+        clock.advanceMin(7 * 60) // the premium lot died and fed the purse nothing
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.balance().minutes)
     }
 
     @Test fun undoingAnOldEarnLeavesNoNegativeCapacity() = runTest {
@@ -203,7 +237,7 @@ class ReserveTest {
         // D11a: the watermark is NOT reset. expiredBetween stays empty while now < after,
         // so nothing is re-swept and nothing is credited until wall time catches up.
         assertEquals(0, bank.balance().reserve)
-        assertEquals(0, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(0, reserveRows(ledger).size)
         assertEquals(futureWatermark.toString(), settings.rawGet("bank.bagSwept"))
         clock.advanceMin(23 * 60) // still short of the watermark: the purse stays stalled
         assertEquals(0, bank.balance().reserve)
@@ -212,7 +246,7 @@ class ReserveTest {
         bank.earn(30, 2)
         clock.advanceMin(13 * 60)
         assertEquals(10, bank.balance().reserve)
-        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(1, reserveRows(ledger).size)
         assertEquals(clock.now().toString(), settings.rawGet("bank.bagSwept"))
     }
 
@@ -224,9 +258,41 @@ class ReserveTest {
         bank.earn(30, 2)
         clock.advanceMin(13 * 60)
         bank.balance()
-        assertEquals(2, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(2, reserveRows(ledger).size)
         // A third read with nothing newly expired must not add a row.
         bank.balance()
-        assertEquals(2, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+        assertEquals(2, reserveRows(ledger).size)
+    }
+
+    @Test fun conversionPullsALegacyRollingLotBackToMidnightAndDatesTheReserve() = runTest {
+        // A bank that was rolling at HEAD: a fourteen-day lot, and a reserve with no expiry at all.
+        val (bank, settings, ledger) = env()
+        ledger.insert(LedgerEntryEntity(at = clock.now(), kind = LedgerKind.EARN_HABIT, minutes = 40,
+            sourceKind = OwnerKind.HABIT, sourceId = 1, periodKey = LocalDate.of(2026, 3, 4).toEpochDay(),
+            expiresAt = clock.now() + 336 * TimeBank.HOUR, remaining = 40))
+        ledger.insert(LedgerEntryEntity(at = clock.now(), kind = LedgerKind.RESERVE, minutes = 9,
+            periodKey = 0, remaining = 9))
+        val b = bank.balance()
+        assertEquals(49, b.minutes) // moving day keeps every minute
+        assertEquals(9, b.reserve)
+        val rows = ledger.rows.value
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 5, 0, 0)),
+            rows.first { it.kind == LedgerKind.EARN_HABIT }.expiresAt)
+        assertEquals(clock.now() + 7 * 24 * TimeBank.HOUR, rows.first { it.kind == LedgerKind.RESERVE }.expiresAt)
+        assertEquals("1", settings.rawGet("bank.earnDayBound.v1"))
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        assertEquals(13, bank.balance().reserve) // 9 + a third of the 40
+    }
+
+    @Test fun aCraftedNullDatedReserveStaysVisible() = runTest {
+        // A restore from before the conversion may carry a reserve row with no expiry: it must stay
+        // visible (and spendable) rather than vanish, until something stamps it.
+        val (bank, settings, ledger) = env()
+        settings.rawPut("bank.earnDayBound.v1", "1")
+        bank.earn(30, 2) // the week's earning the purse is sized from
+        ledger.insert(LedgerEntryEntity(at = clock.now(), kind = LedgerKind.RESERVE, minutes = 7,
+            periodKey = 0, remaining = 7))
+        assertEquals(7, bank.balance().reserve)
+        assertEquals(37, bank.balance().minutes)
     }
 }

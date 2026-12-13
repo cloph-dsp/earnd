@@ -34,7 +34,9 @@ class TimeBankAtomicityTest {
         override fun observeSum(periodKey: Long) = inner.observeSum(periodKey)
         override suspend fun sum(periodKey: Long): Int {
             yield()
-            val v = synchronized(lock) { inner.rows.value.filter { it.periodKey == periodKey }.sumOf { it.minutes } }
+            val v = synchronized(lock) {
+                inner.rows.value.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes }
+            }
             yield()
             return v
         }
@@ -42,8 +44,10 @@ class TimeBankAtomicityTest {
         override suspend fun netEarnedSince(since: Long) = inner.netEarnedSince(since)
         override suspend fun netTaskAll(kind: OwnerKind, id: Long) = inner.netTaskAll(kind, id)
         override suspend fun netAllForTasks(ids: List<Long>) = inner.netAllForTasks(ids)
-        override suspend fun reserveLots() = inner.reserveLots()
+        override suspend fun reserveLots(now: Long) = inner.reserveLots(now)
         override suspend fun expiredBetween(after: Long, now: Long) = inner.expiredBetween(after, now)
+        override suspend fun clampExpiries(midnight: Long) = inner.clampExpiries(midnight)
+        override suspend fun stampReserveExpiries(stamp: Long) = inner.stampReserveExpiries(stamp)
         override suspend fun setRemaining(id: Long, remaining: Int) = inner.setRemaining(id, remaining)
         override suspend fun lastSpend() = inner.lastSpend()
         override suspend fun insert(e: LedgerEntryEntity): Long = synchronized(lock) {
@@ -86,13 +90,13 @@ class TimeBankAtomicityTest {
         clock.set(LocalDateTime.of(2026, 3, 4, 10, 0))
         bank.resetIfPeriodRolled()
         bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
-        assertEquals(12, bank.balance().minutes)
+        assertEquals(14, bank.balance().minutes) // the 12 plus the third the Monday lot left behind
         settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
-        assertEquals(12, bank.balance().minutes)
+        assertEquals(14, bank.balance().minutes)
         assertEquals(utc(LocalDateTime.of(2026, 3, 9, 0, 0)), bank.balance().resetsAt)
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
-        assertEquals(12, bank.balance().minutes)
+        assertEquals(14, bank.balance().minutes)
         bank.resetIfPeriodRolled()
-        assertEquals(12, bank.balance().minutes)
+        assertEquals(14, bank.balance().minutes)
     }
 }

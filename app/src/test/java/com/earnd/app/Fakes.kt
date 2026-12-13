@@ -44,10 +44,25 @@ class FakeLedgerDao : LedgerDao {
         .filter { it.sourceKind == OwnerKind.TASK && it.sourceId != null && it.sourceId in ids && it.kind in setOf(LedgerKind.EARN_TASK, LedgerKind.UNDO) }
         .groupBy { it.sourceId!! }
         .map { (id, l) -> TaskNet(id, l.sumOf { it.minutes }) }
-    override suspend fun reserveLots() = rows.value.filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 }
+    override suspend fun reserveLots(now: Long) = rows.value
+        .filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 && (it.expiresAt == null || it.expiresAt!! > now) }
+        .sortedWith(compareBy({ it.expiresAt ?: Long.MIN_VALUE }, { it.at }, { it.id }))
     override suspend fun expiredBetween(after: Long, now: Long) = rows.value
-        .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now }
+        .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now &&
+            it.kind != LedgerKind.RESERVE }
         .sortedWith(compareBy({ it.expiresAt }, { it.id }))
+    override suspend fun clampExpiries(midnight: Long) {
+        rows.value = rows.value.map {
+            if (it.expiresAt != null && it.expiresAt!! > midnight && it.remaining > 0 && it.kind != LedgerKind.RESERVE)
+                it.copy(expiresAt = midnight) else it
+        }
+    }
+    override suspend fun stampReserveExpiries(stamp: Long) {
+        rows.value = rows.value.map {
+            if (it.kind == LedgerKind.RESERVE && it.remaining > 0 && (it.expiresAt == null || it.expiresAt!! > stamp))
+                it.copy(expiresAt = stamp) else it
+        }
+    }
     override suspend fun insert(e: LedgerEntryEntity): Long {
         val id = (rows.value.maxOfOrNull { it.id } ?: 0L) + 1L
         rows.value = rows.value + e.copy(id = id)
@@ -57,7 +72,8 @@ class FakeLedgerDao : LedgerDao {
         rows.value.filter { it.sourceKind == kind && it.sourceId == id }
             .sortedWith(compareBy({ it.at }, { it.id }))
     override suspend fun unexpiredLots(now: Long) = rows.value
-        .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > now }.sortedWith(compareBy({ it.at }, { it.id }))
+        .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > now && it.kind != LedgerKind.RESERVE }
+        .sortedWith(compareBy({ it.expiresAt }, { it.at }, { it.id }))
     override suspend fun setRemaining(id: Long, remaining: Int) {
         rows.value = rows.value.map { if (it.id == id) it.copy(remaining = remaining) else it }
     }

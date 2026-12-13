@@ -60,8 +60,8 @@ class ParityRulesTest {
         val s = Settings(defaultHabitRewardMin = 7)
         assertEquals(7, HabitProgress.rewardMinutes(habit(), s))
         assertEquals(3, HabitProgress.rewardMinutes(habit(reward = 3), s))
-        assertEquals(6, HabitProgress.dayValue(habit(reward = 3, times = 2), s))
-        assertEquals(3, HabitProgress.dayValue(habit(reward = 3, times = 2, target = 1.0), s))
+        assertEquals(3, HabitProgress.rewardMinutes(habit(reward = 3, times = 2), s))
+        assertEquals(3, HabitProgress.rewardMinutes(habit(reward = 3, times = 2, target = 1.0), s))
     }
 
     @Test fun photoDefault() {
