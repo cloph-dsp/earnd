@@ -298,4 +298,8 @@
     <string name="habit_alarm_relative_needs_gate">Este hábito estava definido para lembrar depois de começares o dia. Com o gate de acordar desligado, lembra à hora do relógio.</string>
     <string name="habits_wake_offset_now">Logo a seguir</string>
     <string name="habits_wake_offset_min">%1$d min depois</string>
+    <string name="habits_bonus_hint_all_done">No modo tudo feito, este hábito conta para fechar o dia.</string>
+    <string name="habits_timed_beats_photo">Com um temporizador ou cronómetro ligado, o registo começa o temporizador em vez da câmara.</string>
+    <string name="habits_check_value">Verifica este valor</string>
+    <string name="habits_colour_option">Cor %1$d</string>
 </resources>

@@ -293,4 +293,8 @@
     <string name="habit_alarm_relative_needs_gate">This habit was set to remind after you start the day. With the wake-up gate off it reminds at the clock time.</string>
     <string name="habits_wake_offset_now">Right after</string>
     <string name="habits_wake_offset_min">%1$d min after</string>
+    <string name="habits_bonus_hint_all_done">In all-done mode this habit counts toward closing the day.</string>
+    <string name="habits_timed_beats_photo">A timer or stopwatch is on, so check-in starts the timer instead of the camera.</string>
+    <string name="habits_check_value">Check this value</string>
+    <string name="habits_colour_option">Colour %1$d</string>
 </resources>

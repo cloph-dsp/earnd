@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.HabitEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -11,8 +12,11 @@ import org.junit.Test
 class CountingTest {
     // ---- tapAllowed ----
 
-    private fun tapHabit(target: Double? = null, over: Boolean = true) = HabitEntity(
+    private fun tapHabit(
+        target: Double? = null, over: Boolean = true, times: Int = 1, reward: Int? = null,
+    ) = HabitEntity(
         name = "h", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+        timesPerDay = times, rewardMinutes = reward,
         targetQuantity = target, overTargetReward = over,
     )
 
@@ -48,6 +52,37 @@ class CountingTest {
         val day = tapDay(tapHabit(over = false), done = 1, required = 1)
         assertFalse(HabitProgress.tapAllowed(day, true))
         assertFalse(HabitProgress.tapAllowed(day, false))
+    }
+
+    // ---- dayCeiling ----
+
+    @Test fun dayCeilingQuantityWithOverTargetIsDayValue() {
+        val s = Settings()
+        val h = tapHabit(target = 2.0, over = true, times = 3, reward = 5)
+        assertEquals(5, HabitProgress.dayValue(h, s))
+        assertEquals(5, HabitProgress.dayCeiling(h, s))
+    }
+
+    @Test fun dayCeilingCountedOneTimesFiveOverTargetIsEight() {
+        val h = tapHabit(times = 1) // default reward 5: 5 + (5 + 1) / 2
+        assertEquals(8, HabitProgress.dayCeiling(h, Settings()))
+    }
+
+    @Test fun dayCeilingCountedThreeTimesSevenOverTargetIs32() {
+        val h = tapHabit(times = 3, reward = 7) // 21 + (21 + 1) / 2
+        assertEquals(32, HabitProgress.dayCeiling(h, Settings()))
+    }
+
+    @Test fun dayCeilingOverTargetOffIsDayValue() {
+        val s = Settings()
+        val h = tapHabit(times = 3, reward = 7, over = false)
+        assertEquals(HabitProgress.dayValue(h, s), HabitProgress.dayCeiling(h, s))
+        assertEquals(21, HabitProgress.dayCeiling(h, s))
+    }
+
+    @Test fun dayCeilingExplicitPerRepricesTheBase() {
+        val h = tapHabit(times = 2) // timed best option pays 20 a check-in: 40 + (40 + 1) / 2
+        assertEquals(60, HabitProgress.dayCeiling(h, Settings(), perCheckIn = 20))
     }
 
     // ---- zero prediction ----

@@ -42,6 +42,19 @@ object HabitProgress {
             .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 
     /**
+     * Most one day can pay for [h]. Counted habits pay the target in full ([required] x
+     * per-check-in), then overflow up to the [checkInReward] cap `(required * per + 1) / 2`;
+     * quantity habits pay once and over-target-off pays no overflow, so both stop at [dayValue].
+     * An explicit [perCheckIn] (a timed habit's best option) reprices the base too: [dayValue]
+     * is priced at [rewardMinutes], not at a timed option's reward.
+     */
+    fun dayCeiling(h: HabitEntity, s: Settings, perCheckIn: Int = rewardMinutes(h, s)): Int {
+        if (isQuantity(h) || !h.overTargetReward) return dayValue(h, s)
+        val base = perCheckIn.toLong() * required(h)
+        return (base + (base + 1) / 2).coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /**
      * Whether a new check-in earns, given the day's check-ins before it and after it.
      * Counted habits always earn (`timesPerDay` is a target, not a cap; see [checkInReward] for the
      * overflow cap); quantity habits earn once, on reaching the target.

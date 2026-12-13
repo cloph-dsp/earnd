@@ -20,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +57,7 @@ import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.DaySegment
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.domain.HabitSchedule
 import com.earnd.app.domain.RRule
@@ -190,15 +195,22 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             }
         }
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            HabitLook.colors.forEach { c ->
+            HabitLook.colors.forEachIndexed { index, c ->
                 // 48dp touch target around the 28dp visual, as QuietChip does.
+                val colourLabel = stringResource(R.string.habits_colour_option, index + 1)
                 Box(
-                    Modifier.minimumInteractiveComponentSize().clickable { set(h.copy(colorArgb = c)) },
+                    Modifier.minimumInteractiveComponentSize()
+                        .selectable(selected = c == h.colorArgb, role = Role.RadioButton) { set(h.copy(colorArgb = c)) }
+                        .semantics { contentDescription = colourLabel },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         Modifier.size(28.dp).background(Color(c), RectangleShape)
-                            .then(if (c == h.colorArgb) Modifier.border(2.dp, MaterialTheme.colorScheme.onBackground, RectangleShape) else Modifier),
+                            .border(
+                                if (c == h.colorArgb) 2.dp else 1.dp,
+                                if (c == h.colorArgb) MaterialTheme.colorScheme.onBackground else Earnd.palette.edge,
+                                RectangleShape,
+                            ),
                     )
                 }
             }
@@ -210,10 +222,21 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
 
         SectionTitle(stringResource(R.string.habits_section_amount))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            var targetText by remember(h.id) {
+                mutableStateOf(h.targetQuantity?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "")
+            }
+            val targetError = targetText.isNotBlank() && HabitRules.parseAmount(targetText) == null
             OutlinedTextField(
-                value = h.targetQuantity?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString() } ?: "",
-                onValueChange = { t -> set(h.copy(targetQuantity = t.toDoubleOrNull())) },
+                value = targetText,
+                onValueChange = { t ->
+                    targetText = t
+                    // Blank clears the target (as before); an unparseable entry leaves h alone and errors below.
+                    if (t.isBlank()) set(h.copy(targetQuantity = null))
+                    else HabitRules.parseAmount(t)?.let { set(h.copy(targetQuantity = it)) }
+                },
                 label = { Text(stringResource(R.string.habits_target)) }, singleLine = true, modifier = Modifier.weight(1f),
+                isError = targetError,
+                supportingText = if (targetError) ({ Text(stringResource(R.string.habits_check_value)) }) else null,
             )
             OutlinedTextField(h.unit.orEmpty(), { set(h.copy(unit = it.ifBlank { null })) }, label = { Text(stringResource(R.string.habits_unit)) }, singleLine = true, modifier = Modifier.weight(1f))
         }
@@ -237,10 +260,14 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
                 var rateText by androidx.compose.runtime.remember(h.id) {
                     androidx.compose.runtime.mutableStateOf((h.stopwatchRate ?: com.earnd.app.domain.TimedHabit.DEFAULT_RATE).toString())
                 }
+                val rateParsed = rateText.replace(',', '.').toDoubleOrNull()
+                val rateError = rateParsed == null || rateParsed !in com.earnd.app.domain.TimedHabit.RATE_RANGE
                 OutlinedTextField(
                     rateText,
-                    { t -> rateText = t.take(5); t.toDoubleOrNull()?.takeIf { it in com.earnd.app.domain.TimedHabit.RATE_RANGE }?.let { set(h.copy(stopwatchRate = it)) } },
+                    { t -> rateText = t.take(5); t.replace(',', '.').toDoubleOrNull()?.takeIf { it in com.earnd.app.domain.TimedHabit.RATE_RANGE }?.let { set(h.copy(stopwatchRate = it)) } },
                     label = { Text(stringResource(R.string.habits_earned_per_min)) }, singleLine = true, modifier = Modifier.weight(1f),
+                    isError = rateError,
+                    supportingText = if (rateError) ({ Text(stringResource(R.string.habits_check_value)) }) else null,
                 )
                 NumberField(stringResource(R.string.habits_minimum_min), h.stopwatchMinMin ?: com.earnd.app.domain.TimedHabit.DEFAULT_MIN_SESSION,
                     { set(h.copy(stopwatchMinMin = (it ?: 0).coerceIn(0, 240))) }, Modifier.weight(1f))
@@ -257,10 +284,17 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         h.rewardMinutes?.let { r ->
             NumberField(stringResource(R.string.habits_minutes_per_checkin), r, { set(h.copy(rewardMinutes = (it ?: 0).coerceIn(0, com.earnd.app.domain.MAX_REWARD_MINUTES))) })
         }
-        run {
-            // The day's ceiling as it now stands, so a habit is priced honestly before it is saved.
-            val day = com.earnd.app.domain.HabitProgress.dayValue(h, settings)
-            Text(stringResource(R.string.habits_reward_day_max, day + if (h.overTargetReward) day / 2 else 0),
+        // The day's ceiling as it now stands, so a habit is priced honestly before it is saved.
+        // A stopwatch has no finite ceiling (sessions are uncapped-count), so the line hides there.
+        if (!h.stopwatch) {
+            val ceiling = if (h.focusMinutes != null) {
+                val per = maxOf(
+                    com.earnd.app.domain.HabitProgress.rewardMinutes(h, settings),
+                    com.earnd.app.domain.TimedHabit.options(h, settings).maxOfOrNull { it.reward } ?: 0,
+                )
+                com.earnd.app.domain.HabitProgress.dayCeiling(h, settings, per)
+            } else com.earnd.app.domain.HabitProgress.dayCeiling(h, settings)
+            Text(stringResource(R.string.habits_reward_day_max, ceiling),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp))
         }
@@ -270,7 +304,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         )
         SwitchRow(
             stringResource(R.string.habits_bonus), h.bonus, { on -> set(h.copy(bonus = on)) },
-            hint = stringResource(R.string.habits_bonus_hint),
+            hint = stringResource(if (settings.rewardMode == RewardMode.ALL_DONE) R.string.habits_bonus_hint_all_done else R.string.habits_bonus_hint),
         )
         Text(stringResource(R.string.habits_check_in_with), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 8.dp))
         ChoiceChips(listOf(null, true, false), h.photoRequired, {
@@ -284,6 +318,12 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             stringResource(R.string.habits_photo_note),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if ((h.focusMinutes != null || h.stopwatch) && sl.habitService.photoRequired(h, settings)) {
+            Text(
+                stringResource(R.string.habits_timed_beats_photo),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
 
             }
         }
@@ -334,12 +374,17 @@ private fun HabitRuleEditor(h: HabitEntity, set: (HabitEntity) -> Unit) {
     }
     if (rule.freq == RRule.Freq.MONTHLY) {
         var text by remember(h.id) { mutableStateOf(rule.byMonthDay.joinToString(", ") { if (it == -1) lastWord else "$it" }) }
+        fun daysOf(v: String) = v.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            .mapNotNull { if (it == "last" || it == lastWord.lowercase()) -1 else it.toIntOrNull()?.takeIf { d -> d in 1..31 } }.distinct()
+        val parsedDays = daysOf(text)
+        val monthlyError = text.isNotBlank() && parsedDays.isEmpty()
         OutlinedTextField(text, { v ->
             text = v
-            val days = v.split(',').map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-                .mapNotNull { if (it == "last" || it == lastWord.lowercase()) -1 else it.toIntOrNull()?.takeIf { d -> d in 1..31 } }.distinct()
+            val days = daysOf(v)
             if (days.isNotEmpty()) save(RRule(RRule.Freq.MONTHLY, byMonthDay = days))
-        }, label = { Text(stringResource(R.string.habits_rule_days_of_month_label)) }, singleLine = true)
+        }, label = { Text(stringResource(R.string.habits_rule_days_of_month_label)) }, singleLine = true,
+            isError = monthlyError,
+            supportingText = if (monthlyError) ({ Text(stringResource(R.string.habits_check_value)) }) else null)
     } else {
         NumberField(stringResource(R.string.habits_rule_every_how_many_weeks), rule.interval, { save(rule.copy(interval = (it ?: 1).coerceIn(1, 52))) })
         WeekdayPicker(RRule.daysToMask(rule.byDay.map { it.day })) { m ->
