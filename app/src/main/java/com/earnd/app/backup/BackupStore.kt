@@ -14,6 +14,7 @@ import com.earnd.app.i18n.Str
 import com.earnd.app.remote.RemoteSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
 
@@ -79,9 +80,20 @@ class BackupStore(private val db: EarndDatabase) {
 
     /** Reads and validates a backup without changing anything. */
     suspend fun read(context: Context, uri: Uri): BackupData = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            ?: throw java.io.IOException(Str.get(R.string.backup_err_open))
-        val data = BackupCodec.decode(text)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+            val out = ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            var total = 0L
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                total += n
+                if (total > MAX_IMPORT_BYTES) throw BackupFormatException(Str.get(R.string.backup_err_too_large))
+                out.write(buf, 0, n)
+            }
+            out.toByteArray()
+        } ?: throw java.io.IOException(Str.get(R.string.backup_err_open))
+        val data = BackupCodec.decode(String(bytes, Charsets.UTF_8))
         BackupCodec.validate(data, sql.version, columns())?.let { throw BackupFormatException(it) }
         data
     }
@@ -98,18 +110,29 @@ class BackupStore(private val db: EarndDatabase) {
         // whole transaction back, so a partial file can never leave the previous database wiped.
         ServiceLocator.transactor.run {
             refuseInHardMode()
+            sql.execSQL("PRAGMA defer_foreign_keys = TRUE")
             known.keys.forEach { sql.delete(it, null, null) }
             // Parents first, so the FK never sees a child before its parent; a table absent from
             // the backup inserts nothing.
             BackupCodec.insertOrder(known.keys).forEach { t ->
                 data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_ABORT, values(BackupCodec.withRequiredDefaults(r, required[t].orEmpty()))) }
             }
+            // Inside the tx: a strip failure rolls the whole restore back instead of committing with adb left on.
+            if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false)
+            nullDanglingPhotos()
         }
-        runCatching { if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false) }
-            .onFailure { android.util.Log.e("Earnd", "Restore: remote strip failed", it) }
         runCatching { ServiceLocator.photoStore.sweep(restoredPhotoNames()) }
             .onFailure { android.util.Log.e("Earnd", "Restore: photo sweep failed", it) }
         announce()
+    }
+
+    /** Nulls photoPath for check-ins whose file did not travel with the backup; the post-tx sweep then keeps only live names. */
+    private fun nullDanglingPhotos() {
+        val rows = sql.query("SELECT id, photoPath FROM habit_checkin WHERE photoPath IS NOT NULL AND photoPath <> ''")
+            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getString(1)) } }
+        val values = ContentValues().apply { putNull("photoPath") }
+        danglingPhotoIds(rows) { ServiceLocator.photoStore.exists(it) }
+            .forEach { id -> sql.update("habit_checkin", SQLiteDatabase.CONFLICT_NONE, values, "id = ?", arrayOf(id.toString())) }
     }
 
     /** Restored rows still point at these files (CheckInEntity stores a bare name). */
@@ -118,18 +141,17 @@ class BackupStore(private val db: EarndDatabase) {
             .use { c -> buildSet { while (c.moveToNext()) add(File(c.getString(0)).name) } }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
+        val known = columns()
         ServiceLocator.transactor.run {
             refuseInHardMode()
             // Explicit deletes, not db.clearAllTables(): its nested beginTransaction relies on savepoint nesting, runs wal_checkpoint(FULL) before this commit, and skips VACUUM. defer_foreign_keys mirrors the generated order-independence.
             sql.execSQL("PRAGMA defer_foreign_keys = TRUE")
-            CLEAR_TABLES.forEach { sql.execSQL("DELETE FROM `$it`") }
+            known.keys.forEach { sql.delete(it, null, null) }
         }
         runCatching { ServiceLocator.photoStore.clear() }
             .onFailure { android.util.Log.e("Earnd", "Clear: photo wipe failed", it) }
         announce()
     }
-
-    private val CLEAR_TABLES = listOf("habit", "habit_checkin", "task", "alarm_config", "nag_state", "ledger", "unlock_session", "app_rule", "setting", "focus_session", "meter_use")
 
     /** A restore or a wipe would bring back older settings and refund spent minutes, so hard mode refuses both. */
     private suspend fun refuseInHardMode() {
@@ -170,3 +192,10 @@ class BackupStore(private val db: EarndDatabase) {
         }
     }
 }
+
+/** Import byte cap: sized for multi-year ledgers while bounding the in-memory string. */
+internal const val MAX_IMPORT_BYTES = 64L * 1024 * 1024
+
+/** Ids with a non-blank photo name whose file is absent; blank names are skipped, bare file name is what exists. */
+internal fun danglingPhotoIds(rows: List<Pair<Long, String>>, exists: (String) -> Boolean): List<Long> =
+    rows.filter { it.second.isNotBlank() && !exists(File(it.second).name) }.map { it.first }
