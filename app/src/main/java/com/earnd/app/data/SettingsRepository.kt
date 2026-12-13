@@ -164,6 +164,8 @@ class SettingsRepository(
     /** Writes [key] only if it has no value yet; a concurrent first writer is never overwritten. */
     suspend fun rawPutIfAbsent(key: String, value: String) = dao.insertIfAbsent(SettingEntity(RAW + key, value))
 
+    suspend fun rawDelete(key: String) = dao.delete(RAW + key)
+
     /** `raw.[prefix]<epochDay>` rows as epochDay -> Long; a key or value that does not parse is skipped. */
     suspend fun rawDays(prefix: String): Map<Long, Long> = dao.all()
         .filter { it.key.startsWith(RAW + prefix) }

@@ -14,7 +14,7 @@ object Routes {
     const val HABIT_EDIT = "habit/edit?id={id}"
     const val HABIT_DETAIL = "habit/{id}"
     const val TASK_EDIT = "task/edit?id={id}"
-    const val CHECKIN = "checkin/{habitId}"
+    const val CHECKIN = "checkin/{habitId}?ts={ts}"
     const val PHOTO = "photo/{habitId}"
 
     fun habitEdit(id: Long = -1) = "habit/edit?id=$id"
@@ -24,5 +24,5 @@ object Routes {
 
     const val DEEP_TASK = "earnd://task?id={id}"
     const val DEEP_ADD_TASK = "earnd://add-task"
-    const val DEEP_CHECKIN = "earnd://checkin?habitId={habitId}"
+    const val DEEP_CHECKIN = "earnd://checkin?habitId={habitId}&ts={ts}"
 }

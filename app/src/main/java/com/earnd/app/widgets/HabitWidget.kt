@@ -189,6 +189,12 @@ class HabitCheckInAction : ActionCallback {
                 WidgetRefresher.updateAll(context)
                 return
             }
+            // Same tap intent delivered twice (replayed callback) pays once; re-render mints a fresh ts.
+            val ts = parameters[TAP_TS] ?: -1L
+            if (!TapNonce.claim(ServiceLocator.settings, id, ts, ServiceLocator.clock.now())) {
+                WidgetRefresher.updateAll(context)
+                return
+            }
             val s = ServiceLocator.settings.current()
             if (com.earnd.app.domain.TimedHabit.isTimed(habit)) {
                 // A widget tick records the check-in like the app's tick does; the timer only runs
@@ -214,6 +220,7 @@ class HabitCheckInAction : ActionCallback {
 
     companion object {
         val HABIT_ID = ActionParameters.Key<Long>("widgets_habit_checkin_id")
+        val TAP_TS = ActionParameters.Key<Long>("widgets_habit_checkin_ts")
         val inFlight = AtomicBoolean(false)
     }
 }

@@ -162,12 +162,16 @@ fun EarndNavHost(nav: NavHostController, startDestination: String) {
             }
             composable(
                 Routes.CHECKIN,
-                arguments = listOf(navArgument("habitId") { type = NavType.LongType; defaultValue = -1L }),
+                arguments = listOf(
+                    navArgument("habitId") { type = NavType.LongType; defaultValue = -1L },
+                    navArgument("ts") { type = NavType.LongType; defaultValue = -1L },
+                ),
                 deepLinks = listOf(navDeepLink { uriPattern = Routes.DEEP_CHECKIN }),
             ) { e ->
                 val id = e.arguments?.getLong("habitId") ?: -1L
                 CheckInRoute(
                     habitId = id,
+                    ts = e.arguments?.getLong("ts") ?: -1L,
                     onNeedsPhoto = { nav.navigate(Routes.photo(id)) { popUpTo(Routes.CHECKIN) { inclusive = true } } },
                     onDone = back,
                 )

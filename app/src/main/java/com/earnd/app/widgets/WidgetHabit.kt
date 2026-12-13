@@ -128,7 +128,10 @@ internal object WidgetHabit {
             Tap.HOME -> androidx.glance.appwidget.action.actionStartActivity(WidgetLinks.home(context))
             Tap.APP_CHECKIN -> androidx.glance.appwidget.action.actionStartActivity(WidgetLinks.checkIn(context, state.id))
             Tap.WIDGET_CHECKIN -> androidx.glance.appwidget.action.actionRunCallback<HabitCheckInAction>(
-                androidx.glance.action.actionParametersOf(HabitCheckInAction.HABIT_ID to state.id),
+                androidx.glance.action.actionParametersOf(
+                    HabitCheckInAction.HABIT_ID to state.id,
+                    HabitCheckInAction.TAP_TS to System.currentTimeMillis(),
+                ),
             )
         }
 

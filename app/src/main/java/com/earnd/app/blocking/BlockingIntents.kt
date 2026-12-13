@@ -17,7 +17,8 @@ object BlockingIntents {
 
     // Both open the nav deep links (earnd://checkin, earnd://task) that EarndNavHost handles. A custom action
     // with an extra matched nothing, and without data a PendingIntent for another habit looked identical.
-    fun checkIn(context: Context, habitId: Long): Intent = deepLink(context, "earnd://checkin?habitId=$habitId")
+    fun checkIn(context: Context, habitId: Long): Intent =
+        deepLink(context, "earnd://checkin?habitId=$habitId&ts=${System.currentTimeMillis()}")
 
     fun openTask(context: Context, taskId: Long): Intent = deepLink(context, "earnd://task?id=$taskId")
 

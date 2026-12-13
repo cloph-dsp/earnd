@@ -24,17 +24,18 @@ import com.earnd.app.domain.TimedHabit
 import com.earnd.app.domain.today
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.common.runGuarded
+import com.earnd.app.widgets.TapNonce
 
 /**
  * Target of earnd://checkin?habitId=: tap habits are checked in at once, photo habits open the camera,
  * timed habits ask how long it was. A tick records what was done; only Start runs the timer.
  */
 @Composable
-fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
+fun CheckInRoute(habitId: Long, ts: Long = -1L, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
     var askDuration by remember { mutableStateOf<Pair<HabitEntity, List<FocusOption>>?>(null) }
     val ctx = LocalContext.current
-    LaunchedEffect(habitId) {
+    LaunchedEffect(habitId, ts) {
         runGuarded({
             val h = ServiceLocator.db.habitDao().get(habitId)
             if (h == null || h.archived) onDone() else {
@@ -48,7 +49,9 @@ fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
                             .onFailure { Log.e("Earnd", "Check-in summary load failed", it) }.getOrNull()
                         val entry = summary?.firstOrNull { it.habit.id == habitId }
                         // Unknown tap gate never pays: this route is a pure earn entry (deep link/widget). Contrast AlarmActions.done, where not paying strands a ringing nag.
-                        if (summary != null && HabitProgress.tapAllowed(entry, true)) { ServiceLocator.habitService.checkIn(habitId); onDone() } else onDone()
+                        // A replayed link (same ts) must not pay twice; legacy links (ts<=0) claim always.
+                        val claimed = TapNonce.claim(ServiceLocator.settings, habitId, ts, ServiceLocator.clock.now())
+                        if (summary != null && HabitProgress.tapAllowed(entry, true) && claimed) { ServiceLocator.habitService.checkIn(habitId); onDone() } else onDone()
                     }
                 }
             }
