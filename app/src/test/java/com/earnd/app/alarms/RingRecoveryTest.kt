@@ -15,9 +15,12 @@ class RingRecoveryTest {
     }
 
     @Test fun futureDeadlineRerings() {
-        val stored = RingRecovery.Stored(OwnerKind.HABIT, 7, now + 1)
-        assertEquals(RingRecovery.Decision.RERING, RingRecovery.decide(stored, now))
-        assertEquals(RingRecovery.Decision.RERING, RingRecovery.decide(RingRecovery.serialize(OwnerKind.HABIT, 7, now + 1), now))
+        // Remainder below the 10s floor posts MISSED at once; at/above it, RERING.
+        assertEquals(RingRecovery.Decision.MISSED, RingRecovery.decide(RingRecovery.Stored(OwnerKind.HABIT, 7, now + 1), now))
+        assertEquals(RingRecovery.Decision.MISSED, RingRecovery.decide(RingRecovery.Stored(OwnerKind.HABIT, 7, now + 9_999), now))
+        assertEquals(RingRecovery.Decision.RERING, RingRecovery.decide(RingRecovery.Stored(OwnerKind.HABIT, 7, now + 10_000), now))
+        assertEquals(RingRecovery.Decision.RERING, RingRecovery.decide(RingRecovery.Stored(OwnerKind.HABIT, 7, now + 60_000), now))
+        assertEquals(RingRecovery.Decision.RERING, RingRecovery.decide(RingRecovery.serialize(OwnerKind.HABIT, 7, now + 60_000), now))
     }
 
     @Test fun pastDeadlineIsMissed() {

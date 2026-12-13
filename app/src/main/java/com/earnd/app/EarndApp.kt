@@ -45,7 +45,8 @@ class EarndApp : Application() {
             runCatching { com.earnd.app.blocking.GuardWatch.check(this@EarndApp) }.onFailure { Log.e("Earnd", "GuardWatch.check failed", it) }
             com.earnd.app.alarms.AlarmRingService.sweepStaleNotification(this@EarndApp)
             // A ring interrupted by process death left its deadline persisted: re-ring the
-            // remainder while it is still future, else leave the missed notice it never posted.
+            // remainder while at least 10s remain, else (under 10s, past, or reached) leave
+            // the missed notice it never posted — decides in RingRecovery.decide.
             runCatching {
                 val now = System.currentTimeMillis()
                 val raw = ServiceLocator.settings.rawGet(com.earnd.app.alarms.RingRecovery.KEY)

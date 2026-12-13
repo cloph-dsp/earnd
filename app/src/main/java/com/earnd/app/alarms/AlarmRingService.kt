@@ -29,9 +29,6 @@ import kotlinx.coroutines.withContext
  */
 class AlarmRingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    // FIFO IO scope, never cancelled with the service: a kill between persist and clear is
-    // exactly the death this records, and an ordered clear must not land before its persist.
-    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var owner: Pair<OwnerKind, Long>? = null
@@ -56,7 +53,11 @@ class AlarmRingService : Service() {
         startForeground(AlarmKeys.NOTIF_RING, Ringing.build(this, o.first, o.second, label, snoozesLeft = 0), FGS_TYPE)
         acquireWakeLock()
         // Safety net until the config is loaded below, which replaces it with the effective duration.
-        val timeout = RingPolicy.timeoutMs(intent.getLongExtra(AlarmKeys.EXTRA_TIMEOUT_MS, 0))
+        // A positive extra is recovery re-ring (only EarndApp passes one): cap at the
+        // remaining time as-is, never floored up past the true deadline.
+        val requestedMs = intent.getLongExtra(AlarmKeys.EXTRA_TIMEOUT_MS, 0)
+        val isRecovery = requestedMs > 0
+        val timeout = if (isRecovery) requestedMs else RingPolicy.timeoutMs(requestedMs)
         persistRing(o, System.currentTimeMillis() + timeout)
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ onTimeout() }, timeout)
@@ -65,6 +66,7 @@ class AlarmRingService : Service() {
             // No visible notification = no way to stop it: ring briefly, then record a missed alarm.
             handler.removeCallbacksAndMessages(null)
             handler.postDelayed({ onTimeout() }, INVISIBLE_TIMEOUT_MS)
+            persistRing(o, System.currentTimeMillis() + INVISIBLE_TIMEOUT_MS)
         }
         AlarmRinger.stop() // invalidates any earlier start still preparing
         val gen = AlarmRinger.generation
@@ -76,11 +78,12 @@ class AlarmRingService : Service() {
             val ringMs = RingPolicy.effectiveRingMs(cfg?.ringSec, st.ringSec)
             val volume = RingPolicy.effectiveVolume(cfg?.volumePct, st.alarmVolumePct)
             val ramp = RingPolicy.usesRamp(st.gentleStart, ringMs)
-            shortRing = RingPolicy.isShort(ringMs)
+            shortRing = RingPolicy.isShort(ringMs) // stays on configured ringMs, even when capped below
             if (owner == o && AlarmPermissions.ringVisible(this@AlarmRingService)) {
+                val effectiveMs = if (isRecovery) minOf(ringMs, requestedMs) else ringMs
                 handler.removeCallbacksAndMessages(null)
-                handler.postDelayed({ onTimeout() }, ringMs)
-                persistRing(o, System.currentTimeMillis() + ringMs)
+                handler.postDelayed({ onTimeout() }, effectiveMs)
+                persistRing(o, System.currentTimeMillis() + effectiveMs)
             }
             val left = runCatching { AlarmsModule.actions.snoozesLeft(o.first, o.second) }.getOrDefault(0)
             if (owner == o) runCatching {
@@ -164,6 +167,10 @@ class AlarmRingService : Service() {
     }
 
     companion object {
+        // One FIFO IO scope for the process, never cancelled with a service instance: a kill
+        // between persist and clear is exactly the death this records, and an ordered clear
+        // must not land before its persist — across instances too.
+        private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         private const val FGS_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         private const val INVISIBLE_TIMEOUT_MS = 20_000L
         private const val MAX_WAKE_MS = 60 * 60_000L

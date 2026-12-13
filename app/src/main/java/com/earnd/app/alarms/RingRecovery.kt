@@ -4,8 +4,8 @@ import com.earnd.app.data.entity.OwnerKind
 
 /**
  * Pure recovery decision for a ring interrupted by process death. The service persists the raw
- * `KIND|id|deadlineEpochMs` value at ring start; on the next process start a future deadline
- * re-rings for the remainder, a past one posts the missed notice, and none (or a malformed
+ * `KIND|id|deadlineEpochMs` value at ring start; on the next process start a deadline at
+ * least the 10s floor out re-rings for the remainder, a nearer/past one posts missed, and none (or a malformed
  * value, which parses to none) does nothing. Parsing never throws.
  */
 object RingRecovery {
@@ -29,7 +29,9 @@ object RingRecovery {
 
     fun decide(stored: Stored?, now: Long): Decision = when {
         stored == null -> Decision.NOOP
-        stored.deadline > now -> Decision.RERING
+        // Below the 10s floor the remainder is not worth re-ringing: post MISSED now
+        // instead of flooring it up past the true deadline (RingPolicy.MIN_TIMEOUT_MS).
+        stored.deadline - now >= RingPolicy.MIN_TIMEOUT_MS -> Decision.RERING
         else -> Decision.MISSED
     }
 
