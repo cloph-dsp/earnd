@@ -103,7 +103,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
     androidx.compose.material3.Scaffold(
         topBar = {
             androidx.compose.material3.TopAppBar(
-                title = { Text(stringResource(if (isNew) R.string.habits_new else R.string.habits_edit_title)) },
+                title = { Text(stringResource(if (isNew) R.string.habits_new else R.string.habits_edit_title), style = com.earnd.app.ui.theme.ScreenTitleStyle) },
                 navigationIcon = { androidx.compose.material3.IconButton(onClick = onDone) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.habits_back)) } },
             )
         },

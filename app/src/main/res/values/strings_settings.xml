@@ -54,7 +54,7 @@
     <string name="settings_looser_applies_at">Looser settings apply at %1$s.</string>
 
     <!-- Permissions page -->
-    <string name="settings_permissions_blurb">Usage access, overlay, notifications and exact alarms.</string>
+    <string name="settings_permissions_blurb">The blocking service, usage access, notifications, exact alarms and background running.</string>
     <string name="settings_permissions_review">Review permissions</string>
 
     <!-- Blocking -->

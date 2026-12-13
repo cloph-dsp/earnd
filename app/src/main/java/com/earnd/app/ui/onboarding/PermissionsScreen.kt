@@ -103,7 +103,7 @@ fun PermissionCards(modifier: Modifier = Modifier) {
 @Composable
 fun PermissionsScreen(onBack: () -> Unit) {
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.onboarding_permissions_title)) }, navigationIcon = {
+        TopAppBar(title = { Text(stringResource(R.string.onboarding_permissions_title), style = com.earnd.app.ui.theme.ScreenTitleStyle) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.onboarding_back)) }
         })
     }) { pad ->

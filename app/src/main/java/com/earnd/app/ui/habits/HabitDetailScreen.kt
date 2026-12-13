@@ -64,6 +64,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.TextStyle
@@ -71,6 +72,7 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.ScoreMath
+import com.earnd.app.ui.stats.Regularity
 import com.earnd.app.focus.FocusMath
 import com.earnd.app.ui.theme.OutlinedButton
 import kotlin.math.roundToInt
@@ -88,6 +90,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     var last7Pair by remember { mutableStateOf(0 to 0) }
     var strengthScore by remember { mutableDoubleStateOf(0.0) }
     var year by remember { mutableStateOf<List<CheckInEntity>>(emptyList()) }
+    var cueSpread by remember { mutableStateOf<Regularity.Summary?>(null) }
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmArchive by remember { mutableStateOf(false) }
@@ -112,6 +115,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             strengthScore = ScoreMath.strength(hh, today, counts, skip)
             last7Pair = ScoreMath.last7(hh, today, counts, skip)
         }
+        cueSpread = Regularity.summary(year.associate { it.epochDay to it.at }, sl.clock.zone(), today)
     }
     val h = habit
     EditScaffold(h?.name ?: "", onBack = onBack, actions = {
@@ -149,6 +153,12 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         }
         h.reminderMessage?.takeIf { it.isNotBlank() }?.let { cue ->
             Text(cue, style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 8.dp))
+            cueSpread?.let { s ->
+                Text(
+                    stringResource(R.string.habits_cue_consistency, formatMinuteOfDay(s.medianMinuteOfDay), s.spreadMin),
+                    style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         Text(
             stringResource(R.string.habits_strength_note),
@@ -221,7 +231,12 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier, active: Boolean) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = if (active) Earnd.palette.amber else Earnd.palette.secondary, style = NumberStyle.copy(fontSize = 32.sp, lineHeight = 36.sp))
+        // shortcut: fits 360dp; at fontScale >= 1.3 a five-glyph pair ellipsizes - 2x2 grid when large fonts matter.
+        Text(
+            value, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = if (active) Earnd.palette.amber else Earnd.palette.secondary,
+            style = NumberStyle.copy(fontSize = 24.sp, lineHeight = 28.sp),
+        )
         Text(label, style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary)
     }
 }

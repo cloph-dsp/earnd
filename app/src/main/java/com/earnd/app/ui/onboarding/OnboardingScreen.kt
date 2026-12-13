@@ -77,6 +77,8 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 Text(stringResource(R.string.onboarding_permissions_title), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.onboarding_permissions_later), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
                 PermissionCards()
+                Spacer(Modifier.height(16.dp))
+                KeepAliveGuide()
             }
         }
         // Pinned: on the long permission page the buttons would otherwise sit below the fold.

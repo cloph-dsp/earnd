@@ -10,6 +10,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -156,7 +158,8 @@ private fun FocusScreen(
     LaunchedEffect(s.stopwatch) { while (s.stopwatch && s.state == FocusState.ACTIVE) { now = clock.now(); delay(500) } }
 
     Column(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().padding(horizontal = 24.dp, vertical = 32.dp),
+        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(if (done) stringResource(R.string.focus_done) else if (s.stopwatch) stringResource(R.string.focus_practising) else stringResource(R.string.focus_focusing), style = MaterialTheme.typography.labelLarge, color = p.secondary)
@@ -164,7 +167,8 @@ private fun FocusScreen(
             name, style = MaterialTheme.typography.titleLarge, color = p.text, textAlign = TextAlign.Center,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
         )
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
+        // shortcut: the 260dp dial stays; a 40%-of-height dial is the alternative if it must fit without scrolling.
         Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
             val track = p.line
             val amber = p.amber
@@ -210,7 +214,7 @@ private fun FocusScreen(
                 Modifier.padding(top = 24.dp),
             )
         }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
         if (!done) {
             TextButton(onClick = { showInfo = !showInfo }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.focus_still_works), color = p.secondary)

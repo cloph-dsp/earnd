@@ -48,7 +48,8 @@
     <string name="habits_strength_note">Só registos teus; a força nunca paga minutos.</string>
     <string name="habits_earned_banked">+%1$d min ganhos.</string>
     <string name="habits_earned_cued">+%1$d min ganhos · %2$s</string>
-    <string name="habits_horizon_note">A maioria dos hábitos demora cerca de 2–5 meses a tornar-se automática. As sequências são informação, não um prazo; um dia falhado não é um reinício.</string>
+    <string name="habits_horizon_note">Alguns hábitos demoram cerca de 2–5 meses a tornar-se automática. As sequências são informação, não um prazo; um dia falhado não é um reinício.</string>
+    <string name="habits_cue_consistency">Normalmente por volta das %1$s, com uma margem de %2$d min.</string>
     <string name="habits_archived_note">Arquivado. Restaurar para voltar a ver em Hoje.</string>
     <string name="habits_prev_month">Mês anterior</string>
     <string name="habits_next_month">Mês seguinte</string>

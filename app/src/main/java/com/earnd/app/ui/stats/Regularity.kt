@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * How regularly the day starts, from the stored wake-tap instants.
+ * How regularly the day starts, from per-day instants (wake taps, or a habit's check-ins).
  *
  * Each value is the wake tap's **minute of day** in [zone]. A day whose taps straddle midnight is
  * unwrapped before the statistics: when `max - min > 720`, every minute more than 12 h after the

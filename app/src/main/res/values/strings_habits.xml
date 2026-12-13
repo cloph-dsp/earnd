@@ -48,7 +48,8 @@
     <string name="habits_strength_note">Self-reported check-ins only; strength never pays minutes.</string>
     <string name="habits_earned_banked">+%1$d min earned.</string>
     <string name="habits_earned_cued">+%1$d min earned · %2$s</string>
-    <string name="habits_horizon_note">Most habits take roughly 2–5 months to feel automatic. Streaks are information, not a deadline; a missed day is not a reset.</string>
+    <string name="habits_horizon_note">Some habits take roughly 2–5 months to feel automatic. Streaks are information, not a deadline; a missed day is not a reset.</string>
+    <string name="habits_cue_consistency">Usually around %1$s, give or take %2$d min.</string>
     <string name="habits_archived_note">Archived. Restore it to see it on Today again.</string>
     <string name="habits_prev_month">Previous month</string>
     <string name="habits_next_month">Next month</string>
@@ -114,7 +115,7 @@
     <string name="habits_timed_focus_off_hint">Check-in becomes a timer that keeps other apps closed until it ends.</string>
     <string name="habits_timed_focus_on_hint">Cancelling loses the progress. Calls, messages and maps stay open.</string>
     <string name="habits_calibrate">Calibrate focus length</string>
-    <string name="habits_calibrate_body">Do the habit for as long feels right, then stop. We\'ll suggest a focus length. No minutes are earned while calibrating.</string>
+    <string name="habits_calibrate_body">Do the habit for as long as feels right, then stop. We\'ll suggest a focus length. No minutes are earned while calibrating.</string>
     <string name="habits_calibrate_start">Start trial</string>
     <string name="habits_calibrate_stop">Stop and save</string>
     <string name="habits_calibrate_suggestion">Suggested: %1$d min. Saved as this habit\'s focus length.</string>

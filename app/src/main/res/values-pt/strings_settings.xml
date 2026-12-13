@@ -54,7 +54,7 @@
     <string name="settings_looser_applies_at">As definições menos rígidas aplicam-se às %1$s.</string>
 
     <!-- Permissions page -->
-    <string name="settings_permissions_blurb">Acesso ao uso, sobreposição, notificações e alarmes exatos.</string>
+    <string name="settings_permissions_blurb">O serviço de bloqueio, acesso ao uso, notificações, alarmes exatos e execução em segundo plano.</string>
     <string name="settings_permissions_review">Rever permissões</string>
 
     <!-- Blocking -->
