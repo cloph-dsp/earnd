@@ -119,7 +119,7 @@ class HabitWidget : GlanceAppWidget() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val fg = if (state.complete) WidgetColors.onPrimary else WidgetColors.onSurface
+            val fg = if (state.complete) WidgetColors.onFill(state.colorArgb) else WidgetColors.onSurface
             Text(
                 when {
                     rest -> "-"
@@ -132,7 +132,7 @@ class HabitWidget : GlanceAppWidget() {
                     color = when {
                         state.complete -> fg
                         rest -> WidgetColors.muted
-                        else -> habitColor
+                        else -> WidgetColors.onSurface
                     },
                     fontSize = countSp.sp,
                     fontWeight = FontWeight.Bold,

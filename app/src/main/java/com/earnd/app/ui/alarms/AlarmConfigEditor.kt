@@ -65,7 +65,7 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
                     if ((it ?: 0) == 0) Str.get(R.string.habits_wake_offset_now) else Str.get(R.string.habits_wake_offset_min, it!!)
                 }) { onChange(cfg.copy(wakeOffsetMin = it)) }
             } else {
-                TimeField(stringResource(R.string.alarmsui_daily_reminder_at), cfg.habitReminderMinuteOfDay, { onChange(cfg.copy(habitReminderMinuteOfDay = it)) })
+                TimeField(stringResource(R.string.alarmsui_daily_reminder_at), cfg.habitReminderMinuteOfDay, { onChange(cfg.copy(habitReminderMinuteOfDay = it, wakeOffsetMin = if (wakeGate) cfg.wakeOffsetMin else null)) })
                 WeekendShiftHint(cfg.habitReminderMinuteOfDay)
                 // The relative reminder falls back to the clock time while the gate is off (AlarmTimes.wakeOffset).
                 if (!wakeGate && cfg.wakeOffsetMin != null) Text(

@@ -30,7 +30,7 @@
     <string name="home_bank_minutes_to_open">Minutos disponíveis</string>
     <string name="home_bank_pick_all">Tudo</string>
     <string name="home_bank_pick_max">Máx. %1$d</string>
-    <string name="home_bank_credit_open">Abrir %1$d min (emprestar %2$d min)</string>
+    <string name="home_bank_credit_open">Abrir %1$d min (pedir %2$d min)</string>
     <string name="home_bank_credit_hint">%1$d min de crédito; o banco paga primeiro e os próximos minutos que ganhares pagam o resto.</string>
     <string name="home_bank_meter_hint">Conta-se ao usar, minuto a minuto.</string>
     <string name="home_bank_short_hint">Um passe precisa de 5 min; regista um hábito para lá chegar.</string>
@@ -93,7 +93,7 @@
     <string name="home_puzzle_sentence_4">Posso recuperar os minutos se fizer primeiro um pequeno hábito.</string>
     <string name="home_puzzle_sentence_5">Uma caminhada curta sabe melhor do que mais uma hora no ecrã.</string>
     <string name="home_puzzle_sentence_6">Estou a flexibilizar uma regra que defini num dia mais calmo.</string>
-    <string name="home_bank_debt">%1$d min em dívida; os próximos check-ins pagam primeiro</string>
+    <string name="home_bank_debt">%1$d min em dívida; os próximos registos pagam primeiro</string>
     <string name="home_bank_debt_dormant">%1$d min em dívida; é paga quando voltares ao modo Contínua</string>
     <string name="home_bank_reserve">%1$d min na reserva — minutos teus salvados de lotes expirados</string>
     <string name="home_bank_reserve_zero">Reserva vazia — só salva minutos de uma semana com ganhos.</string>

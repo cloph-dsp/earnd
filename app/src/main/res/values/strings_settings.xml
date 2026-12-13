@@ -66,7 +66,7 @@
     <string name="settings_blocking_choose_apps">Choose apps, sites and always-open apps</string>
     <string name="settings_blocking_unlock_section">Unlock window</string>
     <string name="settings_blocking_passes">Blocks of minutes</string>
-    <string name="settings_blocking_passes_hint">Buy a block of minutes before opening a leisure app — 5 min and up, within your balance and cap. Off: it counts as you use it.</string>
+    <string name="settings_blocking_passes_hint">Spend a block of minutes before opening a leisure app — 5 min and up, within your balance and cap. Off: it counts as you use it.</string>
     <string name="settings_blocking_longest">Longest single unlock</string>
     <string name="settings_blocking_no_cap">No cap</string>
     <string name="settings_blocking_cap_helper">"Unlocks stop after this long. Minutes you don't use stay banked for the next one."</string>
