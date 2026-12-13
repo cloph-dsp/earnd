@@ -54,7 +54,7 @@
     <!-- Stats -->
     <string name="stats_this_week">Last 7 days</string>
     <string name="stats_week_empty">No minutes earned or spent this week yet.</string>
-    <string name="stats_week_nets_zero">Earned and spent cancel out this week — undo/refunds net the daily bars to zero.</string>
+    <string name="stats_week_nets_zero">Earned and spent cancel out this week — undo/refunds net the week to zero, but daily bars are floored at zero.</string>
     <string name="stats_earned">earned</string>
     <string name="stats_spent">spent</string>
     <string name="stats_check_ins">check-ins</string>

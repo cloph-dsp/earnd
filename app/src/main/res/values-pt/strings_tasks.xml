@@ -54,7 +54,7 @@
     <!-- Stats -->
     <string name="stats_this_week">Últimos 7 dias</string>
     <string name="stats_week_empty">Ainda não foram ganhos nem gastos minutos esta semana.</string>
-    <string name="stats_week_nets_zero">Ganhos e gastos anulam-se esta semana — desfazer/devoluções levam as barras diárias a zero.</string>
+    <string name="stats_week_nets_zero">Ganhos e gastos anulam-se esta semana — desfazer/devoluções levam a semana a zero, mas as barras diárias têm mínimo de zero.</string>
     <string name="stats_earned">ganho</string>
     <string name="stats_spent">gasto</string>
     <string name="stats_check_ins">registos</string>
