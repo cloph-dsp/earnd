@@ -89,6 +89,30 @@ class TimeBankTest {
         assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 10, 30)), s.plannedEndAt)
     }
 
+    @Test fun allDoneUnlockEndsExactlyAtWindowEndToTheSecond() = runTest {
+        // Now is not minute-aligned: ceil(29m30s) from a re-read now would end at 10:30:30.
+        clock.set(LocalDateTime.of(2026, 3, 4, 10, 0, 30))
+        val since = com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 9, 30))
+        val s = (bank.startAllDoneUnlock(since) as SpendResult.Started).session
+        assertEquals(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 10, 30)), s.plannedEndAt)
+        assertEquals(minOf(com.earnd.app.utc(LocalDateTime.of(2026, 3, 5, 0, 0)), since + 60 * 60_000L), s.plannedEndAt)
+    }
+
+    @Test fun backwardJumpDoesNotRerollPeriod() = runTest {
+        bank.resetIfPeriodRolled() // key = 2026-03-04
+        bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 1))
+        bank.resetIfPeriodRolled() // RESET on 03-04, key = 03-05
+        bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // backward jump
+        bank.resetIfPeriodRolled() // must not overwrite the newer key
+        bank.earn(3, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // makes a re-roll's leftover observable
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // forward past K again
+        bank.resetIfPeriodRolled()
+        assertEquals(5, bank.balance().minutes)
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESET })
+    }
+
     @Test fun allDoneUnlockIsClippedAtMidnight() = runTest {
         clock.set(LocalDateTime.of(2026, 3, 4, 23, 30))
         val s = (bank.startAllDoneUnlock(com.earnd.app.utc(LocalDateTime.of(2026, 3, 4, 23, 20))) as SpendResult.Started).session

@@ -286,7 +286,7 @@ class TimeBank(
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key))
         }
         bus.emit(ChangeKind.BALANCE)
-        startSessionLocked(minutes, SessionReason.SPEND)
+        startSessionLocked(minutes, SessionReason.SPEND, now = now)
     }
 
     /**
@@ -334,7 +334,7 @@ class TimeBank(
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.BORROW, minutes = -borrowed, periodKey = key))
         }
         bus.emit(ChangeKind.BALANCE)
-        startSessionLocked(minutes, SessionReason.SPEND, borrowed)
+        startSessionLocked(minutes, SessionReason.SPEND, borrowed, now = now)
     }
 
     /**
@@ -365,11 +365,11 @@ class TimeBank(
     suspend fun startSession(minutes: Int, reason: String, borrowed: Int = 0): SpendResult =
         tx.run { startSessionLocked(minutes, reason, borrowed) }
 
-    private suspend fun startSessionLocked(minutes: Int, reason: String, borrowed: Int = 0): SpendResult {
+    private suspend fun startSessionLocked(minutes: Int, reason: String, borrowed: Int = 0,
+                                           now: Long = clock.now(), plannedEndAt: Long? = null): SpendResult {
         if (minutes <= 0) return SpendResult.Refused(RefuseReason.INVALID)
-        val now = clock.now()
         endSessionLocked(now)
-        val s = UnlockSessionEntity(startedAt = now, plannedEndAt = now + minutes * MINUTE,
+        val s = UnlockSessionEntity(startedAt = now, plannedEndAt = plannedEndAt ?: now + minutes * MINUTE,
             reason = reason, borrowedMinutes = borrowed.coerceIn(0, minutes))
         val saved = s.copy(id = sessions.insert(s))
         bus.emit(ChangeKind.SESSION)
@@ -387,8 +387,9 @@ class TimeBank(
         val cap = AllDoneWindow.capFor(settings.current())
         val end = clock.startOfDay(clock.localDate(now).plusDays(1))
         if (!AllDoneWindow.open(start, now, cap, end)) return@run SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
-        val minutes = ((minOf(end, start + cap * MINUTE) - now + MINUTE - 1) / MINUTE).toInt()
-        startSessionLocked(minutes, SessionReason.ALL_DONE)
+        val windowEnd = minOf(end, start + cap * MINUTE)
+        val minutes = ((windowEnd - now + MINUTE - 1) / MINUTE).toInt() // validation/bounds only
+        startSessionLocked(minutes, SessionReason.ALL_DONE, now = now, plannedEndAt = windowEnd)
     }
 
     /** One short grace unlock per bedtime night. */
@@ -399,7 +400,7 @@ class TimeBank(
             ?: return@run SpendResult.Refused(RefuseReason.NOT_BEDTIME)
         val last = sessions.lastWithReason(SessionReason.BEDTIME_GRACE)
         if (last != null && last.startedAt >= windowStart) return@run SpendResult.Refused(RefuseReason.GRACE_USED)
-        startSessionLocked(s.bedtimeGraceMin, SessionReason.BEDTIME_GRACE)
+        startSessionLocked(s.bedtimeGraceMin, SessionReason.BEDTIME_GRACE, now = now)
     }
 
     /** Ends the running session; refunds unused whole minutes of a spent session in the same period. */
@@ -469,6 +470,7 @@ class TimeBank(
         val key = periodKey(cur, now)
         val last = settings.rawGet(LAST_PERIOD_KEY)?.toLongOrNull()
         if (last == key) return@run
+        if (last != null && last > key) return@run // clock moved backward: never overwrite a newer key, or a later forward jump re-rolls this period
         if (last != null && last < key) {
             val leftover = ledger.sum(last)
             if (leftover != 0) {
