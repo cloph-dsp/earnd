@@ -76,6 +76,11 @@ class TaskRewardOnceTest {
         assertEquals(30, netFor(id))
     }
 
+    @Test fun focusEarnForDeletedTaskPaysNothing() = runTest {
+        assertEquals(0, service.focusEarn(999, 10))
+        assertEquals(0, ledger.rows.value.size)
+    }
+
     @Test fun uncompleteReversesSoCompletePaysInFullAgain() = runTest {
         val id = task()
         service.complete(id)

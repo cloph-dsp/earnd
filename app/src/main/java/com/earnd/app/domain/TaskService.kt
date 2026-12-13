@@ -76,7 +76,8 @@ open class TaskService(
      * the task later reverses everything that task paid (TimeBank.reverse semantics).
      */
     open suspend fun focusEarn(taskId: Long, reward: Int): Int = tx.run {
-        val cap = (tasks.get(taskId)?.rewardMinutes ?: reward) - bank.netFor(OwnerKind.TASK, taskId)
+        val t = tasks.get(taskId) ?: return@run 0
+        val cap = (t.rewardMinutes ?: reward) - bank.netFor(OwnerKind.TASK, taskId)
         val due = minOf(reward, cap).coerceAtLeast(0)
         if (due > 0) bank.earn(clampReward(due), LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
         due
