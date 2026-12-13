@@ -62,7 +62,7 @@ open class TaskService(
         val now = clock.now()
         tasks.upsert(t.copy(completedAt = now))
         t.rewardMinutes?.takeIf { creditBank && it > 0 }?.let { reward ->
-            val due = (reward - bank.netFor(OwnerKind.TASK, t.id)).coerceAtLeast(0)
+            val due = (reward - bank.netAllForTask(t.id)).coerceAtLeast(0)
             if (due > 0) bank.earn(clampReward(due), LedgerKind.EARN_TASK, OwnerKind.TASK, t.id)
         }
         val next = if (t.parentId == null) spawnNext(t, clock.localDate(now)) else null
@@ -77,7 +77,7 @@ open class TaskService(
      */
     open suspend fun focusEarn(taskId: Long, reward: Int): Int = tx.run {
         val t = tasks.get(taskId) ?: return@run 0
-        val cap = (t.rewardMinutes ?: reward) - bank.netFor(OwnerKind.TASK, taskId)
+        val cap = (t.rewardMinutes ?: reward) - bank.netAllForTask(taskId)
         val due = minOf(reward, cap).coerceAtLeast(0)
         if (due > 0) bank.earn(clampReward(due), LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
         due

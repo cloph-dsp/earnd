@@ -36,6 +36,9 @@ class FakeLedgerDao : LedgerDao {
     override suspend fun netEarnedSince(since: Long) = rows.value
         .filter { it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO) }
         .sumOf { it.minutes }
+    override suspend fun netTaskAll(kind: OwnerKind, id: Long) = rows.value
+        .filter { it.sourceKind == kind && it.sourceId == id && it.kind in setOf(LedgerKind.EARN_TASK, LedgerKind.UNDO) }
+        .sumOf { it.minutes }
     override suspend fun reserveLots() = rows.value.filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 }
     override suspend fun expiredBetween(after: Long, now: Long) = rows.value
         .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now }

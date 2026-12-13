@@ -40,6 +40,7 @@ class TimeBankAtomicityTest {
         }
         override suspend fun unexpiredLots(now: Long) = inner.unexpiredLots(now)
         override suspend fun netEarnedSince(since: Long) = inner.netEarnedSince(since)
+        override suspend fun netTaskAll(kind: OwnerKind, id: Long) = inner.netTaskAll(kind, id)
         override suspend fun reserveLots() = inner.reserveLots()
         override suspend fun expiredBetween(after: Long, now: Long) = inner.expiredBetween(after, now)
         override suspend fun setRemaining(id: Long, remaining: Int) = inner.setRemaining(id, remaining)

@@ -17,6 +17,10 @@ interface LedgerDao {
         "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'COMEBACK', 'UNDO')")
     suspend fun netEarnedSince(since: Long): Int
 
+    /** All-period net credited to a task source (focus pays + completions + undos), any period/expiry. */
+    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE sourceKind = :kind AND sourceId = :id AND kind IN ('EARN_TASK', 'UNDO')")
+    suspend fun netTaskAll(kind: OwnerKind, id: Long): Int
+
     @Insert
     suspend fun insert(e: LedgerEntryEntity): Long
 

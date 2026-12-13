@@ -8,6 +8,7 @@ import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.dao.TaskDao
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.TaskEntity
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -55,6 +56,11 @@ class TaskRewardOnceTest {
 
     private suspend fun netFor(id: Long) = bank.netFor(OwnerKind.TASK, id)
 
+    private fun earnTaskTotal(id: Long) = ledger.rows.value
+        .filter { it.kind == LedgerKind.EARN_TASK && it.sourceId == id }.sumOf { it.minutes }
+
+    private suspend fun daily() { settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) } }
+
     @Test fun focusPartPaysOnlyTheRestOnComplete() = runTest {
         val id = task()
 
@@ -92,6 +98,56 @@ class TaskRewardOnceTest {
 
         service.complete(id)
         assertEquals(30, netFor(id))
+    }
+
+    @Test fun focusOnMondayCompleteOnTuesdayPaysOnce() = runTest {
+        daily()
+        clock.set(LocalDateTime.of(2026, 3, 2, 10, 0)) // Monday
+        val id = task(30)
+        assertEquals(30, service.focusEarn(id, 30))
+
+        clock.set(LocalDateTime.of(2026, 3, 3, 10, 0)) // Tuesday
+        service.complete(id)
+        assertEquals(30, earnTaskTotal(id))
+    }
+
+    @Test fun focusAfterCompleteCrossPeriodPaysZero() = runTest {
+        daily()
+        clock.set(LocalDateTime.of(2026, 3, 2, 10, 0)) // Monday
+        val id = task(30)
+        service.complete(id)
+        assertEquals(30, earnTaskTotal(id))
+
+        clock.set(LocalDateTime.of(2026, 3, 3, 10, 0)) // Tuesday
+        assertEquals(0, service.focusEarn(id, 30))
+        assertEquals(30, earnTaskTotal(id))
+    }
+
+    @Test fun rewardEditedUpwardCrossPeriodPaysDiffOnly() = runTest {
+        daily()
+        clock.set(LocalDateTime.of(2026, 3, 2, 10, 0)) // Monday
+        val id = task(30)
+        assertEquals(30, service.focusEarn(id, 30))
+
+        clock.set(LocalDateTime.of(2026, 3, 3, 10, 0)) // Tuesday
+        tasks.upsert((tasks.get(id) ?: error("missing")).copy(rewardMinutes = 50))
+        service.complete(id)
+        assertEquals(50, earnTaskTotal(id))
+    }
+
+    @Test fun reCompleteAfterCrossPeriodUncompleteStillCapped() = runTest {
+        daily()
+        clock.set(LocalDateTime.of(2026, 3, 2, 10, 0)) // Monday
+        val id = task(30)
+        assertEquals(30, service.focusEarn(id, 30))
+
+        clock.set(LocalDateTime.of(2026, 3, 3, 10, 0)) // Tuesday
+        service.complete(id)
+        service.uncomplete(id)
+        service.complete(id)
+        // Prior-period focus money is not reversed cross-period, and the all-period
+        // cap still holds, so the task has been paid its reward exactly once.
+        assertEquals(30, earnTaskTotal(id))
     }
 
     @Test fun newTaskExplicitNoDefaultStaysRewardless() = runTest {

@@ -266,6 +266,9 @@ class TimeBank(
         entries.filter { it.periodKey == key }.sumOf { it.minutes }
     }
 
+    /** All-period net credited to a task: a task pays its reward once, ever, not once per period. */
+    suspend fun netAllForTask(taskId: Long): Int = tx.run { ledger.netTaskAll(OwnerKind.TASK, taskId).coerceAtLeast(0) }
+
     /** Rolling mode: earned minutes of a source minus what was undone; entries from older modes don't count. */
     private fun rollingNet(entries: List<LedgerEntryEntity>): Int =
         entries.filter { it.expiresAt != null || it.kind == LedgerKind.UNDO }.sumOf { it.minutes }
