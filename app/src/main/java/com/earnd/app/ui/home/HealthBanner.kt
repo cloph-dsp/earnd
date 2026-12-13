@@ -74,11 +74,12 @@ fun HealthBanner(onOpenPermissions: () -> Unit, blockingEnabled: Boolean) {
     if (health.ok) return
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
-        if (health.missing.isNotEmpty()) HealthRow(
-            text = health.missing.joinToString(", "),
+        health.missing.forEachIndexed { i, title -> HealthRow(
+            text = title,
             tint = p.red,
+            modifier = Modifier.padding(top = if (i == 0) 0.dp else 6.dp),
             onClick = onOpenPermissions,
-        )
+        ) }
         if (health.probeFailed) HealthRow(
             text = stringResource(R.string.health_probe_failed_title),
             tint = p.red,
@@ -111,7 +112,7 @@ private fun HealthRow(text: String, tint: androidx.compose.ui.graphics.Color, on
         Box(Modifier.size(6.dp).background(tint))
         Text(
             text, Modifier.weight(1f).padding(horizontal = 10.dp),
-            style = MaterialTheme.typography.bodySmall, color = p.text, maxLines = 1,
+            style = MaterialTheme.typography.bodySmall, color = p.text, maxLines = 2,
         )
         Icon(
             androidx.compose.material.icons.Icons.Outlined.ChevronRight, null,

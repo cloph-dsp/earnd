@@ -1,5 +1,6 @@
 package com.earnd.app.ui.home
 
+import android.util.Log
 import com.earnd.app.data.entity.ListDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,7 +19,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import com.earnd.app.data.entity.AppRule
@@ -69,6 +70,7 @@ import com.earnd.app.ui.theme.QuietButton
 import com.earnd.app.ui.theme.QuietChip
 import com.earnd.app.ui.theme.RowDivider
 import com.earnd.app.ui.theme.Wordmark
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.Settings
@@ -202,7 +204,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 ?: context.getString(R.string.home_earned_banked, paid)
             else -> cue?.takeIf { it.isNotBlank() } ?: context.getString(R.string.home_checked_in)
         }
-        if (msg != null) snackbar.showSnackbar(msg)
+        if (msg != null) try { snackbar.showSnackbar(msg) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Throwable) { Log.e("Earnd", "Check-in announce failed", e) }
     }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit
@@ -258,7 +262,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
             }
         }
-        LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(pad).widthIn(max = 640.dp).wrapContentWidth(Alignment.CenterHorizontally).padding(horizontal = 16.dp)) {
             val byIgnored = compareBy<HabitDay> { it.habit.bonus }.thenByDescending { ignored[it.habit.id] ?: 0 } // A nagged habit waits behind fresher ones; the count itself is not shown.
             val pendingHabits = shownHabits.filterNot(doneOf).sortedWith(byIgnored)
             val doneHabits = shownHabits.filter(doneOf)
@@ -305,12 +309,11 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     label = { yesterday -> if (yesterday) yesterdayLabel else todayLabel },
                     onSelect = { yesterday -> shownDay = if (yesterday) todayDay - 1 else todayDay },
                 )
-                lastAt?.let { at ->
-                    Num(stringResource(R.string.home_since_check_in, formatElapsed(nowMs - at)), color = p.muted)
-                }
-                WakeDay.startedAt(settings, sl.clock, nowMs)?.let { at ->
-                    Num(stringResource(R.string.home_awake_for, formatElapsed(nowMs - at)), color = p.muted)
-                }
+                val stamps = listOfNotNull(
+                    lastAt?.let { stringResource(R.string.home_since_check_in, formatElapsed(nowMs - it)) },
+                    WakeDay.startedAt(settings, sl.clock, nowMs)?.let { stringResource(R.string.home_awake_for, formatElapsed(nowMs - it)) },
+                )
+                if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = p.muted)
             }
             if (backfillDay != null) {
                 item(key = "backfill") {
@@ -350,7 +353,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
             }
             item {
-                HealthBanner(onOpenPermissions, settings.blockingEnabled)
                 TimeBankCard(
                     state = bank,
                     onSpend = openPass,
@@ -370,8 +372,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             val r = sl.timeBank.startBedtimeGrace()
                             if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
                         }
-                    }) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
+                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
                 }
+                HealthBanner(onOpenPermissions, settings.blockingEnabled)
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
             if (settings.blockingEnabled && !hasLeisureRules) {
@@ -455,15 +458,12 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     val list = bySegment[seg].orEmpty()
                     if (shownHabits.any { it.habit.segment == seg }) {
                         item(key = "seg-$seg") {
-                            val all = shownHabits.filter { it.habit.segment == seg }.let { l -> if (shownCore.size == shownHabits.size) l else l.filter { it in shownCore }.ifEmpty { l } }
-                            val done = all.count(doneOf)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 SectionTitle(HabitLook.segmentLabel(seg), Modifier.weight(1f))
                                 if (seg == currentSeg) {
                                     Text(stringResource(R.string.home_now), style = MaterialTheme.typography.labelMedium, color = Earnd.palette.secondary,
                                         modifier = Modifier.padding(top = 28.dp, end = 8.dp))
                                 }
-                                Num("$done/${all.size}", Modifier.padding(top = 28.dp))
                             }
                         }
                         items(list, key = { it.habit.id }) { habitRow(it) }
@@ -475,7 +475,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             }
             if (restTasks.isNotEmpty()) {
                 item(key = "tasks-today") { SectionTitle(stringResource(R.string.home_tasks_today)) }
-                items(restTasks, key = { "t${it.id}" }) { t -> TaskRow(t, onOpenTask) }
+                items(restTasks, key = { "t${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
             }
             if (doneCount > 0) {
                 item(key = "done-toggle") {
@@ -490,10 +490,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
                 if (doneOpen) {
                     items(doneHabits, key = { "d${it.habit.id}" }) { habitRow(it) }
-                    items(doneTasks, key = { "dt${it.id}" }) { t -> TaskRow(t, onOpenTask) }
+                    items(doneTasks, key = { "dt${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
                 }
             }
-            item { Box(Modifier.size(88.dp)) }
+            item { Box(Modifier.size(24.dp)) }
         }
     }
     askAmount?.let { h ->
@@ -568,12 +568,11 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
                 IconButton(onClick = onCheck) { Icon(Icons.Outlined.Add, stringResource(R.string.home_check_in_again), tint = p.secondary) }
             complete -> Unit
             com.earnd.app.domain.TimedHabit.isTimed(h) -> com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onStart)
-            HabitRules.needsPhoto(h, settings) -> Icon(Icons.Outlined.CameraAlt, contentDescription = null, tint = p.muted, modifier = Modifier.size(16.dp))
-            h.targetQuantity != null -> Icon(Icons.Outlined.Add, contentDescription = null, tint = p.muted, modifier = Modifier.size(16.dp))
             else -> Unit
         }
         // Partway through a multi-check-in habit: the tick adds one, this takes the last one back.
-        if (!complete && last != null) IconButton(onClick = { onUndo(last) }) {
+        // Timed rows drop it: the checkbox starts/adds, and detail keeps the take-back.
+        if (!complete && last != null && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = { onUndo(last) }) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
         val rewardMin = HabitRules.nextReward(h, todays, settings, core, backfill = backfill)

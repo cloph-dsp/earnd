@@ -258,12 +258,12 @@ private fun SpendPicker(balance: Int, cap: Int?, onSpend: (Int) -> Unit) {
             val sel = m == pick
             Box(
                 Modifier.weight(1f).heightIn(min = 52.dp)
-                    .background(if (sel) p.raised else Color.Transparent)
+                    .background(if (sel) p.amberFill else Color.Transparent)
                     .border(1.dp, if (sel) p.text else p.edge)
                     .selectable(selected = sel, role = Role.RadioButton, onClick = { pick = m }),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (m == balance) stringResource(R.string.home_bank_pick_all) else if (m == options.last() && cap != null) stringResource(R.string.home_bank_pick_max, m) else "$m", style = NumberStyle.copy(fontSize = 15.sp, lineHeight = 18.sp), color = if (sel) p.text else p.secondary)
+                Text(if (m == balance) stringResource(R.string.home_bank_pick_all) else if (m == options.last() && cap != null) stringResource(R.string.home_bank_pick_max, m) else "$m", style = NumberStyle.copy(fontSize = 15.sp, lineHeight = 18.sp), color = if (sel) p.onAmber else p.secondary)
             }
         }
     }
