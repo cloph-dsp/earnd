@@ -108,7 +108,7 @@
     <string name="settings_bank_promise_hint">Os hábitos são registados com foto, salvo indicação em contrário no hábito.</string>
     <string name="settings_bank_comeback_section">Boas-vindas</string>
     <string name="settings_bank_comeback_bonus">Bónus de boas-vindas</string>
-    <string name="settings_bank_comeback_hint">Após uma pausa, o primeiro registo ganha um bónus de boas-vindas até ao dobro. Fazer sempre compensa mais.</string>
+    <string name="settings_bank_comeback_hint">Após uma pausa, o primeiro registo ganha até ao dobro da recompensa base. Fazer sempre compensa mais.</string>
     <string name="settings_bank_spec_section">Taxas</string>
     <string name="settings_spec_focus">Foco: as tarefas ganham no máximo 1 minuto por minuto de foco; os hábitos pagam a taxa que têm configurada.</string>
     <string name="settings_spec_stopwatch">Hábitos com cronómetro ganham 0,5 minutos por minuto por predefinição; um hábito pode definir a sua própria taxa.</string>
@@ -232,7 +232,7 @@
     <string name="backup_err_not_backup">Não é uma cópia de segurança do Earnd</string>
     <string name="backup_err_no_format_version">Falta a versão do formato</string>
     <string name="backup_err_newer">A cópia de segurança é de uma versão mais recente do Earnd</string>
-    <string name="backup_err_too_old">Este backup é de uma versão antiga do earnd e não pode ser reposto em segurança.</string>
+    <string name="backup_err_too_old">Esta cópia de segurança é de uma versão antiga do Earnd e não pode ser reposta em segurança.</string>
     <string name="backup_err_no_schema_version">Falta a versão do esquema</string>
     <string name="backup_err_no_tables">Faltam as tabelas</string>
     <string name="backup_err_table_not_list">A tabela %1$s não é uma lista</string>
@@ -252,7 +252,7 @@
     <string name="onboarding_next">Seguinte</string>
     <string name="onboarding_get_started">Começar</string>
     <string name="onboarding_keep_title">Manter o Earnd ativo</string>
-    <string name="onboarding_restricted_title">Se o serviço de bloqueio estiver a cinzento</string>
+    <string name="onboarding_restricted_title">Se o serviço de bloqueio estiver esbatido</string>
     <string name="onboarding_restricted_body">O Android pode marcá-lo como definição restrita. Abrir Informações da app, tocar no menu de três pontos no canto superior direito, escolher Permitir definições restritas e voltar a ativar o serviço de bloqueio.</string>
     <string name="onboarding_open_app_info">Abrir Informações da app</string>
     <string name="onboarding_oem_title">Em telemóveis %1$s</string>
@@ -302,7 +302,7 @@
     <string name="alarmsui_hide">Ocultar</string>
     <string name="alarmsui_show">Mostrar</string>
     <string name="alarmsui_if_no_response">Se não houver resposta</string>
-    <string name="alarmsui_nag_off">Deixar</string>
+    <string name="alarmsui_nag_off">Não insistir</string>
     <string name="alarmsui_nag_progressive">Lembrar, espaçando</string>
     <string name="alarmsui_nag_fixed">Lembrar a cada…</string>
     <string name="alarmsui_nag_every">A cada (minutos)</string>

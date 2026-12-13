@@ -108,7 +108,7 @@
     <string name="settings_bank_promise_hint">Habits check in with a photo unless you set otherwise on the habit.</string>
     <string name="settings_bank_comeback_section">Welcome back</string>
     <string name="settings_bank_comeback_bonus">Welcome back bonus</string>
-    <string name="settings_bank_comeback_hint">After a gap, your first check-in earns a welcome-back credit up to double. Doing it all along still pays more.</string>
+    <string name="settings_bank_comeback_hint">After a gap, your first check-in earns up to double the base reward. Doing it all along still pays more.</string>
     <string name="settings_bank_spec_section">Rates</string>
     <string name="settings_spec_focus">Focus: tasks earn at most 1 minute per minute focused; habits pay their own configured rate.</string>
     <string name="settings_spec_stopwatch">Stopwatch habits earn 0.5 minutes per minute by default; a habit may set its own rate.</string>

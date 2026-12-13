@@ -64,7 +64,7 @@
     <string name="stats_paid_tasks">Tarefas</string>
     <string name="stats_paid_comeback">Regresso</string>
     <string name="stats_paid_alldone">Dias completos</string>
-    <string name="stats_paid_borrowed">Emprestado</string>
+    <string name="stats_paid_borrowed">Crédito</string>
     <string name="stats_paid_other">Outros hábitos</string>
     <string name="stats_paid_deleted">Hábitos apagados</string>
     <string name="stats_paid_min">%1$d min</string>
@@ -123,7 +123,7 @@
     <string name="apps_add_site">Adicionar site</string>
     <string name="apps_no_sites">Ainda sem sites.</string>
     <string name="apps_remove_site">Remover %1$s</string>
-    <string name="stats_meter_title">Minutos cobrados por app (7 dias)</string>
+    <string name="stats_meter_title">Minutos contabilizados por app (7 dias)</string>
     <string name="stats_meter_empty">Ainda nada contado.</string>
     <string name="tasks_due_pick">Escolher data</string>
     <string name="tasks_start_focus_minutes">Iniciar %1$d min</string>

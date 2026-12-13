@@ -17,7 +17,7 @@
 
     <!-- Time bank card -->
     <string name="home_bank_open_window">JANELA DE DESBLOQUEIO</string>
-    <string name="home_bank_open_time_left">ABERTAS · TEMPO RESTANTE</string>
+    <string name="home_bank_open_time_left">ABERTO · TEMPO RESTANTE</string>
     <string name="home_bank_until">Até %1$s</string>
     <string name="home_bank_unused_back">Os minutos inteiros não usados voltam ao banco.</string>
     <string name="home_bank_lock_now">Bloquear agora</string>
@@ -52,7 +52,7 @@
     </plurals>
     <string name="home_nothing_scheduled">Nada previsto para hoje, por isso nada fica bloqueado. Adicionar um hábito quando for altura.</string>
     <string name="home_nothing_scheduled_bedtime">Nada previsto para hoje. O lazer fica bloqueado à hora de deitar.</string>
-    <string name="home_no_apps">Ainda não há apps de lazer escolhidos — toque para escolher.</string>
+    <string name="home_no_apps">Ainda não há apps de lazer escolhidas — toque para escolher.</string>
     <string name="home_next">Seguinte</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Foto</string>
@@ -75,7 +75,7 @@
     <string name="home_refuse_hard_mode">O modo rígido está ativo, por isso os minutos não podem ser gastos manualmente.</string>
     <string name="home_refuse_not_enough">Ainda não há minutos suficientes guardados.</string>
     <string name="home_refuse_wake_gate">Começa o dia primeiro; o crédito é para depois.</string>
-    <string name="home_undo_owed">Desfeito. Já tinhas gasto %1$d min; voltam a dever-se.</string>
+    <string name="home_undo_owed">Desfeito. Já tinhas gasto %1$d min; voltam a ficar em dívida.</string>
     <string name="home_refuse_grace_used">A tolerância desta noite já foi usada.</string>
     <string name="home_refuse_not_bedtime">Neste momento não é hora de deitar.</string>
     <string name="home_refuse_other">Não foi possível. Experimentar outra quantidade.</string>
