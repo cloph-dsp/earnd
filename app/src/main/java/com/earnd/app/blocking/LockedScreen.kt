@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.earnd.app.R
@@ -129,13 +130,16 @@ fun LockedScreen(
                     style = MaterialTheme.typography.bodyMedium)
             }
             if ((cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) && ui.attemptsToday > 1) {
-                Text(stringResource(R.string.blocking_attempts_today, ui.attemptsToday),
+                Text(stringResource(R.string.blocking_attempts_session, ui.attemptsToday),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (bedtime) {
                 // A zero grace window has nothing to offer: "0 min to wrap up" must never render.
                 if (ui.graceMin > 0 && !ui.graceUsed && message != RefuseReason.GRACE_USED) {
-                    FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
+                    FilledTonalButton(onGrace, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
+                } else if (ui.graceMin > 0 && ui.graceUsed && message != RefuseReason.GRACE_USED) {
+                    Text(stringResource(R.string.blocking_grace_used),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(Modifier.height(12.dp))
             } else {
@@ -164,10 +168,10 @@ fun LockedScreen(
                 }
                 when {
                     confirm -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onOpen, Modifier.weight(1f).height(56.dp), colors = amberColors) {
+                        Button(onOpen, Modifier.weight(1f).heightIn(min = 56.dp), colors = amberColors) {
                             Text(stringResource(R.string.blocking_open_gate, target))
                         }
-                        OutlinedButton(onHome, Modifier.weight(1f).height(56.dp)) {
+                        OutlinedButton(onHome, Modifier.weight(1f).heightIn(min = 56.dp)) {
                             Text(stringResource(R.string.blocking_go_home))
                         }
                     }
@@ -186,8 +190,11 @@ fun LockedScreen(
                     // Insufficient with an earnable item: the earn row above is the only large action,
                     // so one line says what it buys (hard mode opens by finishing habits, not minutes).
                     else -> if (earn != null && !ui.hardMode) Text(
-                        if (earn.minutes == 0) stringResource(R.string.blocking_earn_hint_done)
-                        else stringResource(R.string.blocking_earn_hint, shortfall),
+                        when {
+                            earn.minutes == 0 -> stringResource(R.string.blocking_earn_hint_done)
+                            earn.minutes < shortfall -> stringResource(R.string.blocking_earn_hint_partial, earn.minutes, shortfall)
+                            else -> stringResource(R.string.blocking_earn_hint, shortfall)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -340,11 +347,11 @@ private fun SessionChoices(ui: LockedUi, onStart: (Int) -> Unit, title: String =
 private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean, onClick: () -> Unit) {
     val p = Earnd.palette
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}.clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (photo) {
-            Icon(Icons.Outlined.CameraAlt, contentDescription = stringResource(R.string.blocking_check_in),
+            Icon(Icons.Outlined.CameraAlt, contentDescription = null,
                 tint = p.amber, modifier = Modifier.size(16.dp))
         } else {
             // Same outline the task lists draw: the amber "+N" numeral already says this pays.

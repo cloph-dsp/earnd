@@ -12,6 +12,7 @@ import com.earnd.app.ui.stats.earnedByDay
 import com.earnd.app.ui.stats.earnedHeadline
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
+import com.earnd.app.ui.stats.habitPaidLines
 import com.earnd.app.ui.stats.paidByWeek
 import com.earnd.app.ui.stats.shareWeekText
 import com.earnd.app.ui.stats.spentByDay
@@ -252,6 +253,56 @@ class StatsHelpersTest {
         ), days, ::dayOf)
         assertEquals(50, paid.habits)
         assertEquals(0, paid.comeback)
+    }
+
+    @Test fun habitPaidLinesFloorPerSourceSoLinesSumToHeadline() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 1),
+            row(monday, LedgerKind.UNDO, -60, sourceKind = OwnerKind.HABIT, sourceId = 1),
+        )
+        val paid = paidByWeek(rows, days, ::dayOf)
+        val lines = habitPaidLines(rows, days, ::dayOf, mapOf(1L to 10L), mapOf(10L to "Run"))
+        assertEquals(0, paid.habits)
+        assertTrue(lines.isEmpty())
+        assertEquals(0, (paid.habits - lines.sumOf { it.second }).coerceAtLeast(0))
+    }
+
+    @Test fun habitPaidLinesNetUndoPerSource() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 1),
+            row(monday, LedgerKind.EARN_HABIT, 40, sourceKind = OwnerKind.HABIT, sourceId = 2),
+            row(monday, LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 2),
+            // Comeback-first undo attribution: undoing source 3's comeback must not drag its habit line.
+            row(monday, LedgerKind.EARN_HABIT, 50, sourceKind = OwnerKind.HABIT, sourceId = 3),
+            row(monday, LedgerKind.COMEBACK, 10, sourceKind = OwnerKind.HABIT, sourceId = 3),
+            row(monday, LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 3),
+        )
+        val paid = paidByWeek(rows, days, ::dayOf)
+        val lines = habitPaidLines(
+            rows, days, ::dayOf,
+            mapOf(1L to 10L, 2L to 11L, 3L to 12L),
+            mapOf(10L to "Run", 11L to "Read", 12L to "Swim"),
+        )
+        assertEquals(mapOf("Run" to 30, "Read" to 30, "Swim" to 50), lines.toMap())
+        assertEquals(listOf(50, 30, 30), lines.map { it.second })
+        assertEquals(0, (paid.habits - lines.sumOf { it.second }).coerceAtLeast(0))
+        assertEquals(paid.habits, lines.sumOf { it.second })
+    }
+
+    @Test fun habitPaidLinesLedgerOnlySourceGoesToDeletedRemainder() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 25, sourceKind = OwnerKind.HABIT, sourceId = 999),
+        )
+        val paid = paidByWeek(rows, days, ::dayOf)
+        val lines = habitPaidLines(rows, days, ::dayOf, emptyMap(), emptyMap())
+        val deleted = (paid.habits - lines.sumOf { it.second }).coerceAtLeast(0)
+        assertEquals(25, paid.habits)
+        assertTrue(lines.isEmpty())
+        assertEquals(25, deleted)
+        assertEquals(paid.habits, lines.sumOf { it.second } + deleted)
     }
 
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {

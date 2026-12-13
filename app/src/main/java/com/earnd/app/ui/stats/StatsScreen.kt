@@ -181,6 +181,33 @@ internal fun paidByWeek(
     )
 }
 
+/** Ledger-paid minutes per habit, per-source floored exactly like paidByWeek, so the
+ *  rendered habit lines + deleted remainder always sum to paid.habits (the headline). */
+internal fun habitPaidLines(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+    habitOfSource: Map<Long, Long>, names: Map<Long, String>,
+): List<Pair<String, Int>> {
+    val week = days.map { it.toEpochDay() }.toSet()
+    fun inWeek(at: Long) = dayOf(at).toEpochDay() in week
+    val habitRows = rows.filter { inWeek(it.at) && (it.sourceId ?: -1L) >= 0 && (
+        it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.COMEBACK ||
+            (it.kind == LedgerKind.UNDO && it.sourceKind == OwnerKind.HABIT)
+        ) }
+    val perHabit = mutableMapOf<Long, Int>()
+    for ((sourceId, group) in habitRows.groupBy { it.sourceId }) {
+        val habitId = habitOfSource[sourceId] ?: continue
+        val habitEarn = group.filter { it.kind == LedgerKind.EARN_HABIT }.sumOf { it.minutes }
+        val comebackEarn = group.filter { it.kind == LedgerKind.COMEBACK }.sumOf { it.minutes }
+        val undoMag = -group.filter { it.kind == LedgerKind.UNDO }.sumOf { it.minutes }
+        val undoToC = minOf(undoMag, comebackEarn)
+        val net = maxOf(0, habitEarn - (undoMag - undoToC))
+        if (net > 0) perHabit[habitId] = (perHabit[habitId] ?: 0) + net
+    }
+    return perHabit.map { (habitId, min) -> (names[habitId] ?: "?") to min }
+        .filter { it.second > 0 }
+        .sortedByDescending { it.second }
+}
+
 /** One week at a glance: earned against spent, then check-ins and tasks per day. No scores. */
 @Composable
 fun StatsScreen() {
@@ -227,10 +254,7 @@ fun StatsScreen() {
     }
     val p = Earnd.palette
     val spent = spentNet(ledger, days, sl.clock::localDate)
-    val byHabit = weekCheckIns.groupBy { it.habitId }
-        .map { (id, cs) -> (habitNames[id] ?: "?") to cs.sumOf { it.minutesEarned } }
-        .filter { it.second > 0 }
-        .sortedByDescending { it.second }
+    val byHabit = habitPaidLines(ledger, days, sl.clock::localDate, weekCheckIns.associate { it.id to it.habitId }, habitNames)
     val paidHabits = if (byHabit.size > 4) byHabit.take(3) + (stringResource(R.string.stats_paid_other) to byHabit.drop(3).sumOf { it.second })
     else byHabit
     val paid = paidByWeek(ledger, days, sl.clock::localDate)

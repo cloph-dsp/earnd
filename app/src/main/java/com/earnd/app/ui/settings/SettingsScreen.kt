@@ -147,7 +147,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val named = pendingKeys.filter { it in SettingsChanges.WEAKENING_LABELS }.take(2)
                     .map { stringResource(SettingsChanges.WEAKENING_LABELS.getValue(it)) }
-                val overflow = pendingKeys.size - named.size
+                val overflow = pendingKeys.count { it in SettingsChanges.WEAKENING_LABELS } - named.size
                 val parts = named + if (overflow > 0) listOf("+$overflow") else emptyList()
                 val queued = if (parts.isNotEmpty()) " " + stringResource(R.string.settings_looser_queued, parts.joinToString(", ")) else ""
                 Text(

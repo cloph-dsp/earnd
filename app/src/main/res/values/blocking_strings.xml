@@ -14,6 +14,7 @@
     <string name="blocking_plus_minutes">+%d min</string>
     <string name="blocking_nothing_to_earn">Nothing left to earn today.</string>
     <string name="blocking_earn_hint">Check in above to earn the %1$d min you need.</string>
+    <string name="blocking_earn_hint_partial">Check in above to earn %1$d of the %2$d min you need.</string>
     <string name="blocking_earn_hint_done">Check in above to finish today\'s habits.</string>
     <string name="blocking_hard_mode_headline_locked">%1$s stays locked in hard mode</string>
     <string name="blocking_hard_mode_note_no_unlock">Hard mode: minutes can\'t be spent by hand, and the all-done unlock is off in Settings, so finishing today\'s habits won\'t open apps (a bedtime grace window still applies).</string>
@@ -44,7 +45,7 @@
     <string name="blocking_bedtime_headline">Time to rest</string>
     <string name="blocking_open_pass">Open %1$s (%2$d min)</string>
     <string name="blocking_using_reserve">This pass draws %1$d min from your reserve — your own minutes salvaged from expired lots.</string>
-    <string name="blocking_attempts_today">Attempt %1$d today</string>
+    <string name="blocking_attempts_session">Attempt %1$d since Earnd opened</string>
     <string name="blocking_credit_receipt">Borrow up to %1$d min — next earnings repay it first; debt survives period changes.</string>
     <string name="blocking_open_on_credit">Open %1$s (borrow %2$d min)</string>
     <string name="blocking_credit_left">%1$d min of credit left</string>
