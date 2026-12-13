@@ -35,7 +35,8 @@ object WeeklyBackup {
     /** Writes one dated backup, then prunes our own older ones. */
     suspend fun export(context: Context, store: BackupStore, name: String) {
         val resolver = context.contentResolver
-        sweepStalePending(resolver, context.packageName, System.currentTimeMillis() / 1000)
+        runCatching { sweepStalePending(resolver, context.packageName, System.currentTimeMillis() / 1000) }
+            .onFailure { Log.w("WeeklyBackup", "stale pending sweep failed", it) }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/json")
