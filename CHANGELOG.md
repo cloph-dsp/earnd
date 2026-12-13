@@ -293,6 +293,17 @@
 - Widget tap claims are serialised per habit and never self-prune, and
   Stats fails closed (hidden sections) instead of flashing zeros on a load
   error. A literal percent in the apps header is escaped.
+
+### Cycle 32 fixes (2026-12-13)
+- Idle metering no longer resets its own clock: an app cycling windows
+  unattended pauses after two minutes as it should, TalkBack
+  explore-by-touch counts as presence, and the accessibility event mask
+  is pinned by a test so it can never silently drift from the code again.
+- Backup is more honest: exports name the file they saved, restores name
+  the backup's date, hard mode shows up front that restore and clear are
+  unavailable (export stays), the delete field is labelled as a field,
+  and invalid-file errors stop quoting parser internals. Release builds
+  now refuse to silently produce an unsigned APK.
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
