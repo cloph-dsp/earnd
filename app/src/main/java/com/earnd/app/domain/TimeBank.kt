@@ -472,7 +472,11 @@ class TimeBank(
         if (cur.resetPeriod == ResetPeriod.ROLLING) return@run
         val key = periodKey(cur, now)
         val last = settings.rawGet(LAST_PERIOD_KEY)?.toLongOrNull()
-        if (last == key) return@run
+        if (last == key) {
+            // Refresh the clamp floor an equal-key switch may not have planted; never on the last>key path.
+            if (settings.rawGet(CLAMP_PERIOD_KEY) != key.toString()) settings.rawPut(CLAMP_PERIOD_KEY, key.toString())
+            return@run
+        }
         if (last != null && last > key) return@run // clock moved backward: never overwrite a newer key, or a later forward jump re-rolls this period
         if (last != null && last < key) {
             val leftover = ledger.sum(last)
@@ -481,6 +485,7 @@ class TimeBank(
             }
         }
         settings.rawPut(LAST_PERIOD_KEY, key.toString())
+        settings.rawPut(CLAMP_PERIOD_KEY, key.toString())
         bus.emit(ChangeKind.BALANCE)
     }
 
@@ -542,6 +547,7 @@ class TimeBank(
             }
         }
         settings.rawPut(LAST_PERIOD_KEY, newKey.toString())
+        if (oldKey != newKey) settings.rawPut(CLAMP_PERIOD_KEY, newKey.toString())
         bus.emit(ChangeKind.BALANCE)
         bus.emit(ChangeKind.SETTINGS)
     }
@@ -552,12 +558,14 @@ class TimeBank(
     fun periodKey(s: Settings, now: Long): Long =
         Periods.start(clock.localDate(now), s.resetPeriod, s.weekStartsOn).toEpochDay()
 
-    /** Period key for money movement: never below the last rolled period, so earnings made
-     *  during a westward-TZ exile land in the live period instead of a stranded past key. */
+    /** Period key for money movement: never below the clamp floor, so earnings made during a
+     *  westward-TZ exile land in the live period instead of a stranded past key. The floor is
+     *  planted by period rolls and key-changing switches only — an equal-key mode switch must
+     *  not plant it, or a rewound earn resurrects a closed period's minutes into the live sum. */
     private suspend fun clampedKey(s: Settings, now: Long): Long {
         val raw = periodKey(s, now)
-        val last = settings.rawGet(LAST_PERIOD_KEY)?.toLongOrNull() ?: return raw
-        return maxOf(raw, last)
+        val floor = settings.rawGet(CLAMP_PERIOD_KEY)?.toLongOrNull() ?: return raw
+        return maxOf(raw, floor)
     }
 
     private fun resetsAt(s: Settings, now: Long): Long? =
@@ -569,6 +577,7 @@ class TimeBank(
         const val HOUR = 3_600_000L
         private const val TICK_MS = 30_000L
         private const val LAST_PERIOD_KEY = "bank.lastPeriodKey"
+        private const val CLAMP_PERIOD_KEY = "bank.clampPeriodKey"
         private const val DEBT_KEY = "bank.debt"
         private const val BAG_CARRY_KEY = "bank.bagCarry"
         private const val BAG_DAY_KEY = "bank.bagDay"
