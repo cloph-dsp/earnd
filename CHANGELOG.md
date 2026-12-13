@@ -105,6 +105,25 @@
 - Task subtask edits now wait for Save like every other field, and turning a new task's reward off
   sticks. Onboarding Back leaves the permissions step back to the introduction.
 
+### Cycle 18 fixes (2026-12-13)
+- A failed UI write can no longer crash the app: the UI scope carries an exception handler as the
+  floor, and the write sites on the main screens, the two editors, focus and photo capture now show
+  a failure message (editors keep the form and do not navigate). Retry-safe: a retried task save no
+  longer duplicates new subtasks.
+- Housekeeping failures (period roll, weakening application, alarm resync, widget refresh, remote
+  errors) now leave a log line instead of vanishing; alarm resync steps no longer skip each other.
+- A period-change listener that throws drops its note (logged) instead of failing the settings
+  write that committed; later changes drain normally.
+- The all-done window now ends exactly at its computed end (no sub-minute overshoot), and a
+  backward clock jump cannot re-roll an already-rolled period.
+- Focus pay failures and alarm-arm failures are logged; the reachability fix for minutes lost to a
+  failed pay is a schema change on the held branch (cut line).
+- The daily-ceiling readout reprices from timed options in every mode (quantity and over-target-off
+  included), the widget's finished cell opens the app instead of dead-tapping, the deep-link check-in
+  never pays on an unreadable gate, and clear-all deletes explicitly inside the transaction.
+- PT copy now matches the code: the comeback bonus is capped at the base reward (total at most
+  double), and the audit's verb and agreement fixes are in.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
