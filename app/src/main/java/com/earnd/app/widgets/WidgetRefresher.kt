@@ -45,6 +45,7 @@ object WidgetRefresher {
         val app = context.applicationContext
         schedulePeriodic(app)
         scheduleMidnight(app, ExistingWorkPolicy.KEEP)
+        scope.launch { runCatching { updateAll(app) }.onFailure { Log.e("Earnd", "Widget updateAll failed", it) } }
         scope.launch {
             ServiceLocator.changeBus.events
                 .filter { it in relevant }
