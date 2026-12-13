@@ -525,6 +525,7 @@ class TimeBank(
             }
             if (carry > 0) {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = carry, periodKey = newKey,
+                    sourceId = PERIOD_CARRY_SOURCE_ID,
                     expiresAt = if (newRolling) now + new.rollingExpiryHours * HOUR else null,
                     remaining = if (newRolling) carry else 0))
             }
@@ -538,7 +539,8 @@ class TimeBank(
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESET, minutes = -stale, periodKey = newKey))
             }
             if (carry != 0) {
-                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = carry, periodKey = newKey))
+                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = carry, periodKey = newKey,
+                    sourceId = PERIOD_CARRY_SOURCE_ID))
             }
         }
         settings.rawPut(LAST_PERIOD_KEY, newKey.toString())
@@ -566,6 +568,9 @@ class TimeBank(
         private const val BAG_DAY_KEY = "bank.bagDay"
         private const val BAG_SWEPT_KEY = "bank.bagSwept"
         private const val BAG_DIVISOR = 3
+        /** Period-carry ADJUST tag so readers can exclude carry from used/spent. Forward-only:
+         *  pre-sentinel carry rows have sourceId=null, indistinguishable from genuine refunds. */
+        const val PERIOD_CARRY_SOURCE_ID: Long = -1L
         private const val DAY = 24 * HOUR
 
         fun bedtimeWindow(s: Settings): DailyWindow? =

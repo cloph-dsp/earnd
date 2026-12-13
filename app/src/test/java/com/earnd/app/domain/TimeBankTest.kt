@@ -151,6 +151,22 @@ class TimeBankTest {
         assertEquals(5, bank.balance().minutes)
     }
 
+    @Test fun onPeriodChangedTagsCarryAdjust() = runTest {
+        bank.earn(20, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) } // key-change carry branch
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) } // rolling carry branch
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) } // rolling-out carry branch
+        val carry = ledger.rows.value.filter { it.kind == LedgerKind.ADJUST }
+        assertTrue(carry.isNotEmpty())
+        assertTrue(carry.all { it.sourceId == TimeBank.PERIOD_CARRY_SOURCE_ID })
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        clock.advanceMin(3)
+        bank.endSession() // genuine session refund: sourceId stays null
+        val refund = ledger.rows.value.last { it.kind == LedgerKind.ADJUST }
+        assertNull(refund.sourceId)
+        assertEquals(TimeBank.PERIOD_CARRY_SOURCE_ID, carry.first().sourceId)
+    }
+
     @Test fun expiredSessionIsClosed() = runTest {
         bank.startSession(5, SessionReason.ALL_DONE)
         clock.advanceMin(6)
