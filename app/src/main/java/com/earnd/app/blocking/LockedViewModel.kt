@@ -8,6 +8,7 @@ import com.earnd.app.domain.BlockCause
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.SessionReason
+import com.earnd.app.domain.RefuseReason
 import com.earnd.app.domain.SpendResult
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.TimeBank
@@ -134,9 +135,9 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
 
-    // "other" has no RefuseReason entry; LockedScreen.refuseText maps unknown reasons to the generic try-again text.
+    // RefuseReason.OTHER deliberately has no dedicated string; LockedScreen.refuseText maps it (like any unknown reason) to the generic try-again text.
     fun startDay() = viewModelScope.launch {
-        runGuarded({ ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) } }, onError = { _message.value = "other" })
+        runGuarded({ ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) } }, onError = { _message.value = RefuseReason.OTHER })
     }
 
     fun checkIn(habitId: Long) = viewModelScope.launch {
@@ -144,28 +145,28 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
             clearMessage()
             habits.checkIn(habitId)
             tryAllDone()
-        }, onError = { _message.value = "other" })
+        }, onError = { _message.value = RefuseReason.OTHER })
     }
 
     fun completeTask(taskId: Long) = viewModelScope.launch {
         runGuarded({
             clearMessage()
             tasks.complete(taskId)
-        }, onError = { _message.value = "other" })
+        }, onError = { _message.value = RefuseReason.OTHER })
     }
 
     fun startSession(minutes: Int) = viewModelScope.launch {
         runGuarded({
             clearMessage()
             handle(bank.open(minutes))
-        }, onError = { _message.value = "other" })
+        }, onError = { _message.value = RefuseReason.OTHER })
     }
 
     fun startGrace() = viewModelScope.launch {
         runGuarded({
             clearMessage()
             handle(bank.startBedtimeGrace())
-        }, onError = { _message.value = "other" })
+        }, onError = { _message.value = RefuseReason.OTHER })
     }
 
     fun clearMessage() { _message.value = null }

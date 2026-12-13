@@ -23,6 +23,7 @@ import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TimedHabit
 import com.earnd.app.domain.today
 import com.earnd.app.ui.common.launchUi
+import com.earnd.app.ui.common.runGuarded
 
 /**
  * Target of earnd://checkin?habitId=: tap habits are checked in at once, photo habits open the camera,
@@ -34,21 +35,26 @@ fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
     var askDuration by remember { mutableStateOf<Pair<HabitEntity, List<FocusOption>>?>(null) }
     val ctx = LocalContext.current
     LaunchedEffect(habitId) {
-        val h = ServiceLocator.db.habitDao().get(habitId)
-        if (h == null || h.archived) return@LaunchedEffect onDone()
-        val s = ServiceLocator.settings.current()
-        when (ServiceLocator.habitService.checkInKind(h, s)) {
-            HabitService.CheckInKind.FOCUS -> askDuration = h to TimedHabit.options(h, s)
-            HabitService.CheckInKind.PHOTO -> onNeedsPhoto()
-            HabitService.CheckInKind.AMOUNT -> askAmount = h
-            HabitService.CheckInKind.TAP -> {
-                val summary = runCatching { ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()) }
-                    .onFailure { Log.e("Earnd", "Check-in summary load failed", it) }.getOrNull()
-                val entry = summary?.firstOrNull { it.habit.id == habitId }
-                // Unknown tap gate never pays: this route is a pure earn entry (deep link/widget). Contrast AlarmActions.done, where not paying strands a ringing nag.
-                if (summary != null && HabitProgress.tapAllowed(entry, true)) { ServiceLocator.habitService.checkIn(habitId); onDone() } else onDone()
+        runGuarded({
+            val h = ServiceLocator.db.habitDao().get(habitId)
+            if (h == null || h.archived) onDone() else {
+                val s = ServiceLocator.settings.current()
+                when (ServiceLocator.habitService.checkInKind(h, s)) {
+                    HabitService.CheckInKind.FOCUS -> askDuration = h to TimedHabit.options(h, s)
+                    HabitService.CheckInKind.PHOTO -> onNeedsPhoto()
+                    HabitService.CheckInKind.AMOUNT -> askAmount = h
+                    HabitService.CheckInKind.TAP -> {
+                        val summary = runCatching { ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()) }
+                            .onFailure { Log.e("Earnd", "Check-in summary load failed", it) }.getOrNull()
+                        val entry = summary?.firstOrNull { it.habit.id == habitId }
+                        // Unknown tap gate never pays: this route is a pure earn entry (deep link/widget). Contrast AlarmActions.done, where not paying strands a ringing nag.
+                        if (summary != null && HabitProgress.tapAllowed(entry, true)) { ServiceLocator.habitService.checkIn(habitId); onDone() } else onDone()
+                    }
+                }
             }
-        }
+        }, onError = {
+            Toast.makeText(ctx, R.string.home_check_in_failed, Toast.LENGTH_SHORT).show(); onDone()
+        })
     }
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = onDone) { amount ->

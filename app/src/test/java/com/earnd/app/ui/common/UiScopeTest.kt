@@ -66,6 +66,21 @@ class UiScopeTest {
         assertEquals(listOf(boom), loggedRelease)
     }
 
+    @Test fun throwingLoggerDoesNotEscapeRunGuarded() = runTest {
+        val boom = IllegalStateException("boom")
+        var seen: Throwable? = null
+        runGuarded({ throw boom }, { seen = it }, { throw IllegalStateException("logger boom") })
+        assertSame(boom, seen)
+    }
+
+    @Test fun throwingLoggerStillRethrowsOriginalInDebugHandler() {
+        val boom = IllegalStateException("boom")
+        val handler = uiExceptionHandler(log = { throw IllegalStateException("logger boom") }, rethrowDebug = { true })
+        assertSame(boom, assertThrows(IllegalStateException::class.java) {
+            handler.handleException(EmptyCoroutineContext, boom)
+        })
+    }
+
     @Test fun handlerIgnoresCancellation() {
         val logged = mutableListOf<Throwable>()
         val handler = uiExceptionHandler(log = { logged.add(it) }, rethrowDebug = { false })

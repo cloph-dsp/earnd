@@ -132,6 +132,8 @@
 - The remaining unguarded write sites (check-in route, widget pickers, lock screen, settings and
   app announcements) now fail softly with user feedback; a throwing error handler is logged once
   and swallowed, and in debug builds plain sites still crash loudly for the developer.
+- Tap check-ins on the check-in route are guarded too (cycle 20): a failed read or tap check-in
+  now toasts and returns home instead of crashing, like the amount and duration kinds.
 - The metered-use debit, its per-app meter row and the charge carry now commit in one transaction
   (a failed record can no longer leave Spent and per-app figures permanently diverged), and the
   recorded raw time scales to the minutes actually taken at the forgiven boundary.

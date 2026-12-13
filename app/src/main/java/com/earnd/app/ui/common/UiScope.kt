@@ -22,17 +22,17 @@ internal fun uiExceptionHandler(
     log: (Throwable) -> Unit = { Log.e("Earnd", "UI write failed", it) },
     rethrowDebug: () -> Boolean = { BuildConfig.DEBUG },
 ): CoroutineExceptionHandler = CoroutineExceptionHandler { _, e ->
-    if (e !is CancellationException) { log(e); if (rethrowDebug()) throw e }
+    if (e !is CancellationException) { runCatching { log(e) }; if (rethrowDebug()) throw e }
 }
 
 internal suspend fun runGuarded(block: suspend () -> Unit, onError: suspend (Throwable) -> Unit, log: (Throwable) -> Unit = { Log.e("Earnd", "UI write failed", it) }) {
     try { block() }
     catch (e: CancellationException) { throw e }
     catch (e: Throwable) {
-        log(e)
+        runCatching { log(e) }
         try { onError(e) }
         catch (ce: CancellationException) { throw ce }
-        catch (oe: Throwable) { log(oe) }
+        catch (oe: Throwable) { runCatching { log(oe) } }
     }
 }
 

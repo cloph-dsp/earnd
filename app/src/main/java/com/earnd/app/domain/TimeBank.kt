@@ -56,6 +56,7 @@ object RefuseReason {
     const val WAKE_GATE = "wake_gate_pending"
     /** The all-done window has already closed: tapping the button again must not open a fresh one. */
     const val WINDOW_CLOSED = "window_closed"
+    const val OTHER = "other"
 }
 
 /**
