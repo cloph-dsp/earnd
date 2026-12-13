@@ -147,7 +147,8 @@ class CreditTest {
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
         assertEquals(0, bank.balance().credit)
         assertTrue(bank.open(5) is SpendResult.Refused)
-        // Daily earnings bank normally; the debt waits for rolling, where it is paid from the carry first.
+        // Daily earnings bank normally; debt collects from carry at either flip, but carry is 0 on
+        // exit here, so it waits dormant until rolling re-entry collects it from the carry first.
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         assertEquals(10, bank.balance().minutes)
         settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
@@ -199,6 +200,45 @@ class CreditTest {
         assertEquals(0, bank.balance().minutes)
         assertEquals(15, bank.balance().debt) // a negative carry cannot add to the debt
         assertEquals(0, bank.balance().credit)
+    }
+
+    @Test fun exitSettlesDebtFromCarryWhenBothCoexist() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        // Restore-crafted state: rolling earnings normally offset debt first, so carry>0 with debt>0
+        // is unreachable via the API; a restored ledger can still hold it.
+        settings.rawPut("bank.debt", "15")
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        assertEquals(0, bank.balance().debt)
+        assertEquals(15, bank.balance().minutes)
+    }
+
+    @Test fun exitSettleLeavesRunningPassAlone() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.earn(60, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        bank.open(10) // fully banked, borrowed 0, pass running
+        settings.rawPut("bank.debt", "15")
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        // Carry 50 at the flip collects the 15; the running pass (pending 0) is untouched.
+        assertEquals(0, bank.balance().debt)
+        assertEquals(35, bank.balance().minutes)
+        clock.advanceMin(1)
+        bank.endSession()
+        // 1 minute used, 9 unused refund into DAILY as before.
+        assertEquals(44, bank.balance().minutes)
+    }
+
+    @Test fun borrowExpireFlipSpendZeroReenterCollectsNothing() = kotlinx.coroutines.runBlocking {
+        val (bank, settings) = env()
+        bank.open(15)
+        clock.advanceMin(16) // pass expires unpaid; carry is 0 at the exit flip, so nothing collects
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(30) is SpendResult.Started)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        // Canonical residual (D1): the principal is still dormant debt, not collected from DAILY spend.
+        assertEquals(15, bank.balance().debt)
+        assertEquals(0, bank.balance().minutes)
     }
 
     @Test fun dormancyIsVisibleOutsideRolling() = kotlinx.coroutines.runBlocking {
