@@ -55,7 +55,15 @@ class AlarmActions(private val context: Context) {
         housekeeping()
         // Reconcile first: anything finished elsewhere must not be bumped (and rung) one last time.
         runCatching { AlarmsModule.planner.rearmAll() }.onFailure { Log.e("Earnd", "nagPass rearmAll failed", it) }
-        nag.ambient = nag.ambient.copy(
+        // Cold start: this pass may run before the guard binds, so read the real screen/call state
+        // (Guard.env() pattern) instead of deciding on the NagAmbient defaults.
+        val interactiveNow = context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != false
+        @Suppress("DEPRECATION")
+        val callState = runCatching { context.getSystemService(android.telephony.TelephonyManager::class.java)?.callState }.getOrNull()
+        val audioMode = runCatching { context.getSystemService(android.media.AudioManager::class.java)?.mode }.getOrNull()
+        nag.ambient = nag.ambient.refreshedFromEnv(
+            interactiveNow, com.earnd.app.domain.CountRules.inCall(callState, audioMode),
+        ).copy(
             trigger = trigger,
             focusRunning = runCatching { com.earnd.app.focus.FocusMath.isRunning(db.focusDao().get(), now) }.getOrDefault(false),
             balanceZero = runCatching { ServiceLocator.timeBank.balance(now).minutes <= 0 }.getOrDefault(false),

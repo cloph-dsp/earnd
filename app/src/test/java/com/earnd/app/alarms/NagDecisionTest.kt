@@ -59,6 +59,19 @@ class NagDecisionTest {
         }
     }
 
+    @Test fun coldStartAmbientRefreshesScreenAndCallFromEnv() {
+        // A process started by the nag alarm itself never saw the guard's recheck: the defaults
+        // (interactive=true, inCall=false) would prompt over a call or with the screen off.
+        val cold = NagAmbient()
+        val screenOff = cold.refreshedFromEnv(interactive = false, inCall = false)
+        assertEquals(false, screenOff.interactive)
+        assertEquals(cold.trigger, screenOff.trigger)
+        assertTrue(decide(signals().copy(interactive = screenOff.interactive, inCall = screenOff.inCall)) is NagDecision.Defer)
+        val inCallNow = cold.refreshedFromEnv(interactive = true, inCall = true)
+        assertTrue(inCallNow.inCall)
+        assertTrue(decide(signals().copy(interactive = inCallNow.interactive, inCall = inCallNow.inCall)) is NagDecision.Defer)
+    }
+
     @Test fun dailyCapReschedulesToNextDaySlot() {
         assertEquals(NagDecision.CapReached, decide(signals().copy(capPerDay = 3, nagsToday = 3)))
         val slot = NagSchedule.nextDigestSlot(now + 1, z, { quiet }, onlyAfterLast = now)

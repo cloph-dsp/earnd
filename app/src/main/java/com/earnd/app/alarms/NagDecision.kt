@@ -48,6 +48,10 @@ data class NagAmbient(
     val progressedSinceLastNag: Boolean = false,
 )
 
+/** Cold-start refresh from live env values: the defaults must never decide a pass before the guard binds. */
+fun NagAmbient.refreshedFromEnv(interactive: Boolean, inCall: Boolean): NagAmbient =
+    copy(interactive = interactive, inCall = inCall)
+
 sealed interface NagDecision {
     data object None : NagDecision
     data class Defer(val until: Long) : NagDecision
