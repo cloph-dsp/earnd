@@ -34,6 +34,21 @@
 - A stored `borrowCapMin` of 0 (the old default) survives the upgrade to the new 15 default, because
   every settings edit persists every key; the new default applies to fresh installs.
 
+### Cycle 14 fixes (2026-12-13)
+- The wind-down nudge now needs the bedtime lock on: enabling it alone goes inert (the toggle waits
+  for the lock), and it stays silent on vacation days. Settings summaries now admit the wind-down
+  and reserve controls.
+- Deleting a habit deletes its proof photos; a captured photo whose check-in hand-off fails is
+  removed instead of orphaned.
+- A remote command that times out cancels instead of answering "internal".
+- Notification alarms re-arm when settings change remotely, without opening the settings screen;
+  the midnight widget worker also re-arms on boot.
+- A restore that has committed can no longer report failure for its tail steps, and the meter
+  forgets its pre-restore carry. The DELETE gate forgives case.
+- Idle metering tradeoff, named: keyboard/switch focus-only navigation no longer proves a person
+  is present (focus events were programmatic too often); scrolling, tapping or typing still do.
+  Device check pending.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
