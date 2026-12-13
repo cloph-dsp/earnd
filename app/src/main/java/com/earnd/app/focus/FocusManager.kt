@@ -51,7 +51,7 @@ class FocusManager(
     private val settings: SettingsRepository,
     private val taskDao: TaskDao,
     private val tasks: TaskService,
-    private val failureLog: (String, Throwable) -> Unit = { msg, e -> Log.e("Earnd", msg, e) },
+    private val failureLog: (String, Throwable) -> Unit = { msg, e -> runCatching { Log.e("Earnd", msg, e) } },
 ) {
     // Serialises every mutator: a start's check-then-put must not race another start (manager mutex is outer, Tx/settings inside).
     private val mutex = Mutex()

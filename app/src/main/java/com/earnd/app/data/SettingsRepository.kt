@@ -49,7 +49,7 @@ class SettingsRepository(
                     // A throwing listener drops this note (logged): peek-retry would poison the FIFO head and fail every later committed write forever. The settings change itself still emits.
                     try { notifyPeriodChange(note.old, note.new) }
                     catch (e: CancellationException) { throw e }
-                    catch (e: Throwable) { failureLog(e) }
+                    catch (e: Throwable) { runCatching { failureLog(e) } }
                     if (note.emit) bus?.emit(ChangeKind.SETTINGS)
                 }
             } finally { drainMutex.unlock() }

@@ -245,6 +245,22 @@ class FocusManagerTest {
     }
 
     @Test
+    fun payFailureWithDefaultLoggerDoesNotThrow() = runTest {
+        // No failureLog injection: production default (Log.e stub on JVM).
+        val fmDefault = FocusManager(
+            context = null, dao = focusDao, habitDao = habitDao, habits = habits,
+            clock = clock, bus = bus, settings = settings, taskDao = taskDao, tasks = tasks,
+        )
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        fmDefault.start(hid, 10)
+        clock.nowMs += 10 * 60_000L
+        habits.throwOnCheckIn = true
+        assertFalse(fmDefault.completeIfDue())
+        assertEquals(FocusState.DONE, focusDao.get()!!.state)
+    }
+
+    @Test
     fun concurrentStartsOnlyOneWins() = runTest {
         val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
         val hid = habitDao.upsert(h)

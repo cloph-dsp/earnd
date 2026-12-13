@@ -5,11 +5,16 @@ import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.dao.SettingDao
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.SettingEntity
+import com.earnd.app.domain.ChangeBus
+import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.MutexTransactor
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -108,5 +113,22 @@ class SettingsRepositoryConcurrencyTest {
         repo2.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
         assertEquals(2, calls)
         assertEquals(1, failures.size)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun throwingListenerWithDefaultLoggerStillEmitsAndReturns() = runTest {
+        val bus = ChangeBus()
+        val seen = mutableListOf<ChangeKind>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) { bus.events.collect { seen += it } }
+        // No failureLog injection: production default (Log.e stub on JVM).
+        val repo3 = SettingsRepository(FakeSettingDao(), clock, bus = bus)
+        repo3.periodChangeListener = { _, new ->
+            if (new.resetPeriod == ResetPeriod.DAILY) throw IllegalStateException("poison")
+        }
+        repo3.update { it.copy(resetPeriod = ResetPeriod.DAILY) } // must return normally
+        assertEquals(listOf(ChangeKind.SETTINGS), seen) // emit not skipped by the throwing default logger
+        repo3.update { it.copy(defaultHabitRewardMin = 7) }
+        assertEquals(7, repo3.current().defaultHabitRewardMin)
+        collector.cancel()
     }
 }
