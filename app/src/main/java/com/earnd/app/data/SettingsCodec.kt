@@ -124,10 +124,10 @@ internal object SettingsCodec {
             ringSec = int("ringSec", d.ringSec).coerceIn(1, 600),
             alarmVolumePct = int("alarmVolumePct", d.alarmVolumePct).coerceIn(10, 100),
             gentleStart = bool("gentleStart", d.gentleStart),
-            offDayEpochDay = optLong("offDayEpochDay", d.offDayEpochDay),
+            offDayEpochDay = saneDay(optLong("offDayEpochDay", d.offDayEpochDay)),
             offDayWeekdays = m["offDayWeekdays"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.offDayWeekdays,
             nagCapPerDay = optInt("nagCapPerDay", d.nagCapPerDay)?.coerceIn(0, 20),
-            wakeStartDay = optLong("wakeStartDay", d.wakeStartDay),
+            wakeStartDay = saneDay(optLong("wakeStartDay", d.wakeStartDay)),
             wakeStartedAt = optLong("wakeStartedAt", d.wakeStartedAt),
             // An absent key means the document predates the gate (a new install saves nothing): an
             // upgrade must not put a full-screen question in front of someone who never chose it.

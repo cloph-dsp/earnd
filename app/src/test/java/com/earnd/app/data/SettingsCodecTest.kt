@@ -150,6 +150,10 @@ class SettingsCodecTest {
         val to = SettingsCodec.decode(mapOf("vacationToDay" to "1000000000000000"))
         assertNull(to.vacationToDay)
         assertEquals(20_000L, SettingsCodec.decode(mapOf("vacationFromDay" to "20000")).vacationFromDay)
+        assertNull(SettingsCodec.decode(mapOf("offDayEpochDay" to "1000000000000000")).offDayEpochDay)
+        assertNull(SettingsCodec.decode(mapOf("wakeStartDay" to "1000000000000000")).wakeStartDay)
+        assertEquals(20_000L, SettingsCodec.decode(mapOf("offDayEpochDay" to "20000")).offDayEpochDay)
+        assertEquals(20_000L, SettingsCodec.decode(mapOf("wakeStartDay" to "20000")).wakeStartDay)
     }
 
     @Test
