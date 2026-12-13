@@ -254,7 +254,10 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>
-    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar, e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Até um terço dos minutos que iam expirar fica em reserva (15 min por omissão).</string>
+    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar — ou minutos emprestados, quando o saldo não chega — e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Com o serviço de bloqueio ativo, o Earnd faz isto cumprir; até lá, é apenas uma promessa. Até um terço dos minutos que iam expirar fica em reserva (15 min por omissão; no máximo um terço dos ganhos dos últimos 7 dias, gasto por último e acabado no fim da tua semana).</string>
+    <string name="onboarding_perm_open_settings">Abrir definições</string>
+    <string name="onboarding_perm_required">%1$s (necessário para bloquear)</string>
+    <string name="onboarding_step_of">Passo %1$d de %2$d</string>
     <string name="onboarding_permissions_title">Permissões</string>
     <string name="onboarding_permissions_later">Estas opções podem ser alteradas mais tarde nas Definições.</string>
     <string name="onboarding_wake_optin">Opcional, nas Definições: pedir para começar o dia no primeiro desbloqueio.</string>
@@ -380,5 +383,5 @@
     <string name="settings_sum_nag_no_cap">sem limite</string>
     <string name="settings_wake_section">Manhã</string>
     <string name="settings_wake_gate">Perguntar para começar o dia</string>
-    <string name="settings_wake_gate_helper">O primeiro desbloqueio depois das 04:00 pergunta se o dia já começou. Até começares, os hábitos com hora ficam calados; também esperam os lembretes contados a partir do início do dia.</string>
+    <string name="settings_wake_gate_helper">O primeiro desbloqueio pergunta se o dia já começou; antes das 04:00 isso ainda conta como ontem. Até o começares, os lembretes de hábitos com hora ficam silenciosos; os lembretes contados a partir do início do dia também esperam.</string>
 </resources>

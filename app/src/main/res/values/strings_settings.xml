@@ -252,7 +252,10 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>
-    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose open only while you have minutes to spend, and count minute-by-minute while open. When your habits are done they open for a while without spending. Up to a third of the minutes that would expire is kept in reserve (15 min by default).</string>
+    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose open only while you have minutes to spend — or minutes you borrow, when the bank falls short — and count minute-by-minute while open. When your habits are done they open for a while without spending. With the blocking service on, Earnd enforces this; until then, it is only a promise. Up to a third of the minutes that would expire is kept in reserve (15 min by default; at most a third of the last 7 days\' earnings, spent last and gone by the end of your week).</string>
+    <string name="onboarding_perm_open_settings">Open settings</string>
+    <string name="onboarding_perm_required">%1$s (needed for blocking)</string>
+    <string name="onboarding_step_of">Step %1$d of %2$d</string>
     <string name="onboarding_permissions_title">Permissions</string>
     <string name="onboarding_permissions_later">You can change these later in Settings.</string>
     <string name="onboarding_wake_optin">Optional, in Settings: ask to start the day on the first unlock.</string>
@@ -376,5 +379,5 @@
     <string name="settings_sum_nag_no_cap">no cap</string>
     <string name="settings_wake_section">Morning</string>
     <string name="settings_wake_gate">Ask to start the day</string>
-    <string name="settings_wake_gate_helper">The first unlock after 04:00 asks whether the day has begun. Until you start it, habit reminders with a clock time stay quiet; reminders that count from the day\'s start wait for it too.</string>
+    <string name="settings_wake_gate_helper">The first unlock asks whether the day has begun; before 04:00 that still counts as yesterday. Until you start it, habit reminders with a clock time stay quiet; reminders that count from the day\'s start wait for it too.</string>
 </resources>
