@@ -304,6 +304,20 @@
   unavailable (export stays), the delete field is labelled as a field,
   and invalid-file errors stop quoting parser internals. Release builds
   now refuse to silently produce an unsigned APK.
+
+### Cycle 33 fixes (2026-12-13)
+- Notifications stop losing or repeating themselves: granting exact-alarm
+  permission re-arms every kind at once, each daily kind posts at most
+  once per day, a failed exact arm falls back instead of vanishing, and
+  the upcoming-reminder channel finally peeks as a heads-up. A habit or
+  task due on a vacation day no longer nags through it.
+- Editors: leaving with unsaved changes asks first, staged subtasks
+  survive process death, fields share the palette of the controls around
+  them, numeric fields offer Done where the form ends, errors announce
+  themselves, and the alarm step's sections join TalkBack heading
+  navigation. The backup export snackbar now names the file you actually
+  saved, and its buttons can't wedge if the picker fails to open.
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
