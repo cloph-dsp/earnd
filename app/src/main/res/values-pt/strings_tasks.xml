@@ -36,7 +36,7 @@
     <string name="tasks_add_subtask">Adicionar subtarefa</string>
     <string name="tasks_section_alarm">Alarme</string>
     <string name="tasks_alarm_switch">Alarme personalizado para esta tarefa</string>
-    <string name="tasks_alarm_default_hint">São usadas as definições de alarme predefinidas.</string>
+    <string name="tasks_alarm_default_hint">Desligado: sem lembrete para esta tarefa.</string>
     <string name="tasks_alarm_needs_date">Os alarmes requerem um prazo.</string>
     <string name="tasks_delete">Eliminar</string>
     <string name="tasks_skip_this_one">Saltar esta</string>

@@ -51,7 +51,7 @@ class AlarmPlanner(
 
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
-            val cfg = cfgs[OwnerKind.TASK to t.id] ?: AlarmConfigEntity(OwnerKind.TASK, t.id)
+            val cfg = cfgs[OwnerKind.TASK to t.id] ?: continue
             addItem(out, cfg, due, now)
         }
         for (h in habits.active()) {
@@ -181,7 +181,7 @@ class AlarmPlanner(
         val cfgs = configs.all().associateBy { it.ownerKind to it.ownerId }
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
-            val cfg = cfgs[OwnerKind.TASK to t.id] ?: AlarmConfigEntity(OwnerKind.TASK, t.id)
+            val cfg = cfgs[OwnerKind.TASK to t.id] ?: continue
             if (!cfg.atDue && AlarmTimes.offsets(cfg).isEmpty()) continue
             val known = tracked[OwnerKind.TASK to t.id]
             if (due <= now && (known == null || known.dueAt != due)) nag.onDue(OwnerKind.TASK, t.id, due)

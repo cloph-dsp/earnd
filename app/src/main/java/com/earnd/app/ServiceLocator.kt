@@ -40,7 +40,7 @@ object ServiceLocator {
     val habitService: HabitService by lazy {
         HabitService(db.habitDao(), db.checkInDao(), timeBank, clock, changeBus, settings, transactor)
     }
-    val taskService: TaskService by lazy { TaskService(db.taskDao(), timeBank, settings, clock, changeBus, transactor) }
+    val taskService: TaskService by lazy { TaskService(db.taskDao(), timeBank, settings, clock, changeBus, transactor, alarms = db.alarmConfigDao()) }
     val photoStore: com.earnd.app.photo.PhotoStore by lazy { com.earnd.app.photo.PhotoStore(appContext) }
     val essentialApps: SystemEssentialApps by lazy { SystemEssentialApps(appContext) }
     val blockPolicy: BlockPolicy by lazy {

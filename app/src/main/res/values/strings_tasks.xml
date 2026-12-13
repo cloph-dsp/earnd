@@ -36,7 +36,7 @@
     <string name="tasks_add_subtask">Add subtask</string>
     <string name="tasks_section_alarm">Alarm</string>
     <string name="tasks_alarm_switch">Custom alarm for this task</string>
-    <string name="tasks_alarm_default_hint">Uses your default alarm settings.</string>
+    <string name="tasks_alarm_default_hint">Off: no reminder for this task.</string>
     <string name="tasks_alarm_needs_date">Alarms need a due date.</string>
     <string name="tasks_delete">Delete</string>
     <string name="tasks_skip_this_one">Skip this one</string>

@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.AlarmConfigDao
 import com.earnd.app.data.dao.TaskDao
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
@@ -19,6 +20,8 @@ open class TaskService(
     private val bus: ChangeBus,
     /** Makes the task rows and its ledger entry one unit; share the bank's transactor in production. */
     private val tx: Transactor = MutexTransactor(),
+    /** Null until the feature is wired: without it a repeating task's next occurrence keeps no alarm. */
+    private val alarms: AlarmConfigDao? = null,
 ) {
     fun observeBucket(bucket: TaskBucket): Flow<List<TaskEntity>> {
         if (bucket == TaskBucket.COMPLETED) return tasks.observeCompleted(COMPLETED_LIMIT)
@@ -135,6 +138,8 @@ open class TaskService(
             seriesId = seriesId, repeatOccurrence = t.repeatOccurrence + 1,
             repeatAnchorEpochDay = t.repeatAnchorEpochDay ?: t.dueEpochDay, createdAt = clock.now())
         val saved = copy.copy(id = tasks.upsert(copy))
+        // The next occurrence is a new id: carry the alarm so a repeating task keeps its reminders.
+        alarms?.get(OwnerKind.TASK, t.id)?.let { alarms.upsert(it.copy(ownerId = saved.id)) }
         tasks.subtasks(t.id).forEach { sub ->
             tasks.upsert(sub.copy(id = 0, parentId = saved.id, completedAt = null, createdAt = clock.now()))
         }
