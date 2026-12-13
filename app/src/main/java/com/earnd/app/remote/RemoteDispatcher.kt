@@ -27,6 +27,8 @@ import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.UnlockCap
 import com.earnd.app.ui.apps.normalizeHost
 import com.earnd.app.ui.settings.SettingsChanges
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
 /**
@@ -43,44 +45,51 @@ import java.time.LocalDate
  */
 class RemoteDispatcher(private val backend: RemoteBackend) {
 
+    private val lock = Mutex()
+
     /**
+     * adb can deliver two broadcasts at once and the day-completion guard reads before it writes,
+     * so one command runs at a time. A queued command can therefore hit the receiver's 8 s timeout -
+     * a timeout, never a wrong answer.
+     *
      * @param callerUid the sending app's UID when the platform reports it, else null. Only the
      *   shell and root may call; the manifest's DUMP permission is the primary guard.
      */
-    suspend fun handle(command: String?, raw: Map<String, String>, callerUid: Int? = null): String {
-        val cmd = command?.trim()?.lowercase().orEmpty()
-        val result: Map<String, Any?> = try {
-            when {
-                !RemoteCaller.isAllowed(callerUid) -> fail("forbidden_caller")
-                cmd.isEmpty() -> fail("missing_command")
-                !COMMAND_SHAPE.matches(cmd) -> fail("bad_command")
-                isForbidden(cmd) -> fail("forbidden")
-                cmd !in COMMANDS -> fail("unknown_command", "known: ${COMMANDS.sorted().joinToString(" ")}")
-                !backend.remoteEnabled() -> fail("disabled", "Remote access is turned off in Earnd settings")
-                else -> run(cmd, RemoteArgs(raw))
+    suspend fun handle(command: String?, raw: Map<String, String>, callerUid: Int? = null): String =
+        lock.withLock {
+            val cmd = command?.trim()?.lowercase().orEmpty()
+            val result: Map<String, Any?> = try {
+                when {
+                    !RemoteCaller.isAllowed(callerUid) -> fail("forbidden_caller")
+                    cmd.isEmpty() -> fail("missing_command")
+                    !COMMAND_SHAPE.matches(cmd) -> fail("bad_command")
+                    isForbidden(cmd) -> fail("forbidden")
+                    cmd !in COMMANDS -> fail("unknown_command", "known: ${COMMANDS.sorted().joinToString(" ")}")
+                    !backend.remoteEnabled() -> fail("disabled", "Remote access is turned off in Earnd settings")
+                    else -> run(cmd, RemoteArgs(raw))
+                }
+            } catch (e: ForbiddenField) {
+                fail("forbidden", e.message)
+            } catch (e: WeakenForbidden) {
+                fail("forbidden_weaken", e.message)
+            } catch (e: BadArgs) {
+                fail("bad_args", e.message)
+            } catch (e: NotFound) {
+                fail("not_found", e.message)
+            } catch (e: Exception) {
+                fail("internal", e.javaClass.simpleName)
             }
-        } catch (e: ForbiddenField) {
-            fail("forbidden", e.message)
-        } catch (e: WeakenForbidden) {
-            fail("forbidden_weaken", e.message)
-        } catch (e: BadArgs) {
-            fail("bad_args", e.message)
-        } catch (e: NotFound) {
-            fail("not_found", e.message)
-        } catch (e: Exception) {
-            fail("internal", e.javaClass.simpleName)
-        }
-        val ok = result["ok"] == true
-        // Read-only commands are not audited; writes and refusals are.
-        if (cmd !in READ_ONLY || !ok) {
-            runCatching {
-                backend.appendAudit(
-                    RemoteAudit.entry(backend.now(), cmd.takeIf { COMMAND_SHAPE.matches(it) } ?: "?", ok, result["id"] as? Long, result["error"] as? String),
-                )
+            val ok = result["ok"] == true
+            // Read-only commands are not audited; writes and refusals are.
+            if (cmd !in READ_ONLY || !ok) {
+                runCatching {
+                    backend.appendAudit(
+                        RemoteAudit.entry(backend.now(), cmd.takeIf { COMMAND_SHAPE.matches(it) } ?: "?", ok, result["id"] as? Long, result["error"] as? String),
+                    )
+                }
             }
+            Json.encode(result)
         }
-        return Json.encode(result)
-    }
 
     private suspend fun run(cmd: String, a: RemoteArgs): Map<String, Any?> = when (cmd) {
         "help" -> ok("commands" to COMMANDS.sorted())
@@ -176,6 +185,8 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
     private suspend fun habitJson(h: HabitEntity, detailed: Boolean): Map<String, Any?> {
         val today = backend.today()
         val done = backend.checkInsToday(h.id)
+        // Completion in units - the rule the phone and `status` already use.
+        val units = HabitProgress.doneUnits(h, done)
         val m = Json.obj(
             "id" to h.id,
             "name" to h.name,
@@ -183,8 +194,9 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             "scheduledToday" to HabitSchedule.isScheduled(h, today),
             "doneToday" to done.size,
             "timesPerDay" to h.timesPerDay,
-            "complete" to (done.size >= h.timesPerDay),
-            "overTarget" to (done.size > h.timesPerDay),
+            "complete" to (units >= HabitProgress.required(h)),
+            // doneUnits saturates at `required`, so over-target is raw quantity, never `units > required`.
+            "overTarget" to (if (HabitProgress.isQuantity(h)) HabitProgress.quantity(done) > h.targetQuantity!! else done.size > h.timesPerDay),
             "mode" to h.checkInMode,
             "minutesPerCheckIn" to HabitProgress.rewardMinutes(h, backend.settings()),
             "order" to h.sortOrder,

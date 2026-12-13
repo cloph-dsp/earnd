@@ -9,6 +9,9 @@ import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,9 +44,12 @@ class RemoteDispatcherTest {
             habits[id] = h.copy(id = id); return id
         }
         override suspend fun archiveHabit(id: Long) { habits[id] = habits[id]!!.copy(archived = true) }
-        override suspend fun checkIn(habitId: Long, quantity: Double?) =
-            CheckInEntity(id = ++seq, habitId = habitId, epochDay = day.toEpochDay(), at = seq, minutesEarned = 5)
+        override suspend fun checkIn(habitId: Long, quantity: Double?): CheckInEntity {
+            // A real adb write is not instant: the guard's read and this write must be able to interleave.
+            delay(1)
+            return CheckInEntity(id = ++seq, habitId = habitId, epochDay = day.toEpochDay(), at = seq, minutesEarned = 5, quantity = quantity)
                 .also { checkIns += it }
+        }
         override suspend fun undoCheckIn(checkInId: Long) { checkIns.removeAll { it.id == checkInId } }
         override suspend fun openTasks() = tasks.values.filter { it.completedAt == null }
         override suspend fun task(id: Long) = tasks[id]
@@ -369,6 +375,27 @@ class RemoteDispatcherTest {
         assertTrue(d.handle("habits.checkin", mapOf("id" to "$a")).startsWith("{\"ok\":true"))
         val last = d.handle("habits.checkin", mapOf("id" to "$c"))
         assertTrue(last, last.contains("forbidden"))
+    }
+
+    @Test fun twoCheckInsCannotCloseTheDayTogether() = runTest {
+        b.settings = Settings(allDoneUnlock = true)
+        val a = b.saveHabit(HabitEntity(name = "a", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        val c = b.saveHabit(HabitEntity(name = "c", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        // Both guards read a day with nothing done yet, so both would pass and together close it.
+        val out = listOf(a, c).map { id -> async { d.handle("habits.checkin", mapOf("id" to "$id")) } }.awaitAll()
+        assertEquals(out.toString(), 1, out.count { it.startsWith("{\"ok\":true") })
+        assertEquals(1, b.checkIns.size)
+        assertTrue(out.any { it.contains("\"error\":\"forbidden\"") })
+    }
+
+    @Test fun quantityHabitIsNotCompleteBeforeItsTarget() = runTest {
+        val id = b.saveHabit(
+            HabitEntity(name = "w", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, targetQuantity = 2000.0),
+        )
+        assertTrue(d.handle("habits.checkin", mapOf("id" to "$id", "qty" to "200")).startsWith("{\"ok\":true"))
+        val out = d.handle("habits.get", mapOf("id" to "$id"))
+        assertTrue(out, out.contains("\"complete\":false"))
+        assertTrue(out, out.contains("\"overTarget\":false"))
     }
 
     @Test fun aTinyAmountDoesNotMakeAQuantityHabitLooseable() = runTest {
