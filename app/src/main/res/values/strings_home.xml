@@ -6,6 +6,7 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_add">Add</string>
     <string name="common_done">Done</string>
+    <string name="common_something_failed">Couldn\'t finish saving. Check and try again.</string>
 
     <!-- Navigation -->
     <string name="home_tab_today">Today</string>

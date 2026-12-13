@@ -6,6 +6,7 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_add">Adicionar</string>
     <string name="common_done">Feito</string>
+    <string name="common_something_failed">Não foi possível concluir a gravação. Verifica e tenta de novo.</string>
 
     <!-- Navigation -->
     <string name="home_tab_today">Hoje</string>
