@@ -102,6 +102,9 @@ class MeterEngine(
     private val loadCarry: suspend () -> Long,
     /** Monotonic clock for intervals; injectable so JVM tests can fake elapsed time. */
     private val elapsedNow: () -> Long = { SystemClock.elapsedRealtime() },
+    /** Persisted meter snapshot `key|rate|lastAtElapsed|carry|rawPending`; null when nothing stored. */
+    private val loadState: suspend () -> String? = { null },
+    private val saveState: suspend (String) -> Unit = {},
 ) {
     private val mutex = Mutex()
     @Volatile private var lastAt: Long? = null
@@ -111,6 +114,30 @@ class MeterEngine(
     /** Raw ms seen since the last charge, recorded with the minutes those ms produced. */
     private var rawPending = 0L
     @Volatile private var consecutiveFailures = 0
+    private var restoreTried = false
+
+    private data class RestoredState(val key: String, val rate: Int, val lastAt: Long, val carry: Long, val rawPending: Long)
+
+    /** One-shot restore of the persisted snapshot; discarded when its lastAt is ahead of the monotonic
+     *  clock (post-reboot: elapsedRealtime restarted, so stored stamps belong to a dead boot). */
+    private suspend fun restoreLocked(now: Long): RestoredState? {
+        if (restoreTried) return null
+        restoreTried = true
+        val p = loadState()?.split("|") ?: return null
+        if (p.size != 5) return null
+        val rate = p[1].toIntOrNull() ?: return null
+        val last = p[2].toLongOrNull() ?: return null
+        val c = p[3].toLongOrNull() ?: return null
+        val rp = p[4].toLongOrNull() ?: return null
+        if (now < last) return null
+        return RestoredState(p[0], rate, last, c, rp)
+    }
+
+    private suspend fun persistLocked() {
+        val a = active ?: return
+        val c = carry ?: return
+        saveState("${a.key}|${a.ratePct}|${lastAt ?: 0L}|$c|$rawPending")
+    }
 
     /** True after 3 straight debit failures: metering is not charging — the guard locks. */
     fun degraded(): Boolean = consecutiveFailures >= 3
@@ -137,20 +164,26 @@ class MeterEngine(
     suspend fun advance(now: Long = elapsedNow(), interactive: Boolean = true): Int = mutex.withLock { advanceLocked(now, interactive) }
 
     private suspend fun advanceLocked(now: Long, interactive: Boolean): Int {
+        var a = active
+        if (a == null) {
+            val restored = restoreLocked(now) ?: run { lastAt = now; return 0 }
+            a = MeterActive(restored.key, restored.key, restored.rate, restored.lastAt, restored.lastAt)
+            active = a
+            carry = restored.carry
+            rawPending = restored.rawPending
+            lastAt = restored.lastAt
+        }
         val from = lastAt
-        val a = active ?: run { lastAt = now; return 0 }
         val r = a.ratePct
-        if (from == null || r == 0 || !interactive || now <= from) { lastAt = now; return 0 }
+        if (from == null || r == 0 || !interactive || now <= from) { lastAt = now; persistLocked(); return 0 }
         val c = carry ?: loadCarry()
         val step = MeterMath.accrue(c, now - from, r)
         // Beyond the cap the service wasn't verifying, so it isn't usage.
         val raw = rawPending + (now - from).coerceIn(0, MeterMath.MAX_STEP_MS)
         // Debit first: lastAt, carry and rawPending commit only once the tx returns, so a throw/cancellation
         // loses nothing and the next tick recomputes this interval.
-        // 0-unit ticks stay in memory: the fractional carry persists with the next
-        // whole-minute debit (meterCarry joins that tx). Process death between
-        // whole minutes loses <1 virtual minute of carry — bounded by UNIT_MS,
-        // same forgiveness class as MAX_STEP_MS.
+        // The snapshot persists on every tick below, so process death mid-minute
+        // resumes carry/lastAt/rawPending instead of forgiving <1 virtual minute.
         val taken = try {
             if (step.units <= 0) 0 else debit(step.units, a.key, raw, step.carry).also { consecutiveFailures = 0 }
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -159,22 +192,40 @@ class MeterEngine(
         carry = step.carry
         rawPending = if (taken > 0) 0L else raw
         if (taken > 0) balance = (balance - taken).coerceAtLeast(0)
+        persistLocked()
         return taken
     }
 
     /** Starts/keeps counting [target] (null = nothing counts). Keeps the original start when the target is unchanged. */
     suspend fun switchTo(target: MeterActive?, now: Long = elapsedNow()) = mutex.withLock {
         val cur = active
+        // Fresh engine (post-death): resume the persisted snapshot when it names this target,
+        // keeping its lastAt so the interval across death is charged (capped by MAX_STEP_MS).
+        val restored = if (cur == null && target != null)
+            restoreLocked(now)?.takeIf { it.key == target.key && it.rate == target.ratePct } else null
         // Raw belongs to the app it was seen in.
         if (target?.key != cur?.key) rawPending = 0L
         active = if (target != null && cur != null && cur.key == target.key && cur.ratePct == target.ratePct) cur else target
-        lastAt = now
-        if (target != null && carry == null) carry = loadCarry()
+        if (restored != null) {
+            carry = restored.carry
+            rawPending = restored.rawPending
+            lastAt = restored.lastAt
+        } else {
+            lastAt = now
+            if (target != null && carry == null) carry = loadCarry()
+        }
+        persistLocked()
     }
 
     /** Charge up to [now] and stop metering (service stopped, screen off, lock shown). */
     suspend fun stop(now: Long = elapsedNow()): Int = mutex.withLock {
-        try { advanceLocked(now, true) } finally { active = null; lastAt = now; rawPending = 0L; consecutiveFailures = 0 }
+        val wasActive = active
+        try { advanceLocked(now, true) } finally {
+            active = null; lastAt = now; rawPending = 0L
+            if (wasActive != null) runCatching {
+                saveState("${wasActive.key}|${wasActive.ratePct}|$now|${carry ?: 0L}|0")
+            }
+        }
     }
 
     /** Forgets the cached carry (e.g. after a restore rewrote the persisted value); next advance/switchTo reloads it. */

@@ -15,7 +15,7 @@ data class Lot(
 /** Minutes that lapse together at [at] (grouped to the minute). */
 data class NextExpiry(val at: Long, val minutes: Int)
 
-/** New unspent amounts for lots, by id, plus the expiries of the first and last lots touched. */
+/** New unspent amounts for lots, by id, plus the earliest expiry drawn and the last lot touched's expiry. */
 data class LotChanges(val remaining: Map<Long, Int>, val lastExpiresAt: Long? = null, val uncovered: Int = 0,
                       val firstExpiresAt: Long? = null)
 
@@ -52,7 +52,7 @@ object ExpiryLedger {
             if (left == 0) break
             val take = minOf(left, lot.remaining)
             changes[lot.id] = lot.remaining - take
-            if (first == null) first = lot.expiresAt
+            first = minOf(first ?: lot.expiresAt, lot.expiresAt)
             last = lot.expiresAt
             left -= take
         }

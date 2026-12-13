@@ -141,6 +141,45 @@ class MeteringTest {
         assertEquals(1, fresh.advance(clock.now()))
     }
 
+    @Test fun meterStateSurvivesDeathMidMinute() = runTest {
+        earn(10, 1)
+        var stored: String? = null
+        val raws = mutableListOf<Long>()
+        fun dyingEngine() = MeterEngine(
+            debit = { m, k, r, c -> raws += r; carry = c; bank.debitMetered(m, k, r, c) },
+            loadCarry = { carry },
+            elapsedNow = { clock.nowMs },
+            loadState = { stored },
+            saveState = { stored = it },
+        )
+        val target = MeterActive("k", "p", 50, clock.now())
+        val e1 = dyingEngine()
+        e1.switchTo(target, clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e1.advance(clock.now())) // 15 s charged, carry+lastAt+raw persisted, no debit yet
+        assertEquals("k|50|${clock.nowMs}|1500000|30000", stored)
+        // Death: new engine over the same fake settings store; guard re-switches the same target.
+        val e2 = dyingEngine()
+        e2.switchTo(target, clock.now())
+        clock.nowMs += 60_000
+        assertEquals(0, e2.advance(clock.now())) // 30 s more charged (45 s total): still no debit
+        clock.nowMs += 30_000
+        assertEquals(1, e2.advance(clock.now())) // 120 s real at 50% completes the minute across death
+        assertEquals(listOf(120_000L), raws) // rawPending from before death was restored, not dropped
+        assertEquals(9, bank.balance().minutes)
+    }
+
+    @Test fun meterStateFromDeadBootIsDiscarded() = runTest {
+        earn(10, 1)
+        var stored: String? = "k|50|${clock.nowMs + 60_000}|1500000|30000" // lastAt ahead: post-reboot
+        val e = MeterEngine({ m, _, _, _ -> m }, { carry },
+            elapsedNow = { clock.nowMs }, loadState = { stored }, saveState = { stored = it })
+        e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now()))
+        assertEquals(15_000L * 100, e.carryNow()) // only this tick's accrual; stored carry/raw discarded
+    }
+
     @Test fun invalidateCarryDropsStaleCacheSoRestoredCarryReloads() = runTest {
         earn(10, 1)
         engine.switchTo(act(100), clock.now())
@@ -310,6 +349,28 @@ class MeteringTest {
         assertTrue(threw)
         assertNull(e.current())
         assertFalse(e.degraded())
+    }
+
+    @Test fun stopDoesNotResetDegraded() = runTest {
+        val e = MeterEngine({ _, _, _, _ -> throw IllegalStateException("tx failed") }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        assertAdvanceThrows(e)
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        clock.nowMs += 30_000
+        assertAdvanceThrows(e)
+        assertTrue(e.degraded())
+        clock.nowMs += 30_000
+        var threw = false
+        try {
+            e.stop(clock.now())
+        } catch (ex: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        assertNull(e.current())
+        assertTrue(e.degraded()) // only a successful debit resets the failure count
     }
 
     private suspend fun assertAdvanceThrows(e: MeterEngine) {

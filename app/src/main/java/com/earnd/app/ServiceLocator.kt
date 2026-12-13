@@ -62,6 +62,8 @@ object ServiceLocator {
                 taken
             },
             loadCarry = { settings.rawGet("meter.carry")?.toLongOrNull() ?: 0L },
+            loadState = { settings.rawGet("meter.state") },
+            saveState = { settings.rawPut("meter.state", it) },
         )
     }
     /** Counting grants: leisure targets the user confirmed at the gate (see [com.earnd.app.domain.Grants]). */

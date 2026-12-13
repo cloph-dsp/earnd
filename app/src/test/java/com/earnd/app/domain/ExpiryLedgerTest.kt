@@ -49,6 +49,16 @@ class ExpiryLedgerTest {
         assertEquals(200L, c.lastExpiresAt)
     }
 
+    @Test fun spendReportsMinExpiryNotFirstTouched() {
+        // lot 2 is newer (FIFO touches it last) but carries a short custom expiry (a refund lot);
+        // the refund must take the earliest expiry drawn, not the first-touched lot's.
+        val lots = listOf(Lot(1, 0, 500, 10), Lot(2, 10, 50, 10), Lot(3, 20, 900, 10))
+        val c = ExpiryLedger.spend(lots, 20, 25)!!
+        assertEquals(mapOf(1L to 0, 2L to 0, 3L to 5), c.remaining)
+        assertEquals(50L, c.firstExpiresAt)
+        assertEquals(900L, c.lastExpiresAt)
+    }
+
     @Test fun spendSkipsExpiredLots() {
         val lots = listOf(lot(1, 0, 10), lot(2, 5, 10))
         val c = ExpiryLedger.spend(lots, 25 * h, 4)!!
