@@ -98,6 +98,8 @@ fun LockedScreen(
 ) {
     val confirm = cause == BlockCause.CONFIRM && gate != null
     val bedtime = cause == BlockCause.BEDTIME
+    // A degraded meter cannot debit reliably, so spend-side offers stand down; earning still credits.
+    val degraded = cause == BlockCause.METER_DEGRADED
     // Smallest session the bank plus its credit can cover, else the smallest pass we ask the user to earn.
     val available = ui.balanceMinutes + ui.creditMinutes
     val passes = UnlockCap.choices(LockedViewModel.SESSION_CHOICES, available, ui.unlockCapMin)
@@ -106,13 +108,13 @@ fun LockedScreen(
         ?: LockedViewModel.SESSION_CHOICES.first().let { minOf(it, available) }.takeIf { it > 0 }
         ?: LockedViewModel.SESSION_CHOICES.first()
     // The primary action stays earning while the balance itself can pay; credit offers the way out below it.
-    val enough = !ui.hardMode && ui.balanceMinutes >= need
+    val enough = !degraded && !ui.hardMode && ui.balanceMinutes >= need
     val shortfall = (need - ui.balanceMinutes).coerceAtLeast(0)
     // The one earn row (absent at bedtime): most-ignored pending habit first, else the first earnable item — regardless of enough/confirm.
     val habitsPending = ui.items.filterIsInstance<EarnItem.Habit>().sortedByDescending { it.day.comebackMissed }
     val earn: EarnItem? = if (bedtime) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
     // Borrowing is the way out only when there is nothing left to earn and the bank alone cannot pay.
-    val borrowOnly = !ui.hardMode && earn == null && !enough && ui.creditMinutes > 0 && available > 0
+    val borrowOnly = !degraded && !ui.hardMode && earn == null && !enough && ui.creditMinutes > 0 && available > 0
     // Credit is refused until the day starts, so with an empty bank the only real way out is the start.
     val wakeOnly = ui.wakePending && !ui.hardMode && ui.balanceMinutes < need
     // Explicit colours: never the theme default (another lane is changing it to neutral).
@@ -204,7 +206,7 @@ fun LockedScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (!ui.hardMode && (enough || confirm || borrowOnly)) {
+                if (!degraded && !ui.hardMode && (enough || confirm || borrowOnly)) {
                     // Outside confirm the pass button covers the smallest pass; longer ones stay quiet.
                     SessionChoices(ui, onStartSession,
                         title = if (confirm) stringResource(R.string.blocking_gate_pass) else stringResource(R.string.blocking_use_time),
@@ -212,7 +214,7 @@ fun LockedScreen(
                 }
                 // Spending the reserve is announced: these are minutes kept back from expiry, not fresh earnings.
                 val fromReserve = (need - (ui.balanceMinutes - ui.reserveMinutes)).coerceIn(0, ui.reserveMinutes)
-                if (!confirm && !ui.hardMode && fromReserve > 0) {
+                if (!degraded && !confirm && !ui.hardMode && fromReserve > 0) {
                     Text(stringResource(R.string.blocking_using_reserve, fromReserve),
                         style = MaterialTheme.typography.bodySmall, color = Earnd.palette.amber)
                 }

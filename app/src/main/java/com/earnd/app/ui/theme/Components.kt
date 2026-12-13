@@ -56,7 +56,7 @@ fun Button(
     ),
     content: @Composable RowScope.() -> Unit,
 ) = androidx.compose.material3.Button(
-    onClick, modifier, enabled, shape = Chamfer, colors = colors, contentPadding = ButtonPadding, content = content,
+    onClick, modifier.heightIn(min = 48.dp), enabled, shape = Chamfer, colors = colors, contentPadding = ButtonPadding, content = content,
 )
 
 /** Secondary action: 1dp outline in the line color, text-colored label. No chamfer: that belongs to filled buttons. */

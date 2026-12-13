@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import android.content.Intent
 import android.net.Uri
@@ -33,6 +33,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
@@ -62,21 +66,25 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     BackHandler(enabled = shownStep > 0) { step = shownStep - 1 }
     Column(Modifier.fillMaxSize()) {
         // Progress line: two pages (intro + permissions); nothing else says how far in you are.
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Earnd.palette.line)) {
+        val stepLabel = stringResource(R.string.onboarding_step_of, shownStep + 1, total)
+        Box(
+            Modifier.fillMaxWidth().height(2.dp).background(Earnd.palette.edge)
+                .semantics { stateDescription = stepLabel },
+        ) {
             Box(Modifier.fillMaxWidth((shownStep + 1f) / total).height(2.dp).background(Earnd.palette.amber))
         }
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp),
+            Modifier.weight(1f).verticalScroll(rememberSaveable(shownStep, saver = ScrollState.Saver) { ScrollState(0) }).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Spacer(Modifier.height(24.dp))
             if (shownStep < pages.size) {
                 val p = pages[shownStep]
-                if (shownStep == 0) Wordmark()
-                Text(stringResource(p.titleRes), style = MaterialTheme.typography.headlineMedium)
+                if (shownStep == 0) Wordmark(Modifier.clearAndSetSemantics {})
+                Text(stringResource(p.titleRes), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Text(stringResource(p.bodyRes), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
             } else if (shownStep == pages.size) {
-                Text(stringResource(R.string.onboarding_permissions_title), style = MaterialTheme.typography.headlineMedium)
+                Text(stringResource(R.string.onboarding_permissions_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Text(stringResource(R.string.onboarding_permissions_later), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
                 Text(stringResource(R.string.onboarding_wake_optin), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
                 PermissionCards()
@@ -86,7 +94,11 @@ fun OnboardingScreen(onFinished: () -> Unit) {
         }
         // Pinned: on the long permission page the buttons would otherwise sit below the fold.
         Row(Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = { finish() }) { Text(stringResource(R.string.onboarding_skip)) }
+            if (shownStep > 0) {
+                TextButton(onClick = { step = shownStep - 1 }) { Text(stringResource(R.string.onboarding_back)) }
+            } else {
+                TextButton(onClick = { finish() }) { Text(stringResource(R.string.onboarding_skip)) }
+            }
             Button(onClick = { if (shownStep < lastStep) step = shownStep + 1 else finish() }) {
                 Text(stringResource(if (shownStep < lastStep) R.string.onboarding_next else R.string.onboarding_get_started))
             }
@@ -98,7 +110,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
 @Composable
 fun KeepAliveGuide() {
     val context = LocalContext.current
-    Text(stringResource(R.string.onboarding_keep_title), style = MaterialTheme.typography.headlineMedium)
+    Text(stringResource(R.string.onboarding_keep_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Text(stringResource(R.string.onboarding_restricted_title), style = MaterialTheme.typography.titleMedium)
         Text(

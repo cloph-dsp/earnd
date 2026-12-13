@@ -371,7 +371,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
                 HealthBanner(onOpenPermissions, settings.blockingEnabled)
             }
-            if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
+            if (backfillDay == null && settings.wakeGate && !settings.onVacation(todayDay) && !settings.onOffDay(todayDay) && !WakeDay.started(settings, sl.clock, nowMs)) {
                 item(key = "wake") {
                     RowDivider()
                     Row(

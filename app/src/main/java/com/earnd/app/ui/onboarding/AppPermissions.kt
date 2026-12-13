@@ -70,7 +70,7 @@ object AppPermissions {
         add(PermissionItem(
             "battery", Str.get(R.string.onboarding_perm_battery_title),
             Str.get(R.string.onboarding_perm_battery_why),
-            optional = false,
+            optional = true,
             granted = { c -> c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName) },
             settingsIntent = { c -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri(c)) },
         ))

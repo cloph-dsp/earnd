@@ -52,13 +52,24 @@ class WakeGateActivity : ComponentActivity() {
         super.onDestroy()
     }
 
+    // One exit at a time: a Back/dismiss racing the stamp must not cancel it mid-write.
+    private var busy = false
+
     private fun startDay() {
+        if (busy) return
+        busy = true
         val clock: Clock = ServiceLocator.clock
         lifecycleScope.launch {
-            ServiceLocator.settings.update { WakeDay.start(it, clock) }
-            finish()
+            try {
+                ServiceLocator.settings.update { WakeDay.start(it, clock) }
+            } finally {
+                finish()
+            }
         }
     }
 
-    private fun dismiss() = finish()
+    private fun dismiss() {
+        if (busy) return
+        finish()
+    }
 }
