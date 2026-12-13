@@ -87,7 +87,10 @@ object ScoreMath {
                     if ((countsByDay[day.toEpochDay()] ?: 0) >= required) done++
                 }
             }
-            if (eligible > 0) {
+            // The block containing today is unfinished: count it in totalBlocks but don't
+            // step yet, or a back-loaded quota (e.g. Thu–Sat) dips Mon–Wed before its days arrive.
+            val current = today.isBefore(block.plusDays(7))
+            if (eligible > 0 && !current) {
                 elapsedBlocks++
                 checks += if (done >= minOf(quota, eligible)) 1.0 else 0.0
             }

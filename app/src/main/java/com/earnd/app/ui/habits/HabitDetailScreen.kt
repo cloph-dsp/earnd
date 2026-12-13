@@ -245,8 +245,8 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                         formatMinuteOfDay(sl.clock.minuteOfDay(c.at)) + (c.quantity?.let { " · ${HabitRules.formatAmount(it)} ${h.unit.orEmpty()}".trimEnd() } ?: ""),
                         color = p.secondary,
                     )
+                    if (c.minutesEarned > 0) Num("+${c.minutesEarned}", color = p.amber, style = NumberStyle.copy(fontSize = 14.sp))
                 }
-                if (c.minutesEarned > 0) Num("+${c.minutesEarned}", Modifier.padding(start = 10.dp), color = p.amber, style = NumberStyle.copy(fontSize = 14.sp))
                 if (c.photoPath != null) Icon(Icons.Outlined.PhotoCamera, contentDescription = null, Modifier.padding(start = 8.dp).size(16.dp), tint = p.muted)
                 IconButton(onClick = { confirmUndo = c }) {
                     Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin_on, formatDay(c.epochDay)), tint = p.secondary)
@@ -290,8 +290,9 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                         val list = byDay[d.toEpochDay()].orEmpty()
                         val done = HabitRules.dayComplete(h, list)
                         val partial = list.isNotEmpty() && !done
-                        val vacation = !done && !partial && onVacation(d)
-                        val faint = d.isAfter(today) || !sl.habitService.isScheduled(h, d) || vacation
+                        val scheduled = sl.habitService.isScheduled(h, d)
+                        val vacation = !done && !partial && !d.isAfter(today) && scheduled && onVacation(d)
+                        val faint = d.isAfter(today) || !scheduled || vacation
                         val state = when {
                             done -> stringResource(R.string.habits_cal_done)
                             partial -> stringResource(R.string.habits_cal_partial)
@@ -311,7 +312,7 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                         }
                         Box(
                             Modifier.fillMaxSize().background(bg, RectangleShape)
-                                .semantics { stateDescription = state }
+                                .semantics(mergeDescendants = true) { stateDescription = state }
                                 .then(if (outline != null) Modifier.border(1.5.dp, outline, RectangleShape) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {

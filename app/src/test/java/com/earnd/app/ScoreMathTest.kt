@@ -96,6 +96,14 @@ class ScoreMathTest {
         assertTrue(ScoreMath.strength(h, today, c) >= 0.9)
     }
 
+    @Test fun tpwBackLoadedQuotaNoCurrentDip() {
+        // Done Thu/Fri/Sat only; today is Wednesday, so the unfinished current block
+        // has its quota days still ahead and must not step the score down yet.
+        val h = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3)
+        val c = counts(tpwAnchor, today) { if (it.dayOfWeek.value >= 4) 1 else 0 }
+        assertTrue(ScoreMath.strength(h, today, c) >= 0.9)
+    }
+
     @Test fun tpwZeroDecaysToZero() {
         val h = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3)
         val c = counts(tpwAnchor, today) { 0 }
