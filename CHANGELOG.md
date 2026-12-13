@@ -126,6 +126,25 @@
 - PT copy now matches the code: the comeback bonus is capped at the base reward (total at most
   double), and the audit's verb and agreement fixes are in.
 
+### Cycle 19 fixes (2026-12-13)
+- Retrying a failed save of a NEW task or habit resumes from the row already saved instead of
+  inserting a duplicate parent; photo capture cleans up its processed file when the hand-off fails.
+- The remaining unguarded write sites (check-in route, widget pickers, lock screen, settings and
+  app announcements) now fail softly with user feedback; a throwing error handler is logged once
+  and swallowed, and in debug builds plain sites still crash loudly for the developer.
+- The metered-use debit, its per-app meter row and the charge carry now commit in one transaction
+  (a failed record can no longer leave Spent and per-app figures permanently diverged), and the
+  recorded raw time scales to the minutes actually taken at the forgiven boundary.
+- Stats headlines net the whole window (cross-day undos and refunds included) like Paid-by does,
+  while the per-day bars stay floored; backfilled check-ins no longer read as "Deleted habits".
+- Evening report "used" nets refunds, and future-dated rows from a clock jump no longer leak into
+  today, the metered section or the report.
+- Today reads hero-first (card above the health banner, timestamps on one line), health rows list
+  one permission per row without clipping, timed habit rows no longer spend their name width on an
+  Undo button, and a finished widget cell's tap colour stops borrowing the earned-minutes amber.
+- Widget text now picks a readable ink on every fill in both themes, and habit-name budgets account
+  for the launcher's font scale.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
