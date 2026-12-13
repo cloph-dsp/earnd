@@ -52,6 +52,7 @@ class AlarmPlanner(
 
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
+            if (t.dueEpochDay?.let { s.onVacation(it) } == true) continue
             val cfg = cfgs[OwnerKind.TASK to t.id] ?: continue
             addItem(out, cfg, due, now)
         }
@@ -144,10 +145,12 @@ class AlarmPlanner(
         reconcile(now)
         val planned = plan(now)
         cancelArmed()
-        // Persist before arming: a death here is harmless (next cancel NO_CREATE-skips, replan re-arms).
-        val uris = planned.map { AlarmKeys.uri(it.ownerKind, it.ownerId, it.slot).toString() }
-        settings.rawPut(KEY_ARMED, uris.joinToString("\n"))
-        planned.forEach { runCatching { arm(it) }.onFailure { Log.e("Earnd", "Alarm arm failed", it) } }
+        // Persist only successes, after arming: a failed arm must not be remembered as armed.
+        val armed = mutableListOf<String>()
+        planned.forEach { p ->
+            runCatching { armed += arm(p) }.onFailure { Log.e("Earnd", "Alarm arm failed", it) }
+        }
+        settings.rawPut(KEY_ARMED, armed.joinToString("\n"))
         // Done elsewhere (app, widget, notification) while it is ringing: stop the ring and close the alarm screen.
         AlarmRingService.ringingOwner()?.let { (k, id) ->
             if (nagStates.get(k, id) == null) Ringing.stopAll(context)
@@ -184,6 +187,7 @@ class AlarmPlanner(
         val tracked = nagStates.all().associateBy { it.ownerKind to it.ownerId }
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
+            if (t.dueEpochDay?.let { s.onVacation(it) } == true) continue
             val cfg = cfgs[OwnerKind.TASK to t.id] ?: continue
             if (!cfg.atDue && AlarmTimes.offsets(cfg).isEmpty()) continue
             val known = tracked[OwnerKind.TASK to t.id]
@@ -269,13 +273,19 @@ class AlarmPlanner(
         val pi = PendingIntent.getBroadcast(context, 0, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = alarmManager()
-        when {
-            // setAlarmClock needs no exact-alarm permission, so FULL_SCREEN wins over that check.
-            p.style == AlarmStyle.FULL_SCREEN ->
-                am.setAlarmClock(AlarmManager.AlarmClockInfo(p.at, openAppIntent()), pi)
-            !AlarmPermissions.canScheduleExact(context) ->
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
-            else -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
+        try {
+            when {
+                // setAlarmClock needs no exact-alarm permission, so FULL_SCREEN wins over that check.
+                p.style == AlarmStyle.FULL_SCREEN ->
+                    am.setAlarmClock(AlarmManager.AlarmClockInfo(p.at, openAppIntent()), pi)
+                !AlarmPermissions.canScheduleExact(context) ->
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
+                else -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
+            }
+        } catch (e: SecurityException) {
+            // The grant can race the check above; an inexact alarm beats no alarm.
+            Log.e("Earnd", "Exact alarm denied; arming inexact", e)
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
         }
         return uri.toString()
     }

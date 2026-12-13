@@ -3,7 +3,9 @@ package com.earnd.app.focus
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.earnd.app.ServiceLocator
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +20,10 @@ class FocusReceiver : BroadcastReceiver() {
             try {
                 if (intent.action == ACTION_END) ServiceLocator.focus.completeIfDue()
                 ServiceLocator.focus.restore()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e("Earnd", "Focus receiver failed", e)
             } finally { pending.finish() }
         }
     }

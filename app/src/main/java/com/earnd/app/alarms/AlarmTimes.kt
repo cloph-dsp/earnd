@@ -54,8 +54,9 @@ internal object AlarmTimes {
     /** A task's nag state still describes a ring the user owes: alarm on, open, due, and the same due. */
     fun taskNagPending(t: TaskEntity, cfg: AlarmConfigEntity?, s: Settings, clock: Clock, now: Long, nagDueAt: Long): Boolean {
         if (cfg == null || (!cfg.atDue && offsets(cfg).isEmpty())) return false   // no row, no alarm (cycle 11 D1)
+        val day = t.dueEpochDay ?: return false
         val due = taskDueAt(t, s, clock) ?: return false
-        return t.completedAt == null && due <= now && due == nagDueAt
+        return t.completedAt == null && due <= now && due == nagDueAt && !s.onVacation(day)
     }
 
     /**

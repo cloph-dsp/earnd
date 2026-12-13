@@ -12,6 +12,8 @@ object AlarmChannels {
     /** Off day: same urgency as [PENDING] but vibrates instead of playing the channel sound. */
     const val PENDING_VIBRATE = "alarms_pending_vibrate"
     const val UPCOMING = "alarms_upcoming"
+    /** v2 at HIGH importance so heads-up reminders actually peek; the v1 channel above is orphaned. */
+    const val UPCOMING_V2 = "alarms_upcoming_v2"
     /** v2: silent channel. The service plays the sound itself; the old channel looped its own sound. */
     const val RING = "alarms_ring_v2"
     private const val RING_LEGACY = "alarms_ring"
@@ -38,8 +40,8 @@ object AlarmChannels {
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 400, 200, 400)
         }
-        val upcoming = NotificationChannel(UPCOMING, context.getString(R.string.alarms_channel_upcoming),
-            NotificationManager.IMPORTANCE_DEFAULT)
+        val upcoming = NotificationChannel(UPCOMING_V2, context.getString(R.string.alarms_channel_upcoming),
+            NotificationManager.IMPORTANCE_HIGH)
         val ring = NotificationChannel(RING, context.getString(R.string.alarms_channel_ring),
             NotificationManager.IMPORTANCE_HIGH).apply {
             description = context.getString(R.string.alarms_channel_ring_desc)

@@ -33,7 +33,7 @@ internal object UpcomingNotifier {
                 .setData(AlarmKeys.uri(kind, id, "done-upcoming")).putOwner(kind, id),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val n = NotificationCompat.Builder(context, AlarmChannels.UPCOMING)
+        val n = NotificationCompat.Builder(context, AlarmChannels.UPCOMING_V2)
             .setSmallIcon(R.drawable.alarms_ic_notification)
             .setColor(context.getColor(R.color.alarms_accent))
             .setContentTitle(label)

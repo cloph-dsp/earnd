@@ -3,6 +3,7 @@ package com.earnd.app.notify
 import com.earnd.app.i18n.TestStr
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -35,6 +36,19 @@ class NotifyTest {
         val now = ms(LocalDateTime.of(2026, 3, 29, 0, 30), lisbon)
         val at = NotifyTimes.nextAt(now, 90, lisbon)
         assertEquals(ms(LocalDateTime.of(2026, 3, 29, 2, 30), lisbon), at)
+    }
+
+    @Test fun postKeyIsNotifyKindAndDay() {
+        assertEquals("notify.morning.20300", NotifyTimes.postKey(NotifyTimes.KIND_MORNING, 20300))
+        assertEquals("notify.report.20300", NotifyTimes.postKey(NotifyTimes.KIND_REPORT, 20300))
+        assertEquals("notify.winddown.20300", NotifyTimes.postKey(NotifyTimes.KIND_WIND_DOWN, 20300))
+        assertEquals("notify.morning.", NotifyTimes.postPrefix(NotifyTimes.KIND_MORNING))
+    }
+
+    @Test fun firstPostOnlyWhenTheClaimWasInserted() {
+        assertTrue(NotifyTimes.firstPost(1))
+        assertTrue(NotifyTimes.firstPost(0))
+        assertFalse(NotifyTimes.firstPost(-1))
     }
 
     @Test fun morningListsOpenHabitsAndRotates() {

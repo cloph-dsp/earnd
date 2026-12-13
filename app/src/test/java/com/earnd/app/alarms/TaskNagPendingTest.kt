@@ -24,8 +24,9 @@ class TaskNagPendingTest {
     private val on = AlarmConfigEntity(OwnerKind.TASK, 1, atDue = true)
     private val s = Settings()
 
-    private fun pending(t: TaskEntity = task, cfg: AlarmConfigEntity? = on, nagDueAt: Long = due) =
-        AlarmTimes.taskNagPending(t, cfg, s, clock, now, nagDueAt)
+    private fun pending(
+        t: TaskEntity = task, cfg: AlarmConfigEntity? = on, nagDueAt: Long = due, settings: Settings = s,
+    ) = AlarmTimes.taskNagPending(t, cfg, settings, clock, now, nagDueAt)
 
     @Test fun noConfigRowMeansNothingIsPending() = assertFalse(pending(cfg = null))
 
@@ -36,6 +37,10 @@ class TaskNagPendingTest {
 
     @Test fun completedTaskIsNotPending() =
         assertFalse(pending(t = task.copy(completedAt = LocalDateTime.of(2026, 5, 4, 8, 0).toInstant(ZoneOffset.UTC).toEpochMilli())))
+
+    @Test fun taskOnVacationOnItsDueDayIsNotPending() = assertFalse(
+        pending(settings = s.copy(vacationFromDay = day.toEpochDay(), vacationToDay = day.toEpochDay()))
+    )
 
     @Test fun staleNagDueFromAnEarlierReminderIsNotPending() =
         assertFalse(pending(nagDueAt = due - AlarmTimes.minutes(60)))

@@ -267,10 +267,15 @@ class FocusManager(
     private fun armAlarm(at: Long) {
         val ctx = context ?: return
         val am = ctx.getSystemService(AlarmManager::class.java)
-        runCatching {
-            if (AlarmPermissions.canScheduleExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
-        }.onFailure { failureLog("Focus alarm arm failed", it) }
+        val pi = alarmIntent()
+        try {
+            if (AlarmPermissions.canScheduleExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+        } catch (e: Exception) {
+            // Exact grant can race the check above: retry once inexact (needs no exact grant).
+            runCatching { am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) }
+                .onFailure { failureLog("Focus alarm arm failed", it) }
+        }
     }
 
     private fun cancelAlarm() {

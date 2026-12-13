@@ -7,6 +7,19 @@ import java.time.ZonedDateTime
 import java.time.ZoneId
 
 object NotifyTimes {
+    const val KIND_MORNING = "morning"
+    const val KIND_REPORT = "report"
+    const val KIND_WIND_DOWN = "winddown"
+
+    /** Posted-today claim key: "notify.<kind>.<epochDay>" (rawPutIfAbsent prefix + epochDay suffix, pruneRaw-ready). */
+    fun postKey(kind: String, day: Long): String = "notify.$kind.$day"
+
+    /** [postKey] prefix including the trailing dot, so pruneRaw parses the remainder as the epoch day. */
+    fun postPrefix(kind: String): String = "notify.$kind."
+
+    /** insertIfAbsent returns -1 when the row already existed: only the first claim posts. */
+    fun firstPost(result: Long): Boolean = result != -1L
+
     /** Next instant strictly after [nowMs] at [minuteOfDay] local time (DST-safe via ZonedDateTime). */
     fun nextAt(nowMs: Long, minuteOfDay: Int, zone: ZoneId): Long {
         require(minuteOfDay in 0 until 1440)

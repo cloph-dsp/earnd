@@ -62,6 +62,7 @@ class NotifyReceiver : BroadcastReceiver() {
     private suspend fun morning(context: Context) {
         val lines = todayLines() ?: return
         val msg = NotifyText.morning(ServiceLocator.clock.today().toEpochDay(), lines) ?: return
+        if (!claim(NotifyTimes.KIND_MORNING)) return
         post(context, NotifyChannels.MORNING, NotifyChannels.ID_MORNING, msg)
     }
 
@@ -75,6 +76,7 @@ class NotifyReceiver : BroadcastReceiver() {
         val earned = earnedMinutes(today, since, until)
         val raw = (ServiceLocator.db.meterUseDao().sumRawSince(since, until) / 60_000).toInt()
         val msg = NotifyText.report(lines, used, earned, raw) ?: return
+        if (!claim(NotifyTimes.KIND_REPORT)) return
         post(context, NotifyChannels.REPORT, NotifyChannels.ID_REPORT, msg)
     }
 
@@ -88,9 +90,17 @@ class NotifyReceiver : BroadcastReceiver() {
         val lump = s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE
         val open = summary.filter { lump || !it.habit.bonus }.firstOrNull { !it.complete }
             ?: return       // all core habits done: silence, not a "well done"
+        if (!claim(NotifyTimes.KIND_WIND_DOWN)) return
         post(context, NotifyChannels.WIND_DOWN, NotifyChannels.ID_WIND_DOWN,
             NotifyText.windDown(WindDown.LEAD_MIN, open.habit.name, HabitRules.nextRewardOfDay(open, s, summary)))
     }
+
+    /** Claims today's slot for [kind] after suppression, before posting: a duplicate delivery posts nothing. */
+    private suspend fun claim(kind: String): Boolean = NotifyTimes.firstPost(
+        ServiceLocator.settings.rawPutIfAbsent(
+            NotifyTimes.postKey(kind, ServiceLocator.clock.today().toEpochDay()), "1",
+        ),
+    )
 
     private fun post(context: Context, channel: String, id: Int, msg: NotifyMessage) {
         NotifyChannels.ensure(context)

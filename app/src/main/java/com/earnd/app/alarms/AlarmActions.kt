@@ -102,7 +102,10 @@ class AlarmActions(private val context: Context) {
      * needs a photo, a focus session or an amount returns false (the caller opens the app) and keeps nagging, and a
      * failed save keeps nagging too instead of looking done.
      */
-    suspend fun done(kind: OwnerKind, id: Long): Boolean {
+    /** Serialised process-wide (companion [doneLock]): receiver and activity cannot double-complete. [doneWithAmount] is not locked. */
+    suspend fun done(kind: OwnerKind, id: Long): Boolean = doneLock.withLock { doneLocked(kind, id) }
+
+    private suspend fun doneLocked(kind: OwnerKind, id: Long): Boolean {
         // An item that no longer exists (or is already done) is resolved without a save, as before.
         val gone = runCatching {
             when (kind) {
@@ -208,5 +211,7 @@ class AlarmActions(private val context: Context) {
     private companion object {
         /** Process-wide: receivers, ticker and worker may all run a pass at once. */
         val passLock = Mutex()
+        /** Process-wide: a Done tap from receiver and activity at once must complete only once. */
+        val doneLock = Mutex()
     }
 }
