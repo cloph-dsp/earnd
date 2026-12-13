@@ -8,10 +8,13 @@ import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
 import com.earnd.app.ui.stats.earnedByDay
+import com.earnd.app.ui.stats.earnedNet
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
 import com.earnd.app.ui.stats.paidByWeek
 import com.earnd.app.ui.stats.shareWeekText
+import com.earnd.app.ui.stats.spentByDay
+import com.earnd.app.ui.stats.spentNet
 import com.earnd.app.ui.stats.statsSince
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +45,47 @@ class StatsHelpersTest {
         assertEquals(60, earnedByDay(rows, days, ::dayOf).values.sum())
         // The cap this replaces would have dropped it: it is older than the 1000 newest rows.
         assertTrue(rows.sortedByDescending { it.at }.take(1000).none { it.kind == LedgerKind.EARN_HABIT })
+    }
+
+    @Test fun earnedNetNetsCrossDayUndo() {
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 60),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -60),
+        )
+        assertEquals(0, earnedNet(rows, days, ::dayOf))
+        // The per-day bar stays floored: Monday still reads 60.
+        assertEquals(60, earnedByDay(rows, days, ::dayOf)[weekStart.toEpochDay()])
+    }
+
+    @Test fun spentNetNetsCrossDayRefund() {
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -60),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 59),
+        )
+        assertEquals(1, spentNet(rows, days, ::dayOf))
+    }
+
+    @Test fun spentByDayFloorsRefundDayAtZero() {
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -60),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 59),
+        )
+        val byDay = spentByDay(rows, days, ::dayOf)
+        assertEquals(60, byDay[weekStart.toEpochDay()])
+        assertEquals(0, byDay[weekStart.plusDays(1).toEpochDay()])
+    }
+
+    @Test fun earnedAndSpentNetsIgnoreRowsOutsideWindow() {
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 30),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -10),
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 50),
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -40),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 10),
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.SPEND, -99),
+        )
+        assertEquals(20, earnedNet(rows, days, ::dayOf))
+        assertEquals(30, spentNet(rows, days, ::dayOf))
     }
 
     @Test fun expiredUnusedCountsALotEarnedBeforeTheWeek() {

@@ -112,6 +112,28 @@ internal fun spentByDay(
     }.sumOf { it.minutes }.coerceAtMost(0)
 }
 
+/** Earned minutes netted over the whole window (a later-day undo still nets); floored once, like Paid-by. */
+internal fun earnedNet(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+): Int {
+    val week = days.map { it.toEpochDay() }.toSet()
+    return rows.filter {
+        (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
+            dayOf(it.at).toEpochDay() in week
+    }.sumOf { it.minutes }.coerceAtLeast(0)
+}
+
+/** Spent minutes netted over the whole window (a later-day refund still nets); floored once, like Paid-by. */
+internal fun spentNet(
+    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
+): Int {
+    val week = days.map { it.toEpochDay() }.toSet()
+    return (-rows.filter {
+        (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) &&
+            dayOf(it.at).toEpochDay() in week
+    }.sumOf { it.minutes }).coerceAtLeast(0)
+}
+
 /** Minutes left on lots that expired inside the week: they may have been earned before it. */
 internal fun expiredUnused(
     rows: List<LedgerEntryEntity>, days: List<LocalDate>, nowMs: Long, dayOf: (Long) -> LocalDate,
@@ -172,10 +194,12 @@ fun StatsScreen() {
     val days = remember { (DAYS - 1 downTo 0).map { today.minusDays(it.toLong()) } }
     // Null on the first frame: a default Settings() would paint "N vacation days" a frame early.
     val settings by remember { sl.settings.settings }.collectAsState(initial = null)
-    val since = remember(settings) { statsSince(sl.clock.startOfDay(days.first()), settings ?: Settings()) }
+    val windowStartMs = remember { sl.clock.startOfDay(days.first()) }
+    val tomorrowStartMs = remember { sl.clock.startOfDay(today.plusDays(1)) }
+    val since = remember(settings) { statsSince(windowStartMs, settings ?: Settings()) }
     val ledger by remember(since) { sl.db.ledgerDao().observeSince(since) }.collectAsState(initial = emptyList())
     val completed by remember { sl.db.taskDao().observeCompleted(500) }.collectAsState(initial = emptyList())
-    val rawUses by remember { sl.db.meterUseDao().observeRawSince(sl.clock.startOfDay(days.first())) }.collectAsState(initial = emptyList())
+    val rawUses by remember { sl.db.meterUseDao().observeRawSince(windowStartMs, tomorrowStartMs) }.collectAsState(initial = emptyList())
     val checkIns by produceState(emptyMap<Long, Int>(), ledger.size) {
         value = days.associate { d -> d.toEpochDay() to sl.db.checkInDao().forDay(d.toEpochDay()).size }
     }
@@ -183,7 +207,11 @@ fun StatsScreen() {
         value = NagHistory.rateFor(days.map { it.toEpochDay() })
     }
     val weekCheckIns by produceState(emptyList<com.earnd.app.data.entity.CheckInEntity>(), ledger.size) {
-        value = sl.db.checkInDao().between(days.first().toEpochDay(), today.toEpochDay())
+        // Widen by the backfill horizon (1 day, TodayScreen:119) and bucket by `at` like paid.habits:
+        // a yesterday-backfill has epochDay = atDay - 1, so an epochDay window alone drops it while
+        // its `at` is still in-window and it reads as "deleted". Widen further if the horizon grows.
+        value = sl.db.checkInDao().between(days.first().minusDays(1).toEpochDay(), today.toEpochDay())
+            .filter { it.at >= windowStartMs && it.at < tomorrowStartMs }
     }
     val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
         value = sl.db.habitDao().all().associate { it.id to it.name }
@@ -203,8 +231,8 @@ fun StatsScreen() {
         d.toEpochDay() to (rawUses.filter { sl.clock.localDate(it.at) == d }.sumOf { it.rawMs } / 60_000).toInt()
     }
     val p = Earnd.palette
-    val earned = earnedPerDay.values.sum()
-    val spent = spentPerDay.values.sum()
+    val earned = earnedNet(ledger, days, sl.clock::localDate)
+    val spent = spentNet(ledger, days, sl.clock::localDate)
     val byHabit = weekCheckIns.groupBy { it.habitId }
         .map { (id, cs) -> (habitNames[id] ?: "?") to cs.sumOf { it.minutesEarned } }
         .filter { it.second > 0 }
