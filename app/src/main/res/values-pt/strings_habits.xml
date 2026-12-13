@@ -24,6 +24,7 @@
     <string name="habits_row_comeback">%1$s boas-vindas</string>
     <string name="habits_today_done">feito</string>
     <string name="habits_today_rest">descanso</string>
+    <string name="habits_amount_logged">Registado até agora: %1$s de %2$s %3$s</string>
     <string name="habits_streak_short">sequência %1$dd</string>
 
     <!-- Short schedule text for lists -->

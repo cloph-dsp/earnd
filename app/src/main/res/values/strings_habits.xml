@@ -24,6 +24,7 @@
     <string name="habits_row_comeback">%1$s welcome back</string>
     <string name="habits_today_done">done</string>
     <string name="habits_today_rest">rest</string>
+    <string name="habits_amount_logged">Logged so far: %1$s of %2$s %3$s</string>
     <string name="habits_streak_short">streak %1$dd</string>
 
     <!-- Short schedule text for lists -->

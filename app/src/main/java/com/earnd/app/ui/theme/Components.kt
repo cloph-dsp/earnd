@@ -270,8 +270,8 @@ fun Wordmark(modifier: Modifier = Modifier) =
 
 /** Mono numerals for counts, times and minutes. */
 @Composable
-fun Num(text: String, modifier: Modifier = Modifier, color: Color = Earnd.palette.secondary, style: TextStyle = NumberStyle) =
-    Text(text, modifier, color = color, style = style)
+fun Num(text: String, modifier: Modifier = Modifier, color: Color = Earnd.palette.secondary, style: TextStyle = NumberStyle, maxLines: Int = Int.MAX_VALUE) =
+    Text(text, modifier, color = color, style = style, maxLines = maxLines)
 
 /** Raised chamfered panel; only for the time-bank card and the lock badge. */
 @Composable

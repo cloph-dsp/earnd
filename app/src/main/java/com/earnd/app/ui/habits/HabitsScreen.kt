@@ -49,6 +49,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.earnd.app.R
 import androidx.compose.ui.unit.dp
 import com.earnd.app.ServiceLocator
@@ -203,7 +205,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         }
     }
     askAmount?.let { h ->
-        AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
+        AmountDialog(h, loggedAmount = com.earnd.app.domain.HabitProgress.quantity(todays.filter { it.habitId == h.id }), onDismiss = { askAmount = null }) { amount ->
             askAmount = null
             launchUi(snackbar, checkInFailed) { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) }
         }
@@ -232,52 +234,59 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
             checked = d.complete,
             onCheckedChange = { if (!d.complete) onCheck() else onUndo() },
             reward = true,
-            modifier = Modifier.offset(x = (-17).dp),
+            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = h.name },
         ) else Spacer(Modifier.size(48.dp).offset(x = (-17).dp))
         Column(Modifier.weight(1f).offset(x = (-17).dp).padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
-            // A done name stays one step above its own subtitle: muted here made the habit dimmer than "Daily".
-            Text(h.name, style = MaterialTheme.typography.bodyLarge, color = if (d.complete) p.secondary else p.text,
-                textDecoration = if (d.complete) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
-            val focusing = com.earnd.app.focus.focusLabel(h.id)
-            if (focusing != null) com.earnd.app.ui.theme.Num(focusing, color = p.amber)
-            else Column {
-                val schedule = HabitRules.scheduleSummary(h)
-                val focusOptions = com.earnd.app.domain.TimedHabit.options(h, settings)
-                Text(
-                    when {
-                        h.stopwatch -> stringResource(R.string.habits_row_stopwatch, schedule)
-                        focusOptions.isNotEmpty() ->
-                            stringResource(R.string.habits_row_focus, schedule, focusOptions.joinToString("/") { "${it.minutes}" })
-                        else -> schedule
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = p.muted,
-                )
-                if (!d.complete && d.comebackMissed > 0) com.earnd.app.ui.theme.Num(
-                    stringResource(R.string.habits_row_comeback, com.earnd.app.domain.Comeback.label(d.comebackMissed)), color = p.amber,
-                )
+            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                // A done name stays one step above its own subtitle: muted here made the habit dimmer than "Daily".
+                Text(h.name, style = MaterialTheme.typography.bodyLarge, color = if (d.complete) p.secondary else p.text,
+                    textDecoration = if (d.complete) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, maxLines = 2)
+                val focusing = com.earnd.app.focus.focusLabel(h.id)
+                if (focusing != null) com.earnd.app.ui.theme.Num(focusing, color = p.amber)
+                else Column {
+                    val schedule = HabitRules.scheduleSummary(h)
+                    val focusOptions = com.earnd.app.domain.TimedHabit.options(h, settings)
+                    Text(
+                        when {
+                            h.stopwatch -> stringResource(R.string.habits_row_stopwatch, schedule)
+                            focusOptions.isNotEmpty() ->
+                                stringResource(R.string.habits_row_focus, schedule, focusOptions.joinToString("/") { "${it.minutes}" })
+                            else -> schedule
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2,
+                    )
+                    if (!d.complete && d.comebackMissed > 0) com.earnd.app.ui.theme.Num(
+                        stringResource(R.string.habits_row_comeback, com.earnd.app.domain.Comeback.label(d.comebackMissed)), color = p.amber, maxLines = 1,
+                    )
+                }
+            }
+            // Start sits under meta on its own line: inline it starved the name column at 360dp/1.3.
+            if (due && !d.complete && com.earnd.app.domain.TimedHabit.isTimed(h) && !h.archived) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onClick = {
+                    com.earnd.app.ui.common.launchUi(host, somethingFailed) { com.earnd.app.focus.startFocus(context, h.id) }
+                }, modifier = Modifier.padding(top = 4.dp))
             }
         }
-        if (due && !d.complete && com.earnd.app.domain.TimedHabit.isTimed(h) && !h.archived) {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onClick = {
-                com.earnd.app.ui.common.launchUi(host, somethingFailed) { com.earnd.app.focus.startFocus(context, h.id) }
-            })
-        }
         // Partway through a multi-check-in habit (6 of 10): the tick adds one, this takes the last one back.
-        if (d.done > 0 && !d.complete) IconButton(onClick = onUndo) {
+        // Timed rows drop it (as on Today): the checkbox starts/adds, and detail keeps the take-back.
+        if (d.done > 0 && !d.complete && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = onUndo) {
             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 64.dp)) {
             val today = when {
-                d.complete -> if (d.done > d.required) "${d.done}/${d.required} ✓" else stringResource(R.string.habits_today_done)
+                h.targetQuantity != null ->
+                    "${HabitRules.formatAmount(d.quantity)}/${HabitRules.formatAmount(h.targetQuantity)} ${h.unit.orEmpty()}".trim() + if (d.complete) " ✓" else ""
+                d.complete -> "${d.done}/${d.required} ✓"
                 !due -> stringResource(R.string.habits_today_rest)
                 else -> "${d.done}/${d.required}"
             }
             // The tick already says "done"; repeating it in amber made the status louder than the habit name.
-            Num(today, color = if (due && !d.complete) p.secondary else p.muted)
+            Num(today, color = if (due && !d.complete) p.secondary else p.muted, maxLines = 1)
             val small = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp)
-            if (streak > 0) Num(stringResource(R.string.habits_streak_short, streak), color = p.muted, style = small)
-            else if (activeDays > 0) Num(stringResource(R.string.habits_active_short, activeDays), color = p.muted, style = small)
+            if (streak > 0) Num(stringResource(R.string.habits_streak_short, streak), color = p.muted, style = small, maxLines = 1)
+            else if (activeDays > 0) Num(stringResource(R.string.habits_active_short, activeDays), color = p.muted, style = small, maxLines = 1)
         }
     }
 }
