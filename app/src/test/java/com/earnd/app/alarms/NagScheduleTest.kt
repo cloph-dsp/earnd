@@ -68,6 +68,32 @@ class NagScheduleTest {
         assertEquals(a, b) // both items share the digest slot
     }
 
+    @Test fun gatedHabitNagSkippedForLaterTask() {
+        val habit = NagStateEntity(OwnerKind.HABIT, 1, due, nextNagAt = due + min(10))
+        val task = NagStateEntity(OwnerKind.TASK, 2, due, nextNagAt = due + min(20))
+        assertEquals(task, NagSchedule.firstArmableNag(listOf(habit, task), wakeGate = true, dayStarted = false))
+    }
+
+    @Test fun gatedHabitAloneArmsNothing() {
+        val habit = NagStateEntity(OwnerKind.HABIT, 1, due, nextNagAt = due + min(10))
+        assertNull(NagSchedule.firstArmableNag(listOf(habit), wakeGate = true, dayStarted = false))
+        // No gate / day started: the same habit nag arms.
+        assertEquals(habit, NagSchedule.firstArmableNag(listOf(habit), wakeGate = false, dayStarted = false))
+    }
+
+    @Test fun startedDayHabitNagArms() {
+        val habit = NagStateEntity(OwnerKind.HABIT, 1, due, nextNagAt = due + min(10))
+        val task = NagStateEntity(OwnerKind.TASK, 2, due, nextNagAt = due + min(20))
+        assertEquals(habit, NagSchedule.firstArmableNag(listOf(task, habit), wakeGate = true, dayStarted = true))
+    }
+
+    @Test fun sameInstantTieKeepsDueAtOrderAndSkipsNoSlot() {
+        val laterDue = NagStateEntity(OwnerKind.TASK, 2, due + min(5), nextNagAt = due + min(10))
+        val earlierDue = NagStateEntity(OwnerKind.TASK, 3, due, nextNagAt = due + min(10))
+        val silenced = NagStateEntity(OwnerKind.TASK, 4, due - min(60))
+        assertEquals(earlierDue, NagSchedule.firstArmableNag(listOf(laterDue, silenced, earlierDue), wakeGate = true, dayStarted = false))
+    }
+
     @Test fun orderingAndSnooze() {
         val ordered = NagSchedule.order(listOf(st(1).copy(ownerId = 1), st(4).copy(ownerId = 2), st(1, dueAt = due - 1).copy(ownerId = 3)))
         assertEquals(listOf(2L, 3L, 1L), ordered.map { it.ownerId })

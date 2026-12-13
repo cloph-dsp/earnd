@@ -3,6 +3,7 @@ package com.earnd.app.alarms
 import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.NagMode
 import com.earnd.app.data.entity.NagStateEntity
+import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.domain.DailyWindow
 import java.time.Instant
 import java.time.LocalDate
@@ -90,6 +91,15 @@ object NagSchedule {
     /** Snooze exists only on the full-screen alarm and is capped by `snoozeMaxCount`. */
     fun canSnooze(state: NagStateEntity, cfg: AlarmConfigEntity?): Boolean =
         state.snoozeCount < (cfg?.snoozeMaxCount ?: 2)
+
+    /**
+     * Earliest armable nag: states with a slot, by (nextNagAt, dueAt), skipping a pre-wake gated
+     * habit nag so it cannot block every later nag that morning.
+     */
+    fun firstArmableNag(states: List<NagStateEntity>, wakeGate: Boolean, dayStarted: Boolean): NagStateEntity? =
+        states.filter { it.nextNagAt != null }
+            .sortedWith(compareBy({ it.nextNagAt!! }, { it.dueAt }))
+            .firstOrNull { !(it.ownerKind == OwnerKind.HABIT && wakeGate && !dayStarted) }
 
     /** Most-nagged first, then the longest overdue. */
     fun order(states: List<NagStateEntity>): List<NagStateEntity> =

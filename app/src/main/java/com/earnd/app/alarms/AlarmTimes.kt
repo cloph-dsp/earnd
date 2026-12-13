@@ -2,8 +2,11 @@ package com.earnd.app.alarms
 
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.AlarmConfigEntity
+import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
 import com.earnd.app.domain.Clock
+import com.earnd.app.domain.HabitSchedule
+import com.earnd.app.domain.localDate
 import java.time.LocalDate
 
 /** Small pure helpers for turning items into instants. */
@@ -54,6 +57,19 @@ internal object AlarmTimes {
         val due = taskDueAt(t, s, clock) ?: return false
         return t.completedAt == null && due <= now && due == nagDueAt
     }
+
+    /**
+     * A habit's nag state still describes today's unanswered reminder; weekday/vacation edits
+     * resolve it instead of letting it prompt once. The three booleans are planner-computed
+     * (suspend DAO reads); [clock] only resolves [dueAt]'s local day.
+     */
+    fun habitNagPending(
+        h: HabitEntity?, today: LocalDate, dueAt: Long, s: Settings,
+        doneToday: Boolean, quotaOpenToday: Boolean, answered: Boolean, clock: Clock,
+    ): Boolean =
+        h != null && !h.archived && clock.localDate(dueAt) == today &&
+            HabitSchedule.remindsOn(h, today) && !s.onVacation(today.toEpochDay()) &&
+            !doneToday && quotaOpenToday && !answered
 
     fun minutes(n: Int) = n * MINUTE
 }

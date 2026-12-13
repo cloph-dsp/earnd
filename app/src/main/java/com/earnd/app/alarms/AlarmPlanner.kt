@@ -59,13 +59,11 @@ class AlarmPlanner(
             val (at, minute) = nextHabitReminder(h, cfg, now, s, dayStarted) ?: continue
             out += PlannedAlarm(OwnerKind.HABIT, h.id, at, cfg.style, PlannedAlarm.habitReminder(minute))
         }
-        nag.earliestNagAt()?.let { at ->
-            val state = nagStates.all().filter { it.nextNagAt == at }.minByOrNull { it.dueAt }
-            // A habit nag belongs to the day the user has not begun; it waits for the start instead of ringing.
-            if (state != null && !(state.ownerKind == OwnerKind.HABIT && s.wakeGate && !dayStarted)) {
-                val style = cfgs[state.ownerKind to state.ownerId]?.style ?: AlarmStyle.NOTIFICATION
-                out += PlannedAlarm(state.ownerKind, state.ownerId, maxOf(at, now + 1000), style, PlannedAlarm.SLOT_NAG)
-            }
+        // A pre-wake gated habit nag waits for the start instead of blocking every later nag.
+        NagSchedule.firstArmableNag(nagStates.all(), s.wakeGate, dayStarted)?.let { state ->
+            val at = state.nextNagAt!!
+            val style = cfgs[state.ownerKind to state.ownerId]?.style ?: AlarmStyle.NOTIFICATION
+            out += PlannedAlarm(state.ownerKind, state.ownerId, maxOf(at, now + 1000), style, PlannedAlarm.SLOT_NAG)
         }
         return out
     }
@@ -145,8 +143,10 @@ class AlarmPlanner(
         reconcile(now)
         val planned = plan(now)
         cancelArmed()
-        val uris = planned.map { arm(it) }
+        // Persist before arming: a death here is harmless (next cancel NO_CREATE-skips, replan re-arms).
+        val uris = planned.map { AlarmKeys.uri(it.ownerKind, it.ownerId, it.slot).toString() }
         settings.rawPut(KEY_ARMED, uris.joinToString("\n"))
+        planned.forEach { runCatching { arm(it) } }
         // Done elsewhere (app, widget, notification) while it is ringing: stop the ring and close the alarm screen.
         AlarmRingService.ringingOwner()?.let { (k, id) ->
             if (nagStates.get(k, id) == null) Ringing.stopAll(context)
@@ -167,11 +167,14 @@ class AlarmPlanner(
                 } ?: false
                 OwnerKind.HABIT -> {
                     val h = habits.get(st.ownerId)
-                    h != null && !h.archived && clock.localDate(st.dueAt) == today &&
-                        !habitDone(h, today) && quotaOpen(h, today) && !answeredByCount(h, st.dueAt, today, s)
+                    h != null && AlarmTimes.habitNagPending(
+                        h, today, st.dueAt, s, habitDone(h, today), quotaOpen(h, today),
+                        answeredByCount(h, st.dueAt, today, s), clock,
+                    )
                 }
             }
             if (!stillPending) { nag.resolve(st.ownerKind, st.ownerId); continue }
+            nag.adjustNext(st.ownerKind, st.ownerId, now)
             if (st.ownerKind == OwnerKind.HABIT) {
                 val latest = checkIns.forHabitDay(st.ownerId, today.toEpochDay()).maxOfOrNull { it.at }
                 if (NagSchedule.progressedSinceLastNag(st, latest)) nag.restart(st.ownerKind, st.ownerId, latest!!)
@@ -266,10 +269,11 @@ class AlarmPlanner(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val am = alarmManager()
         when {
-            !AlarmPermissions.canScheduleExact(context) ->
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
+            // setAlarmClock needs no exact-alarm permission, so FULL_SCREEN wins over that check.
             p.style == AlarmStyle.FULL_SCREEN ->
                 am.setAlarmClock(AlarmManager.AlarmClockInfo(p.at, openAppIntent()), pi)
+            !AlarmPermissions.canScheduleExact(context) ->
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
             else -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, p.at, pi)
         }
         return uri.toString()
