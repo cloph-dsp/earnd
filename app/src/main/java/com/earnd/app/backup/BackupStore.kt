@@ -120,12 +120,16 @@ class BackupStore(private val db: EarndDatabase) {
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         ServiceLocator.transactor.run {
             refuseInHardMode()
-            db.clearAllTables()
+            // Explicit deletes, not db.clearAllTables(): its nested beginTransaction relies on savepoint nesting, runs wal_checkpoint(FULL) before this commit, and skips VACUUM. defer_foreign_keys mirrors the generated order-independence.
+            sql.execSQL("PRAGMA defer_foreign_keys = TRUE")
+            CLEAR_TABLES.forEach { sql.execSQL("DELETE FROM `$it`") }
         }
         runCatching { ServiceLocator.photoStore.clear() }
             .onFailure { android.util.Log.e("Earnd", "Clear: photo wipe failed", it) }
         announce()
     }
+
+    private val CLEAR_TABLES = listOf("habit", "habit_checkin", "task", "alarm_config", "nag_state", "ledger", "unlock_session", "app_rule", "setting", "focus_session", "meter_use")
 
     /** A restore or a wipe would bring back older settings and refund spent minutes, so hard mode refuses both. */
     private suspend fun refuseInHardMode() {
