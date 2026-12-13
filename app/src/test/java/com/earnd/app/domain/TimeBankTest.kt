@@ -235,6 +235,30 @@ class TimeBankTest {
         assertEquals(10, bank.balance().minutes)
     }
 
+    @Test fun crossPeriodRefundDoesNotMintInNewPeriod() = runTest {
+        bank.earn(60, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 50))
+        assertTrue(bank.open(30) is SpendResult.Started)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        bank.resetIfPeriodRolled() // plants CLAMP = 03-05, the caller-dependent reproduction
+        assertEquals(0, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 10))
+        bank.endSession()
+        assertEquals(0, bank.balance().minutes) // no phantom +10 in the new period
+    }
+
+    @Test fun refundDuringBackwardExileStillLands() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // Thursday: live period
+        bank.resetIfPeriodRolled() // plants CLAMP = Thursday
+        bank.earn(60, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(30) is SpendResult.Started)
+        clock.set(LocalDateTime.of(2026, 3, 4, 10, 5)) // exile: Wednesday, raw key moved backward
+        bank.endSession() // refund still lands, keyed Thursday by the clamp
+        assertEquals(59, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0)) // back east
+        assertEquals(59, bank.balance().minutes)
+    }
+
     @Test fun expiredSessionIsClosed() = runTest {
         bank.startSession(5, SessionReason.ALL_DONE)
         clock.advanceMin(6)

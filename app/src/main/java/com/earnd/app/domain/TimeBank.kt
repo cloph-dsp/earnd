@@ -149,8 +149,9 @@ class TimeBank(
         // A watermark, not a rewrite: an expired lot keeps its remaining minutes, which an undo of its
         // own source still has to take back. Each expiry therefore counts for the purse exactly once.
         val after = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
-        // A watermark from the future (clock back / restore) stalls the purse until wall time
-        // catches up — expiredBetween is empty while now < after (LedgerDao.kt:35-37); never
+        // A watermark from the future (clock back / restore): expiredBetween is empty while
+        // now < after (LedgerDao.kt:35-37), so lots expiring in that window are permanently
+        // skipped, not deferred — never re-counted, the purse just loses that credit; never
         // reset it, or re-forwarding re-sweeps lots already counted.
         val expired = ledger.expiredBetween(after, now)
         if (expired.isEmpty()) return
@@ -237,6 +238,13 @@ class TimeBank(
             if (undone.uncovered > 0) setDebt(debt() + undone.uncovered)
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.UNDO, minutes = -net,
                 sourceKind = sourceKind, sourceId = sourceId, periodKey = key))
+            // Undoing an already-swept (expired) earn claws back its bag share now, not at the
+            // next sweep's cap trim: the sweep credited before this undo, and the cap alone
+            // leaves the phantom third in place whenever other earnings keep the cap up.
+            // shortcut: upper-bound attribution (may double-count minutes the undo also drained
+            // from reserve lots); the purse is a fungible bonus, not principal.
+            val expiredMine = sourceLots.filter { it.expiresAt <= now }.sumOf { it.remaining }
+            if (expiredMine > 0) trimBag((bag() - minOf(bag(), expiredMine / BAG_DIVISOR)).coerceAtLeast(0))
             bus.emit(ChangeKind.BALANCE)
             // Minutes already spent cannot be un-spent: they come back as debt, and the caller says so.
             return@run undone.uncovered
@@ -437,7 +445,8 @@ class TimeBank(
                         periodKey = clampedKey(s, now), expiresAt = exp, remaining = back))
                     bus.emit(ChangeKind.BALANCE)
                 }
-            } else if (back > 0 && clampedKey(s, active.startedAt) == clampedKey(s, now)) {
+            } else if (back > 0 && clampedKey(s, active.startedAt) == clampedKey(s, now)
+                && periodKey(s, now) <= periodKey(s, active.startedAt)) {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
                     periodKey = clampedKey(s, now)))
                 bus.emit(ChangeKind.BALANCE)
@@ -567,7 +576,11 @@ class TimeBank(
     /** Period key for money movement: never below the clamp floor, so earnings made during a
      *  westward-TZ exile land in the live period instead of a stranded past key. The floor is
      *  planted by period rolls and key-changing switches only — an equal-key mode switch must
-     *  not plant it, or a rewound earn resurrects a closed period's minutes into the live sum. */
+     *  not plant it, or a rewound earn resurrects a closed period's minutes into the live sum.
+     *  Consequence, accepted: an equal-key switch plants no floor, so a backward exile before
+     *  the first roll at the new key can still key earns raw — a bounded window. A
+     *  switch-during-exile lowering LAST/CLAMP is likewise pre-existing roll behavior in that
+     *  code path, accepted. */
     private suspend fun clampedKey(s: Settings, now: Long): Long {
         val raw = periodKey(s, now)
         val floor = settings.rawGet(CLAMP_PERIOD_KEY)?.toLongOrNull() ?: return raw

@@ -167,6 +167,18 @@ class ReserveTest {
         assertEquals(0, ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }.sumOf { it.remaining })
     }
 
+    @Test fun undoOfExpiredEarnClawsBagShareImmediatelyMultiEarn() = runTest {
+        val (bank, _) = env()
+        bank.earn(30, 1) // A
+        clock.advanceMin(13 * 60) // past A's 12h expiry
+        bank.earn(30, 2) // B, live
+        assertEquals(10, bank.balance().reserve) // A's third
+        assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
+        val b = bank.balance()
+        assertEquals(0, b.reserve)
+        assertEquals(30, b.minutes)
+    }
+
     @Test fun undoingAnOldEarnLeavesNoNegativeCapacity() = runTest {
         val (bank, _, _) = env()
         clock.set(LocalDateTime.of(2026, 2, 24, 10, 0)) // eight days back: outside the 7-day window
