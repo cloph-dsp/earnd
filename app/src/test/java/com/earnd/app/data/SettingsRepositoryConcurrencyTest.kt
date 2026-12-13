@@ -91,4 +91,22 @@ class SettingsRepositoryConcurrencyTest {
             recorded,
         )
     }
+
+    @Test fun throwingListenerDropsNoteLaterUpdatesUnaffected() = runTest {
+        val failures = mutableListOf<Throwable>()
+        val repo2 = SettingsRepository(FakeSettingDao(), clock, failureLog = { failures += it })
+        var calls = 0
+        repo2.periodChangeListener = { _, new ->
+            calls++
+            if (new.resetPeriod == ResetPeriod.DAILY) throw IllegalStateException("poison")
+        }
+        repo2.update { it.copy(resetPeriod = ResetPeriod.DAILY) } // must return normally
+        assertEquals(1, calls)
+        assertEquals(1, failures.size)
+        repo2.update { it.copy(defaultHabitRewardMin = 7) }
+        assertEquals(7, repo2.current().defaultHabitRewardMin)
+        repo2.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
+        assertEquals(2, calls)
+        assertEquals(1, failures.size)
+    }
 }

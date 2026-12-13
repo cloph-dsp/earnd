@@ -7,6 +7,7 @@ import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.SystemTimeClock
 import com.earnd.app.domain.today
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -21,6 +22,7 @@ class SettingsRepository(
     private val dao: SettingDao,
     private val clock: Clock = SystemTimeClock,
     private val bus: ChangeBus? = null,
+    private val failureLog: (Throwable) -> Unit = { android.util.Log.e("Earnd", "Period-change listener failed; note dropped", it) },
 ) {
     val settings: Flow<Settings> = dao.observeAll().map { rows -> decode(rows) }
 
@@ -44,7 +46,10 @@ class SettingsRepository(
             try {
                 while (true) {
                     val note = mutex.withLock { if (notes.isEmpty()) null else notes.removeFirst() } ?: break
-                    notifyPeriodChange(note.old, note.new)
+                    // A throwing listener drops this note (logged): peek-retry would poison the FIFO head and fail every later committed write forever. The settings change itself still emits.
+                    try { notifyPeriodChange(note.old, note.new) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Throwable) { failureLog(e) }
                     if (note.emit) bus?.emit(ChangeKind.SETTINGS)
                 }
             } finally { drainMutex.unlock() }
