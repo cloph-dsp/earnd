@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
+import com.earnd.app.domain.localDate
 import com.earnd.app.domain.today
 import com.earnd.app.ui.common.EditScaffold
 import com.earnd.app.ui.common.SectionTitle
@@ -115,7 +116,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             strengthScore = ScoreMath.strength(hh, today, counts, skip)
             last7Pair = ScoreMath.last7(hh, today, counts, skip)
         }
-        cueSpread = Regularity.summary(year.groupBy { it.epochDay }.mapValues { (_, cs) -> cs.minOf { it.at } }, sl.clock.zone(), today)
+        cueSpread = Regularity.summary(
+            year.filter { sl.clock.localDate(it.at).toEpochDay() == it.epochDay }
+                .groupBy { it.epochDay }.mapValues { (_, cs) -> cs.minOf { it.at } }, sl.clock.zone(), today)
     }
     val h = habit
     EditScaffold(h?.name ?: "", onBack = onBack, actions = {
