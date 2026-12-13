@@ -148,6 +148,8 @@
     <string name="settings_rem_morning_nudge_hint">"A short summary of today's habits. Later on weekends when the weekend start is later."</string>
     <string name="settings_rem_daily_report">Daily report</string>
     <string name="settings_rem_daily_report_hint">"What got done, what didn't, and leisure minutes used."</string>
+    <string name="settings_rem_winddown">Wind-down nudge</string>
+    <string name="settings_rem_winddown_hint">"One nudge %1$d min before the bedtime lock, naming one habit still open. Stays quiet inside your quiet hours or within an hour of the daily report."</string>
     <string name="settings_rem_ringing_section">Alarm ringing</string>
     <string name="settings_rem_ring_for">Ring for</string>
     <string name="settings_rem_volume">Alarm volume: %1$d%%</string>

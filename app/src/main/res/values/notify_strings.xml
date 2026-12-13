@@ -2,6 +2,8 @@
 <resources>
     <string name="notify_channel_morning">Morning nudge</string>
     <string name="notify_channel_report">Daily report</string>
+    <string name="notify_channel_winddown">Before bedtime</string>
+    <string name="notify_winddown_title">Bedtime in %1$d min</string>
     <string name="notify_morning_line_1">Small steps first, screen time after.</string>
     <string name="notify_morning_line_2">Start with the easiest one.</string>
     <string name="notify_morning_line_3">Today\'s minutes are waiting to be earned.</string>

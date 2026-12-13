@@ -57,6 +57,12 @@ object NotifyText {
         return NotifyMessage(title, lines.joinToString("\n"))
     }
 
+    /** One line: what to do and what it pays, the shape home_earned_cued already has. */
+    fun windDown(leadMin: Int, openHabit: String, reward: Int) = NotifyMessage(
+        Str.get(R.string.notify_winddown_title, leadMin),
+        if (reward > 0) Str.get(R.string.habits_earned_cued, reward, openHabit)   // never "+0 min"
+        else Str.get(R.string.notify_report_missed, openHabit))
+
     fun minutes(m: Int): String {
         val v = m.coerceAtLeast(0)
         return if (v >= 60) Str.get(R.string.notify_hours_minutes, v / 60, v % 60) else Str.get(R.string.notify_minutes, v)

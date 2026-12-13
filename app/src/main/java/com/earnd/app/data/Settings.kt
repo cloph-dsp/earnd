@@ -48,6 +48,7 @@ data class Settings(
     val morningNudgeMin: Int = 8 * 60,
     val dailyReportEnabled: Boolean = false,
     val dailyReportMin: Int = 21 * 60,
+    val windDownEnabled: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Longest single unlock session in minutes, or null for no cap. Unused minutes stay banked. */
     val unlockCapMin: Int? = null,

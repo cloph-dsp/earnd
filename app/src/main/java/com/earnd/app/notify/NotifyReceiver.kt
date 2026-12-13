@@ -11,8 +11,10 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.domain.HabitSchedule
+import com.earnd.app.domain.minuteOfDay
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
+import com.earnd.app.ui.habits.HabitRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +37,7 @@ class NotifyReceiver : BroadcastReceiver() {
                     when (intent.action) {
                         ACTION_MORNING -> morning(app)
                         ACTION_REPORT -> report(app)
+                        ACTION_WIND_DOWN -> windDown(app)
                     }
                 }.onFailure { android.util.Log.e("Earnd", "Nudge or report failed", it) }
                 runCatching { Notify.init(app) }.onFailure { android.util.Log.e("Earnd", "Re-arming nudge and report failed", it) }
@@ -72,6 +75,17 @@ class NotifyReceiver : BroadcastReceiver() {
         post(context, NotifyChannels.REPORT, NotifyChannels.ID_REPORT, msg)
     }
 
+    private suspend fun windDown(context: Context) {
+        val clock = ServiceLocator.clock
+        val s = ServiceLocator.settings.current()
+        val today = clock.today()
+        if (!WindDown.shouldPost(s, today, clock.minuteOfDay(clock.now()))) return
+        val summary = ServiceLocator.habitService.daySummary(today)
+        val open = summary.firstOrNull { !it.complete } ?: return       // all done: silence, not a "well done"
+        post(context, NotifyChannels.WIND_DOWN, NotifyChannels.ID_WIND_DOWN,
+            NotifyText.windDown(WindDown.LEAD_MIN, open.habit.name, HabitRules.nextRewardOfDay(open, s, summary)))
+    }
+
     private fun post(context: Context, channel: String, id: Int, msg: NotifyMessage) {
         NotifyChannels.ensure(context)
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -94,6 +108,7 @@ class NotifyReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_MORNING = "com.earnd.app.notify.MORNING"
         const val ACTION_REPORT = "com.earnd.app.notify.REPORT"
+        const val ACTION_WIND_DOWN = "com.earnd.app.notify.WIND_DOWN"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO)
 

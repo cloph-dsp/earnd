@@ -148,6 +148,8 @@
     <string name="settings_rem_morning_nudge_hint">Um resumo curto dos hábitos de hoje. Mais tarde ao fim de semana, quando o início do fim de semana é mais tarde.</string>
     <string name="settings_rem_daily_report">Relatório diário</string>
     <string name="settings_rem_daily_report_hint">O que ficou feito, o que não ficou e os minutos de lazer usados.</string>
+    <string name="settings_rem_winddown">Aviso de preparação</string>
+    <string name="settings_rem_winddown_hint">Um aviso %1$d min antes do bloqueio de deitar, nomeando um hábito ainda por fazer. Fica em silêncio nas tuas Horas de silêncio ou a menos de uma hora do relatório diário.</string>
     <string name="settings_rem_ringing_section">Toque do alarme</string>
     <string name="settings_rem_ring_for">Tocar durante</string>
     <string name="settings_rem_volume">Volume do alarme: %1$d%%</string>

@@ -41,6 +41,7 @@ internal object SettingsCodec {
         put("morningNudgeMin", s.morningNudgeMin.toString())
         put("dailyReportEnabled", s.dailyReportEnabled.toString())
         put("dailyReportMin", s.dailyReportMin.toString())
+        put("windDownEnabled", s.windDownEnabled.toString())
         put("themeMode", s.themeMode.name)
         put("unlockCapMin", s.unlockCapMin?.toString() ?: "")
         put("borrowCapMin", s.borrowCapMin.toString())
@@ -106,6 +107,7 @@ internal object SettingsCodec {
             morningNudgeMin = int("morningNudgeMin", d.morningNudgeMin).coerceIn(0, 1439),
             dailyReportEnabled = bool("dailyReportEnabled", d.dailyReportEnabled),
             dailyReportMin = int("dailyReportMin", d.dailyReportMin).coerceIn(0, 1439),
+            windDownEnabled = bool("windDownEnabled", d.windDownEnabled),
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
             unlockCapMin = UnlockCap.canonical(optInt("unlockCapMin", d.unlockCapMin)),
             borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),

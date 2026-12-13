@@ -2,6 +2,8 @@
 <resources>
     <string name="notify_channel_morning">Aviso da manhã</string>
     <string name="notify_channel_report">Relatório diário</string>
+    <string name="notify_channel_winddown">Antes de deitar</string>
+    <string name="notify_winddown_title">Deitar em %1$d min</string>
     <string name="notify_morning_line_1">Primeiro os pequenos passos, depois o ecrã.</string>
     <string name="notify_morning_line_2">Começar pelo mais fácil.</string>
     <string name="notify_morning_line_3">Os minutos de hoje esperam para ser ganhos.</string>

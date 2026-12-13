@@ -67,6 +67,14 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun windDownDefaultsOffAndRoundTrips() {
+        // An old backup has no key and must never opt in; the stored false/true round-trips.
+        assertFalse(SettingsCodec.decode(emptyMap()).windDownEnabled)
+        assertFalse(SettingsCodec.decode(SettingsCodec.encode(Settings())).windDownEnabled)
+        assertTrue(SettingsCodec.decode(SettingsCodec.encode(Settings(windDownEnabled = true))).windDownEnabled)
+    }
+
+    @Test
     fun nagCapRoundTripsDefaultsAndClamps() {        val encoded = SettingsCodec.encode(Settings(nagCapPerDay = 5))
         assertEquals("5", encoded["nagCapPerDay"])
         assertEquals(5, SettingsCodec.decode(encoded).nagCapPerDay)

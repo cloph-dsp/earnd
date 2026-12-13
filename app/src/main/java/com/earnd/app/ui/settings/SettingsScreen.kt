@@ -99,6 +99,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     // Reminder times depend on these, so re-arm when any of them change.
     LaunchedEffect(
         s?.morningNudgeEnabled, s?.morningNudgeMin, s?.dailyReportEnabled, s?.dailyReportMin,
+        s?.windDownEnabled, s?.bedtimeEnabled, s?.bedtimeStartMin,
         s?.dayStartWeekdayMin, s?.dayStartWeekendMin, s?.laterWeekendStart, s?.quietStartMin, s?.quietEndMin,
     ) {
         if (s != null) runCatching {
