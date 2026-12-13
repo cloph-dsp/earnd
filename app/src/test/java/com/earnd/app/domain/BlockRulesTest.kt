@@ -1,7 +1,22 @@
 package com.earnd.app.domain
 
+import com.earnd.app.FakeClock
+import com.earnd.app.FakeLedgerDao
+import com.earnd.app.FakeSessionDao
+import com.earnd.app.FakeSettingDao
+import com.earnd.app.blocking.EssentialApps
+import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.AppRuleDao
 import com.earnd.app.data.entity.AppRule
 import com.earnd.app.data.entity.AppRuleEntity
+import com.earnd.app.data.entity.HabitEntity
+import com.earnd.app.data.entity.SessionReason
+import com.earnd.app.data.entity.UnlockSessionEntity
+import com.earnd.app.focus.FakeCheckInDao
+import com.earnd.app.focus.FakeHabitDao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -50,6 +65,41 @@ class BlockRulesTest {
         assertFalse(BlockRules.isLeisure(rules, "com.browser", "notnews.example"))
         assertFalse(BlockRules.isLeisure(rules, "com.chat", null))
         assertTrue(BlockRules.isUserAllowed(rules, "com.chat"))
+    }
+
+    // D10: a backward clock jump before startedAt must not hide a paid pass;
+    // only plannedEndAt > now decides. RED today: the startedAt clause drops it.
+    @Test fun exileSessionStillAllowsLeisure() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val now = clock.now()
+        val settings = SettingsRepository(FakeSettingDao(), clock)
+        settings.update { it.copy(allDoneUnlock = false) }
+        val sessions = FakeSessionDao().apply {
+            rows.value = listOf(UnlockSessionEntity(
+                startedAt = now + 3_600_000, plannedEndAt = now + 1_800_000,
+                reason = SessionReason.SPEND,
+            ))
+        }
+        val rules = object : AppRuleDao {
+            private val video = AppRuleEntity("com.video", AppRule.LEISURE, label = "Video")
+            override fun observeAll(): Flow<List<AppRuleEntity>> = flowOf(listOf(video))
+            override suspend fun all() = listOf(video)
+            override suspend fun get(key: String) = video.takeIf { it.key == key }
+            override suspend fun upsert(r: AppRuleEntity) {}
+            override suspend fun delete(key: String) {}
+        }
+        val essentials = object : EssentialApps {
+            override fun isEssential(pkg: String) = false
+        }
+        // One due, incomplete habit: nothingScheduled/allDone stay false, so only the session can allow.
+        val habitDao = FakeHabitDao().apply {
+            rows[1L] = HabitEntity(id = 1L, name = "Read", iconKey = "book", colorArgb = 0,
+                anchorEpochDay = clock.today().toEpochDay(), createdAt = now)
+        }
+        val bank = TimeBank(FakeLedgerDao(), sessions, settings, clock, ChangeBus())
+        val habits = HabitService(habitDao, FakeCheckInDao(), bank, clock, ChangeBus(), settings)
+        val policy = BlockPolicy(rules, sessions, habits, settings, essentials, clock)
+        assertEquals(BlockDecision.Allow, policy.decide("com.video", null, now))
     }
 
     @Test fun windowWrapsMidnight() {

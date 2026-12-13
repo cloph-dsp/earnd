@@ -113,7 +113,9 @@ class BlockPolicy(
         val all = rules.all()
         val zone = clock.zone()
         val bedtime = TimeBank.bedtimeWindow(s)
-        val session = sessions.active()?.takeIf { it.plannedEndAt > now && it.startedAt <= now }
+        // No startedAt <= now: a backward clock jump before startedAt must not hide a paid pass.
+        // Safe at end too: TimeBank.endSessionLocked floors used at maxOf(1, …), so exile refunds plan−1m.
+        val session = sessions.active()?.takeIf { it.plannedEndAt > now }
         // Cheap facts first; habit lookups only matter at the end of the table.
         val rule = BlockRules.leisureRule(all, pkg, url?.let(::hostOf))
         val metered = if (s.hardMode || rule == null) null else Charging.effective(rule.meterPct)
