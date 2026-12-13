@@ -57,7 +57,15 @@
     <!-- Hard mode and pending changes -->
     <string name="settings_hard_mode_applies_at">Hard mode: this change applies at %1$s.</string>
     <string name="settings_looser_applies_at">Looser settings apply at %1$s.</string>
+    <string name="settings_looser_applies_tomorrow">Looser settings apply tomorrow at %1$s.</string>
+    <string name="settings_looser_applies_on">Looser settings apply on %1$s at %2$s.</string>
     <string name="settings_looser_queued">Queued: %1$s</string>
+    <string name="settings_banner_bedtime_start">Bedtime start</string>
+    <string name="settings_banner_bedtime_end">Bedtime end</string>
+    <string name="settings_banner_quiet_start">Quiet hours start</string>
+    <string name="settings_banner_quiet_end">Quiet hours end</string>
+    <string name="settings_banner_nudge_at">Morning nudge time</string>
+    <string name="settings_banner_report_at">Daily report time</string>
 
     <!-- Permissions page -->
     <string name="settings_permissions_blurb">The blocking service, usage access, notifications, exact alarms and background running.</string>
@@ -74,14 +82,16 @@
     <string name="settings_blocking_longest">Longest single unlock</string>
     <string name="settings_blocking_no_cap">No cap</string>
     <string name="settings_blocking_cap_helper">"Unlocks stop after this long. Minutes you don't use stay banked for the next one."</string>
+    <string name="settings_blocking_cap_helper_hard">"Unavailable in hard mode — the cap can't be changed by hand."</string>
     <string name="settings_blocking_puzzle_section">Puzzle</string>
     <string name="settings_puzzle_cancelled">Cancelled — nothing changed.</string>
+    <string name="settings_puzzle_loosens">This will loosen: %1$s</string>
     <string name="settings_blocking_puzzle_label">Puzzle before removing a block or loosening a rule</string>
     <string name="settings_puzzle_none">None</string>
     <string name="settings_puzzle_arithmetic">Arithmetic</string>
     <string name="settings_puzzle_sentence">Type a sentence</string>
     <string name="settings_blocking_hard_mode">Hard mode</string>
-    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand; leisure opens when the current job is done — everything due now, not just everything today (segment timing can open it earlier, and a bedtime grace window still applies). Loosening any setting waits for the cooldown."</string>
+    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand, so leisure stays locked until something opens it: the current segment or today's habits are done, nothing is scheduled today, or a bedtime grace window applies. A running focus session restricts apps to focus-safe ones. Loosening any setting waits for the cooldown."</string>
     <string name="settings_blocking_cooldown">Cooldown before loosening (minutes) (1–1440)</string>
 
     <!-- Time bank -->
@@ -202,6 +212,7 @@
     <!-- Remote -->
     <string name="settings_remote_allow">Allow a local agent over adb</string>
     <string name="settings_remote_hint">It can read and manage habits and tasks. It can never unlock apps or change blocking.</string>
+    <string name="settings_remote_hint_hard">"Unavailable in hard mode — remote access can't be turned on."</string>
     <string name="settings_remote_last">Last remote action: %1$s</string>
     <string name="settings_remote_none">none yet</string>
     <string name="settings_remote_refused">%1$s (refused)</string>

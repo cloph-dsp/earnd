@@ -2,10 +2,14 @@ package com.earnd.app.ui.settings
 
 import com.earnd.app.R
 import com.earnd.app.data.Settings
+import com.earnd.app.data.SettingsCodec
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.domain.DailyWindow
 import com.earnd.app.domain.UnlockCap
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Decides whether a settings edit loosens blocking (and so must wait out the hard-mode cooldown). */
 object SettingsChanges {
@@ -46,6 +50,18 @@ object SettingsChanges {
             (old.passes && !new.passes) ||
             new.ringSec < old.ringSec
 
+    /** Codec keys this edit touches that have a banner label, sorted. Direction is [isWeakening]'s job. */
+    fun weakeningKeys(old: Settings, new: Settings): List<String> {
+        val before = SettingsCodec.encode(old)
+        return SettingsCodec.encode(new)
+            .filter { (k, v) -> before[k] != v && k in WEAKENING_LABELS }
+            .keys.sorted()
+    }
+
+    /** Whole local days from [today] to the day containing [atMs] in [zone] (0 = today, 1 = tomorrow). */
+    fun bannerDayOffset(atMs: Long, today: LocalDate, zone: ZoneId): Long =
+        Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate().toEpochDay() - today.toEpochDay()
+
     // Keep in sync with isWeakening — a weakening field without an entry counts but does not name.
     val WEAKENING_LABELS: Map<String, Int> = mapOf(
         "hardMode" to R.string.settings_blocking_hard_mode,
@@ -56,8 +72,8 @@ object SettingsChanges {
         "weekStartsOn" to R.string.settings_bank_week_starts,
         "weakenCooldownMin" to R.string.settings_blocking_cooldown,
         "bedtimeEnabled" to R.string.settings_sched_bedtime_lock,
-        "bedtimeStartMin" to R.string.settings_from,
-        "bedtimeEndMin" to R.string.settings_until,
+        "bedtimeStartMin" to R.string.settings_banner_bedtime_start,
+        "bedtimeEndMin" to R.string.settings_banner_bedtime_end,
         "bedtimeGraceMin" to R.string.settings_sched_bedtime_grace,
         "vacationFromDay" to R.string.settings_vacation_from,
         "vacationToDay" to R.string.settings_vacation_to,
@@ -77,16 +93,16 @@ object SettingsChanges {
         "wakeGate" to R.string.settings_wake_gate,
         "offDayEpochDay" to R.string.settings_rem_off_day,
         "offDayWeekdays" to R.string.settings_rem_off_day_weekdays,
-        "quietStartMin" to R.string.settings_from,
-        "quietEndMin" to R.string.settings_until,
+        "quietStartMin" to R.string.settings_banner_quiet_start,
+        "quietEndMin" to R.string.settings_banner_quiet_end,
         "dayStartWeekdayMin" to R.string.settings_sched_day_starts_weekdays,
         "dayStartWeekendMin" to R.string.settings_sched_day_starts_weekends,
         "laterWeekendStart" to R.string.settings_sched_later_weekend,
         "nagCapPerDay" to R.string.settings_rem_cap_per_day,
         "morningNudgeEnabled" to R.string.settings_rem_morning_nudge,
-        "morningNudgeMin" to R.string.settings_at,
+        "morningNudgeMin" to R.string.settings_banner_nudge_at,
         "dailyReportEnabled" to R.string.settings_rem_daily_report,
-        "dailyReportMin" to R.string.settings_at,
+        "dailyReportMin" to R.string.settings_banner_report_at,
         "windDownEnabled" to R.string.settings_rem_winddown,
         "passes" to R.string.settings_blocking_passes,
         "ringSec" to R.string.settings_rem_ring_for,

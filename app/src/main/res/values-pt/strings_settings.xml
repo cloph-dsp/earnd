@@ -57,7 +57,15 @@
     <!-- Hard mode and pending changes -->
     <string name="settings_hard_mode_applies_at">Modo rígido: esta alteração aplica-se às %1$s.</string>
     <string name="settings_looser_applies_at">As definições menos rígidas aplicam-se às %1$s.</string>
+    <string name="settings_looser_applies_tomorrow">As definições menos rígidas aplicam-se amanhã às %1$s.</string>
+    <string name="settings_looser_applies_on">As definições menos rígidas aplicam-se em %1$s às %2$s.</string>
     <string name="settings_looser_queued">Em espera: %1$s</string>
+    <string name="settings_banner_bedtime_start">Início do deitar</string>
+    <string name="settings_banner_bedtime_end">Fim do deitar</string>
+    <string name="settings_banner_quiet_start">Início do silêncio</string>
+    <string name="settings_banner_quiet_end">Fim do silêncio</string>
+    <string name="settings_banner_nudge_at">Hora do toque matinal</string>
+    <string name="settings_banner_report_at">Hora do relatório diário</string>
 
     <!-- Permissions page -->
     <string name="settings_permissions_blurb">O serviço de bloqueio, acesso ao uso, notificações, alarmes exatos e execução em segundo plano.</string>
@@ -74,14 +82,16 @@
     <string name="settings_blocking_longest">Desbloqueio único mais longo</string>
     <string name="settings_blocking_no_cap">Sem limite</string>
     <string name="settings_blocking_cap_helper">Os desbloqueios terminam após este tempo. Os minutos não usados ficam guardados para o seguinte.</string>
+    <string name="settings_blocking_cap_helper_hard">Indisponível no modo rígido — o limite não se muda à mão.</string>
     <string name="settings_blocking_puzzle_section">Desafio</string>
     <string name="settings_puzzle_cancelled">Cancelado — nada mudou.</string>
+    <string name="settings_puzzle_loosens">Isto vai flexibilizar: %1$s</string>
     <string name="settings_blocking_puzzle_label">Desafio antes de remover um bloqueio ou flexibilizar uma regra</string>
     <string name="settings_puzzle_none">Nenhum</string>
     <string name="settings_puzzle_arithmetic">Aritmética</string>
     <string name="settings_puzzle_sentence">Escrever uma frase</string>
     <string name="settings_blocking_hard_mode">Modo rígido</string>
-    <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer abre quando o trabalho atual está feito — tudo o que é devido agora, não apenas tudo o que é devido hoje (a segmentação pode abri-lo mais cedo, e a tolerância na hora de deitar continua a aplicar-se). Flexibilizar qualquer definição aguarda o período de espera.</string>
+    <string name="settings_blocking_hard_mode_hint">Os minutos não se gastam à mão, por isso o lazer fica bloqueado até algo o abrir: o segmento atual ou os hábitos de hoje estão feitos, nada está marcado para hoje, ou uma tolerância na hora de deitar se aplica. Uma sessão de foco em curso limita-te às apps seguras para foco. Flexibilizar qualquer definição aguarda o período de espera.</string>
     <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos) (1–1440)</string>
 
     <!-- Time bank -->
@@ -90,7 +100,7 @@
     <string name="settings_bank_reset_daily">Diária</string>
     <string name="settings_bank_reset_weekly">Semanal</string>
     <string name="settings_bank_reset_rolling">Contínua</string>
-    <string name="settings_flip_debt_blocked">Ainda não dá para mudar para diária: restam %1$d min de dívida. Mude para contínua e ganhe lá para a limpar.</string>
+    <string name="settings_flip_debt_blocked">Ainda não dá para mudar para diária: restam %1$d min de dívida. Muda para contínua e ganha lá para a limpares.</string>
     <string name="settings_bank_expire_after">Os minutos expiram após: %1$d h</string>
     <string name="settings_bank_expire_label">Os minutos expiram após</string>
     <string name="settings_bank_rolling_helper">Cada entrada ganha expira após este tempo. O gasto usa primeiro os minutos mais antigos.</string>
@@ -202,6 +212,7 @@
     <!-- Remote -->
     <string name="settings_remote_allow">Permitir um agente local via adb</string>
     <string name="settings_remote_hint">Pode ler e gerir hábitos e tarefas. Nunca pode desbloquear apps nem alterar o bloqueio.</string>
+    <string name="settings_remote_hint_hard">Indisponível no modo rígido — não dá para ligar o acesso remoto.</string>
     <string name="settings_remote_last">Última ação remota: %1$s</string>
     <string name="settings_remote_none">nenhuma ainda</string>
     <string name="settings_remote_refused">%1$s (recusado)</string>

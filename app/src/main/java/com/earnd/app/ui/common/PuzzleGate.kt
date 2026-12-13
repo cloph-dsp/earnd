@@ -35,38 +35,45 @@ import androidx.compose.ui.res.stringResource
 import com.earnd.app.R
 
 /**
- * Returns a gate: `gate { action() }` runs the action at once when no puzzle is set, otherwise
- * after the user solves the configured challenge. Cancelling drops the action.
+ * Gate handle: `gate { action() }` runs the action at once when no puzzle is set, otherwise
+ * after the user solves the configured challenge. Cancelling drops the action. The two-arg
+ * invoke names what the action loosens, shown in the dialog; trailing-lambda callers are unchanged.
  */
+class PuzzleGate(private val run: (String?, () -> Unit) -> Unit) {
+    operator fun invoke(action: () -> Unit) = run(null, action)
+    operator fun invoke(loosens: String?, action: () -> Unit) = run(loosens, action)
+}
+
 @Composable
-fun rememberPuzzleGate(): (() -> Unit) -> Unit {
+fun rememberPuzzleGate(): PuzzleGate {
     val ctx = LocalContext.current
     val settings by remember { ServiceLocator.settings.settings }.collectAsState(initial = Settings())
     var challenge by remember { mutableStateOf<RemovalPuzzle.Challenge?>(null) }
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var pendingLoosens by remember { mutableStateOf<String?>(null) }
 
     challenge?.let { c ->
-        PuzzleDialog(c, onSolved = {
+        PuzzleDialog(c, loosens = pendingLoosens, onSolved = {
             val a = pendingAction
-            challenge = null; pendingAction = null
+            challenge = null; pendingAction = null; pendingLoosens = null
             a?.invoke()
         }, onCancel = {
             val wasPending = pendingAction != null
-            challenge = null; pendingAction = null
+            challenge = null; pendingAction = null; pendingLoosens = null
             if (wasPending) Toast.makeText(ctx, R.string.settings_puzzle_cancelled, Toast.LENGTH_SHORT).show()
         })
     }
 
     return remember(settings.removalPuzzle) {
-        { action ->
+        PuzzleGate { loosens, action ->
             val c = RemovalPuzzle.create(settings.removalPuzzle)
-            if (c == null) action() else { pendingAction = action; challenge = c }
+            if (c == null) action() else { pendingLoosens = loosens; pendingAction = action; challenge = c }
         }
     }
 }
 
 @Composable
-private fun PuzzleDialog(c: RemovalPuzzle.Challenge, onSolved: () -> Unit, onCancel: () -> Unit) {
+private fun PuzzleDialog(c: RemovalPuzzle.Challenge, loosens: String?, onSolved: () -> Unit, onCancel: () -> Unit) {
     var input by remember(c) { mutableStateOf("") }
     var wrong by remember(c) { mutableStateOf(false) }
     val focusRequester = remember(c) { FocusRequester() }
@@ -86,6 +93,13 @@ private fun PuzzleDialog(c: RemovalPuzzle.Challenge, onSolved: () -> Unit, onCan
                         style = NumberStyle.copy(fontSize = 22.sp))
                 } else {
                     Text(c.prompt, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 10.dp))
+                }
+                if (loosens != null) {
+                    Text(
+                        stringResource(R.string.settings_puzzle_loosens, loosens),
+                        style = MaterialTheme.typography.bodySmall, color = Earnd.palette.secondary,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                 }
                 OutlinedTextField(
                     input, { input = it; wrong = false }, modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),

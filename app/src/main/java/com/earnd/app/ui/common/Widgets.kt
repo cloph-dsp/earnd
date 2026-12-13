@@ -39,12 +39,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -68,7 +68,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         text,
         style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(top = 28.dp, bottom = 6.dp),
+        modifier = modifier.padding(top = 28.dp, bottom = 6.dp).semantics { heading() },
     )
 }
 
@@ -92,8 +92,8 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (enabled) Color.Unspecified else Earnd.palette.muted)
+            if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else Earnd.palette.muted)
         }
         EarndSwitch(checked, enabled)
     }
@@ -112,14 +112,14 @@ private fun EarndSwitch(checked: Boolean, enabled: Boolean) {
         Box(
             Modifier
                 .size(44.dp, 24.dp)
-                .alpha(if (enabled) 1f else 0.6f)
                 // On is a neutral fill: amber means earned time, never "this switch is on".
-                .background(if (checked) p.text else Color.Transparent, RectangleShape)
+                // Disabled dims the track/thumb copies only; the border stays at full strength.
+                .background(if (checked) p.text.copy(alpha = if (enabled) 1f else 0.6f) else Color.Transparent, RectangleShape)
                 .border(1.dp, if (checked) p.text else p.edge, RectangleShape)
                 .padding(3.dp),
             contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
-            Box(Modifier.size(16.dp).background(if (checked) p.bg else p.edge, RectangleShape))
+            Box(Modifier.size(16.dp).background((if (checked) p.bg else p.edge).copy(alpha = if (enabled) 1f else 0.6f), RectangleShape))
         }
     }
 }
@@ -188,7 +188,7 @@ fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit, modifier: 
     OutlinedTextField(
         value = value?.toString() ?: "",
         onValueChange = { t -> onChange(t.takeWhile(Char::isDigit).take(5).toIntOrNull()) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 2) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier,

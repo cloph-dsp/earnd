@@ -18,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.earnd.app.R
 import com.earnd.app.data.Settings
@@ -77,7 +79,7 @@ internal fun BlockingPage(cur: Settings, change: Change, onOpenApps: () -> Unit)
     ChoiceChips(UnlockCap.CHOICES, UnlockCap.normalize(cur.unlockCapMin), { it?.let { m -> Str.get(R.string.settings_minutes_short, m) } ?: Str.get(R.string.settings_blocking_no_cap) }, enabled = !cur.hardMode) { v ->
         change { it.copy(unlockCapMin = v) }
     }
-    Helper(stringResource(R.string.settings_blocking_cap_helper))
+    Helper(stringResource(if (cur.hardMode) R.string.settings_blocking_cap_helper_hard else R.string.settings_blocking_cap_helper))
 
     SectionTitle(stringResource(R.string.settings_blocking_puzzle_section))
     Label(stringResource(R.string.settings_blocking_puzzle_label))
@@ -278,12 +280,14 @@ internal fun RemindersPage(cur: Settings, change: Change) {
     Label(stringResource(R.string.settings_rem_ring_for))
     com.earnd.app.ui.alarms.RingForPicker(cur.ringSec, withDefault = false) { v -> v?.let { s -> change { it.copy(ringSec = s) } } }
     var vol by remember(cur.alarmVolumePct) { androidx.compose.runtime.mutableFloatStateOf(cur.alarmVolumePct.toFloat()) }
-    Label(stringResource(R.string.settings_rem_volume, vol.toInt()))
+    val volLabel = stringResource(R.string.settings_rem_volume, vol.toInt())
+    Label(volLabel)
     androidx.compose.material3.Slider(
         value = vol, onValueChange = { vol = it },
         onValueChangeFinished = { val p = vol.toInt(); change { it.copy(alarmVolumePct = p) } },
         valueRange = 10f..100f,
         thumb = { EarndSliderThumb() },
+        modifier = Modifier.semantics { stateDescription = volLabel },
     )
     Helper(stringResource(R.string.settings_rem_volume_helper))
     SwitchRow(stringResource(R.string.settings_rem_gentle), cur.gentleStart, { v -> change { it.copy(gentleStart = v) } },
@@ -366,7 +370,8 @@ private fun ExpiryHoursSlider(current: Int, onCommit: (Int) -> Unit) {
     var v by androidx.compose.runtime.remember(current) {
         androidx.compose.runtime.mutableFloatStateOf(current.coerceIn(MIN_EXPIRY_H, MAX_EXPIRY_H).toFloat())
     }
-    Label(stringResource(R.string.settings_bank_expire_after, v.toInt()))
+    val expiryLabel = stringResource(R.string.settings_bank_expire_after, v.toInt())
+    Label(expiryLabel)
     androidx.compose.material3.Slider(
         value = v,
         onValueChange = { v = it },
@@ -374,6 +379,7 @@ private fun ExpiryHoursSlider(current: Int, onCommit: (Int) -> Unit) {
         steps = MAX_EXPIRY_H - MIN_EXPIRY_H - 1,
         onValueChangeFinished = { if (v.toInt() != current) onCommit(v.toInt()) },
         thumb = { EarndSliderThumb() },
+        modifier = Modifier.semantics { stateDescription = expiryLabel },
     )
 }
 

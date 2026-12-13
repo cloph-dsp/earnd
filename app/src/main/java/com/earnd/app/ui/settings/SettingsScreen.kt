@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import com.earnd.app.ui.theme.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -37,6 +39,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
@@ -47,6 +53,7 @@ import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.FlipResult
 import com.earnd.app.domain.minuteOfDay
+import com.earnd.app.domain.today
 import com.earnd.app.remote.RemoteSettings
 import com.earnd.app.ui.alarms.AlarmConfigEditor
 import com.earnd.app.ui.alarms.AlarmConfigs
@@ -58,6 +65,7 @@ import com.earnd.app.ui.common.NumberField
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.SwitchRow
 import com.earnd.app.ui.common.TimeField
+import com.earnd.app.ui.common.formatDay
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.common.launchUi
 import kotlinx.coroutines.CancellationException
@@ -123,7 +131,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
             refresh++
             if (at > sl.clock.now()) {
                 try {
-                    snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+                    snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))), duration = SnackbarDuration.Long)
                 } catch (e: CancellationException) { throw e } catch (e: Throwable) { Log.e("Earnd", "Hard-mode announce failed", e) }
             }
         }
@@ -136,12 +144,18 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
             // The check must precede the settings commit (the period listener runs after it).
             val refused = sl.timeBank.flipCheck(target.resetPeriod) as? FlipResult.RefusedResidualDebt
             if (refused != null) {
-                snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes))
-            } else if (SettingsChanges.isWeakening(cur, target)) gate { weaken(transform) } else sl.settings.update(transform)
+                snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes), duration = SnackbarDuration.Long)
+            } else if (SettingsChanges.isWeakening(cur, target)) {
+                // Banner-style naming for the puzzle dialog: first two labels, then "+N".
+                val keys = SettingsChanges.weakeningKeys(cur, target)
+                val named = keys.take(2).map { context.getString(SettingsChanges.WEAKENING_LABELS.getValue(it)) }
+                val overflow = keys.size - named.size
+                val loosens = (named + if (overflow > 0) listOf("+$overflow") else emptyList()).joinToString(", ").takeIf { it.isNotEmpty() }
+                gate(loosens) { weaken(transform) }
+            } else sl.settings.update(transform)
         }
     }
 
-    val cur = s ?: return
     BackHandler(enabled = page != null) { page = null }
     val banner: @Composable () -> Unit = {
         pendingAt?.let { at ->
@@ -151,9 +165,16 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
                 val overflow = pendingKeys.count { it in SettingsChanges.WEAKENING_LABELS } - named.size
                 val parts = named + if (overflow > 0) listOf("+$overflow") else emptyList()
                 val queued = if (parts.isNotEmpty()) " " + stringResource(R.string.settings_looser_queued, parts.joinToString(", ")) else ""
+                val offset = SettingsChanges.bannerDayOffset(at, sl.clock.today(), sl.clock.zone())
+                val time = formatMinuteOfDay(sl.clock.minuteOfDay(at))
+                val whenText = when (offset) {
+                    0L -> stringResource(R.string.settings_looser_applies_at, time)
+                    1L -> stringResource(R.string.settings_looser_applies_tomorrow, time)
+                    else -> stringResource(R.string.settings_looser_applies_on, formatDay(sl.clock.today().plusDays(offset).toEpochDay()), time)
+                }
                 Text(
-                    stringResource(R.string.settings_looser_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))) + queued,
-                    Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.red,
+                    whenText + queued,
+                    Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.red,
                 )
                 TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.settings.cancelPendingWeakening(); refresh++ } }) { Text(stringResource(R.string.settings_cancel)) }
             }
@@ -161,43 +182,56 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        SnackbarHost(snackbar)
-        val p = page
-        if (p == null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                Text(stringResource(R.string.settings_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-                banner()
-                var remoteOn by remember { mutableStateOf(false) }
-                LaunchedEffect(page) { remoteOn = RemoteSettings.isEnabled(sl.settings) }
-                Page.entries.forEachIndexed { i, pg ->
-                    CategoryRow(stringResource(pg.titleRes), summary(pg, cur, remoteOn)) { page = pg }
-                    if (i < Page.entries.lastIndex) RowDivider()
+    // Snackbar overlays via Scaffold instead of pushing content down. The nested EditScaffold owns
+    // the top inset through its TopAppBar, so only the bottom inset is applied here (bottom-only
+    // fallback) rather than counting the status-bar inset twice; verify on device.
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+        Column(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding())) {
+            val loaded = s
+            if (loaded == null) {
+                // Title only until settings load: no blank screen, no controls on assumed values.
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                    Text(stringResource(R.string.settings_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
                 }
-                Spacer(Modifier.height(24.dp))
-            }
-        } else {
-            EditScaffold(stringResource(p.titleRes), onBack = { page = null }) {
-                banner()
-                when (p) {
-                    Page.BLOCKING -> BlockingPage(cur, change, onOpenApps)
-                    Page.TIME_BANK -> TimeBankPage(cur, change)
-                    Page.SCHEDULE -> SchedulePage(cur, change)
-                    Page.REMINDERS -> RemindersPage(cur, change)
-                    Page.APPEARANCE -> AppearancePage(cur, change)
-                    Page.REMOTE -> RemoteSection(cur)
-                    Page.BACKUP -> BackupPage(snackbar)
-                    Page.PERMISSIONS -> {
-                        Text(
-                            stringResource(R.string.settings_permissions_blurb),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                        OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.settings_permissions_review)) }
+            } else {
+                val cur = loaded
+                val p = page
+                if (p == null) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                        Text(stringResource(R.string.settings_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp).semantics { heading() })
+                        banner()
+                        var remoteOn by remember { mutableStateOf<Boolean?>(null) }
+                        LaunchedEffect(page) { remoteOn = RemoteSettings.isEnabled(sl.settings) }
+                        Page.entries.forEachIndexed { i, pg ->
+                            CategoryRow(stringResource(pg.titleRes), summary(pg, cur, remoteOn)) { page = pg }
+                            if (i < Page.entries.lastIndex) RowDivider()
+                        }
+                        Spacer(Modifier.height(24.dp))
                     }
-                    Page.ABOUT -> AboutPage()
+                } else {
+                    EditScaffold(stringResource(p.titleRes), onBack = { page = null }) {
+                        banner()
+                        when (p) {
+                            Page.BLOCKING -> BlockingPage(cur, change, onOpenApps)
+                            Page.TIME_BANK -> TimeBankPage(cur, change)
+                            Page.SCHEDULE -> SchedulePage(cur, change)
+                            Page.REMINDERS -> RemindersPage(cur, change)
+                            Page.APPEARANCE -> AppearancePage(cur, change)
+                            Page.REMOTE -> RemoteSection(cur)
+                            Page.BACKUP -> BackupPage(snackbar)
+                            Page.PERMISSIONS -> {
+                                Text(
+                                    stringResource(R.string.settings_permissions_blurb),
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 12.dp),
+                                )
+                                OutlinedButton(onClick = onOpenPermissions, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.settings_permissions_review)) }
+                            }
+                            Page.ABOUT -> AboutPage()
+                        }
+                        Spacer(Modifier.height(24.dp))
+                    }
                 }
-                Spacer(Modifier.height(24.dp))
             }
         }
     }
@@ -209,13 +243,13 @@ private fun CategoryRow(title: String, summary: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             // Navigation labels stay a step below the 18sp screen title they sit under.
             Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 4)
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Earnd.palette.muted)
     }
 }
 
-private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) {
+private fun summary(p: Page, s: Settings, remoteOn: Boolean?): String = when (p) {
     Page.BLOCKING -> listOfNotNull(
         if (s.blockingEnabled) Str.get(R.string.settings_sum_locked) else Str.get(R.string.settings_off),
         s.unlockCapMin?.let { Str.get(R.string.settings_sum_max_min, it) } ?: Str.get(R.string.settings_sum_no_cap),
@@ -270,7 +304,11 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         }),
         Str.get(if (s.listDensity == ListDensity.COMPACT) R.string.settings_sum_compact else R.string.settings_sum_comfortable),
     ).joinToString(" · ")
-    Page.REMOTE -> if (remoteOn) Str.get(R.string.settings_sum_remote_on) else Str.get(R.string.settings_off)
+    Page.REMOTE -> when (remoteOn) {
+        true -> Str.get(R.string.settings_sum_remote_on)
+        false -> Str.get(R.string.settings_off)
+        null -> ""
+    }
     Page.BACKUP -> Str.get(R.string.settings_sum_backup)
     Page.PERMISSIONS -> Str.get(R.string.settings_sum_permissions)
     Page.ABOUT -> Str.get(R.string.settings_sum_about)
@@ -353,7 +391,8 @@ internal fun DefaultAlarm(kind: OwnerKind, title: String) {
 }
 
 @Composable
-internal fun RemoteSection(cur: Settings) {
+internal fun RemoteSection(settings: Settings?) {
+    val cur = settings ?: return
     val sl = ServiceLocator
     var enabled by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf<String?>(null) }
@@ -364,7 +403,7 @@ internal fun RemoteSection(cur: Settings) {
     SwitchRow(
         stringResource(R.string.settings_remote_allow), enabled,
         { v -> enabled = v; launchUi { RemoteSettings.setEnabled(sl.settings, v) } },
-        hint = stringResource(R.string.settings_remote_hint),
+        hint = stringResource(if (cur.hardMode) R.string.settings_remote_hint_hard else R.string.settings_remote_hint),
         enabled = !cur.hardMode,
     )
     Text(stringResource(R.string.settings_remote_last, last?.let(::describeAudit) ?: stringResource(R.string.settings_remote_none)), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
