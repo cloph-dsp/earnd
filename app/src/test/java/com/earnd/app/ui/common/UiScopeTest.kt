@@ -43,9 +43,32 @@ class UiScopeTest {
         assertTrue(logged.isEmpty())
     }
 
+    @Test fun onErrorThrowIsLoggedOnceAndNotPropagated() = runTest {
+        val boom = IllegalStateException("boom")
+        val onErrorBoom = IllegalStateException("onError boom")
+        val logged = mutableListOf<Throwable>()
+        runGuarded({ throw boom }, { throw onErrorBoom }, { logged.add(it) })
+        assertEquals(listOf(boom, onErrorBoom), logged)
+    }
+
+    @Test fun handlerRethrowsWhenDebug() {
+        val boom = IllegalStateException("boom")
+        val loggedDebug = mutableListOf<Throwable>()
+        val debugHandler = uiExceptionHandler(log = { loggedDebug.add(it) }, rethrowDebug = { true })
+        assertSame(boom, assertThrows(IllegalStateException::class.java) {
+            debugHandler.handleException(EmptyCoroutineContext, boom)
+        })
+        assertEquals(listOf(boom), loggedDebug)
+
+        val loggedRelease = mutableListOf<Throwable>()
+        val releaseHandler = uiExceptionHandler(log = { loggedRelease.add(it) }, rethrowDebug = { false })
+        releaseHandler.handleException(EmptyCoroutineContext, boom)
+        assertEquals(listOf(boom), loggedRelease)
+    }
+
     @Test fun handlerIgnoresCancellation() {
         val logged = mutableListOf<Throwable>()
-        val handler = uiExceptionHandler { logged.add(it) }
+        val handler = uiExceptionHandler(log = { logged.add(it) }, rethrowDebug = { false })
         val boom = IllegalStateException("boom")
         handler.handleException(EmptyCoroutineContext, boom)
         handler.handleException(EmptyCoroutineContext, CancellationException("cancelled"))
