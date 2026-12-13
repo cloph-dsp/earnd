@@ -69,8 +69,9 @@ tier.
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
 - Rolling expiry is a continuous 1–336 h choice (slider, whole hours); `settings.tighten
   rollingExpiryHours=<lower>` works remotely. There is no fixed menu of hours.
-- Credit (rolling mode, `borrowCapMin`, **default 0 = off**, any other value normalised to 15–45): the bank may
-  advance unearned minutes when it cannot cover a session, but the credit line never advances past the cap and the
+- Credit (rolling mode, `borrowCapMin`, **default 15**, `0` = off; choices 0/15/30/60/120, raising it is a
+  weakening and the remote can only lower it): the bank may advance unearned minutes when it cannot cover a
+  session, but the credit line never advances past the cap and the
   next earnings pay the debt before anything banks. Undoing a check-in whose minutes were already spent can leave a
   debt larger than the cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit
   is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records

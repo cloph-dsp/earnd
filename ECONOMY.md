@@ -25,10 +25,12 @@ app enforces today; every one names the code that holds it, so a change can be c
   writes a grant out of nothing.
 - Where the balance cannot cover a moment, the app answers with a bounded, announced
   instrument and never with a silent one: the reserve (§7) for minutes that were already
-  earned, and — when the user asks for it, one ask a day, with the debt stated at the moment
-  of asking — a loan the next earnings repay first (`TimeBank.open(borrow = true)`). The
-  retired credit line borrowed *automatically* when a pass exceeded the balance, which is
-  why it was turned off by default: a loan nobody asked for is a minute nobody earned.
+  earned, and a capped loan (`borrowCapMin`, 15 by default) that the next earnings repay
+  first. The loan is never taken on the user's behalf: it appears as one button on the Home
+  card when the balance cannot reach a pass, and on the lock screen when nothing is left to
+  earn, both stating how many minutes are borrowed. The chips that pick a pass are sized by
+  the bank alone, so a tap can never borrow by accident (`CreditTest.aChipSizedSpendNeverBorrows`).
+  That is what changed in 0.2.0: the same instrument, no longer silent.
 - Debt is visible in every reset mode, not just rolling, and it survives leaving rolling so it
   cannot be forgotten by switching periods (`Balance.debt`).
 - What the app refuses: an unbounded advance, a repeatable one, an advance before the day has
