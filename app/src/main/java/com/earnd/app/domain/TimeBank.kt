@@ -149,12 +149,9 @@ class TimeBank(
         // A watermark, not a rewrite: an expired lot keeps its remaining minutes, which an undo of its
         // own source still has to take back. Each expiry therefore counts for the purse exactly once.
         val after = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
-        // A restore or a clock set back can carry a watermark from the future: reset it instead of
-        // stalling the purse until wall time catches up.
-        if (after > now) {
-            settings.rawPut(BAG_SWEPT_KEY, now.toString())
-            return
-        }
+        // A watermark from the future (clock back / restore) stalls the purse until wall time
+        // catches up — expiredBetween is empty while now < after (LedgerDao.kt:35-37); never
+        // reset it, or re-forwarding re-sweeps lots already counted.
         val expired = ledger.expiredBetween(after, now)
         if (expired.isEmpty()) return
         settings.rawPut(BAG_SWEPT_KEY, now.toString())
@@ -172,7 +169,8 @@ class TimeBank(
     /** A day's share of the week's savings is gone: ceil(bag / days left), so the last day empties it. */
     private suspend fun drainBag(now: Long, weekStartsOn: DayOfWeek) {
         val today = clock.localDate(now).toEpochDay()
-        if (settings.rawGet(BAG_DAY_KEY)?.toLongOrNull() == today) return
+        val stored = settings.rawGet(BAG_DAY_KEY)?.toLongOrNull()
+        if (stored != null && today <= stored) return // exile/oscillation: never re-drain, never move the key backward
         settings.rawPut(BAG_DAY_KEY, today.toString())
         val current = bag()
         if (current <= 0) return

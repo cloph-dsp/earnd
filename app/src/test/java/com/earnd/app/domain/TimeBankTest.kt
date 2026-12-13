@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 class TimeBankTest {
@@ -165,6 +166,34 @@ class TimeBankTest {
         val refund = ledger.rows.value.last { it.kind == LedgerKind.ADJUST }
         assertNull(refund.sourceId)
         assertEquals(TimeBank.PERIOD_CARRY_SOURCE_ID, carry.first().sourceId)
+    }
+
+    @Test fun sweepDoesNotRecreditAfterBackwardForwardOscillation() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // expires Wed 22:00
+        clock.advanceMin(60)
+        bank.earn(60, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // expires Wed 23:00, keeps the cap above the first credit
+        clock.set(LocalDateTime.of(2026, 3, 4, 22, 30))
+        assertEquals(10, bank.balance().reserve) // first expiry credited the purse once
+        clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // back before the first lot expired
+        assertTrue(bank.spend(10) is SpendResult.Started) // spend part of that lot during exile
+        clock.set(LocalDateTime.of(2026, 3, 4, 22, 30)) // forward past its expiry again
+        assertEquals(10, bank.balance().reserve)
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
+    }
+
+    @Test fun drainBagRunsOncePerEpochDayAcrossOscillation() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12) }
+        bank.earn(18, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.advanceMin(13 * 60)
+        assertEquals(6, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 5, 9, 0)) // Thursday: ceil(6/4)=2 drained
+        assertEquals(4, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // back a day: no second drain, key never moves backward
+        assertEquals(4, bank.balance().reserve)
+        assertEquals(LocalDate.of(2026, 3, 5).toEpochDay().toString(), settings.rawGet("bank.bagDay"))
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // forward again: still no second drain for Thursday
+        assertEquals(4, bank.balance().reserve)
     }
 
     @Test fun expiredSessionIsClosed() = runTest {
