@@ -10,6 +10,7 @@ import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.EarndDatabase
 import com.earnd.app.domain.ChangeKind
+import com.earnd.app.domain.today
 import com.earnd.app.i18n.Str
 import com.earnd.app.remote.RemoteSettings
 import kotlinx.coroutines.Dispatchers
@@ -160,8 +161,16 @@ class BackupStore(private val db: EarndDatabase) {
 
     private suspend fun announce() {
         val restored = ServiceLocator.settings.rawGet("meter.carry")
+        // Imported snapshot must not resume on this device; carry above is re-put below.
+        runCatching { ServiceLocator.settings.rawDelete("meter.state") }
+            .onFailure { android.util.Log.e("Earnd", "Restore: meter snapshot delete failed", it) }
         ServiceLocator.meterEngine.invalidateCarry()
         if (restored != null) ServiceLocator.settings.rawPut("meter.carry", restored)
+        runCatching {
+            val today = ServiceLocator.clock.today()
+            ServiceLocator.settings.pruneRaw("wake.at.", 30, today)
+            ServiceLocator.settings.pruneRaw("alldone.anchor.", 30, today)
+        }.onFailure { android.util.Log.e("Earnd", "Restore: ephemera prune failed", it) }
         ChangeKind.entries.forEach { ServiceLocator.changeBus.emit(it) }
         runCatching { com.earnd.app.alarms.AlarmsModule.planner.rearmAll() }
             .onFailure { android.util.Log.e("Earnd", "Restore: alarm rearm failed", it) }
