@@ -104,7 +104,7 @@ fun ClearDataSection(snackbar: SnackbarHostState) {
         stringResource(R.string.backup_clear_blurb),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    TextButton(onClick = { gate { askClear = true } }) { Text(stringResource(R.string.backup_clear_button)) }
+    OutlinedButton(onClick = { gate { askClear = true } }) { Text(stringResource(R.string.backup_clear_button)) }
 
     if (askClear) {
         var typed by remember { mutableStateOf("") }
@@ -114,11 +114,11 @@ fun ClearDataSection(snackbar: SnackbarHostState) {
             text = {
                 Column {
                     Text(stringResource(R.string.backup_clear_body, CLEAR_WORD))
-                    OutlinedTextField(typed, { typed = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    OutlinedTextField(typed, { typed = it }, singleLine = true, label = { Text(CLEAR_WORD) }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 }
             },
             confirmButton = {
-                TextButton(enabled = typed.trim() == CLEAR_WORD, onClick = {
+                TextButton(enabled = typed.trim().equals(CLEAR_WORD, true), onClick = {
                     askClear = false
                     launchUi {
                         runCatching { store.clearAll() }
