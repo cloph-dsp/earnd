@@ -8,12 +8,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.DateTimeFormats
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 
 class EarndApp : Application() {
     /** Lives as long as the process; feature modules hang their ChangeBus listeners here. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    @OptIn(FlowPreview::class)
     override fun onCreate() {
         super.onCreate()
         com.earnd.app.i18n.Str.init(this)
@@ -23,6 +28,10 @@ class EarndApp : Application() {
             ServiceLocator.settings.settings.collect { s ->
                 DateTimeFormats.current = DateTimeFormats(s.dateFormat, s.timeFormat, android.text.format.DateFormat.is24HourFormat(this@EarndApp))
             }
+        }
+        appScope.launch {
+            ServiceLocator.changeBus.events.filter { it == ChangeKind.SETTINGS }.debounce(600)
+                .collect { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) } }
         }
         appScope.launch { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) } } // nudge and report survive a force-stop
         AlarmsModule.start(this, appScope)     // re-plans alarms on task/habit/settings changes
