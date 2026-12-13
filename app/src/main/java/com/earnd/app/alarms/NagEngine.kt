@@ -71,7 +71,11 @@ class NagEngine(
             ))
             when (decision) {
                 is NagDecision.Prompt -> {
-                    val bumped = s.copy(nagCount = s.nagCount + 1, lastNagAt = now)
+                    val newDay = s.lastNagAt?.let { clock.localDate(it) != clock.localDate(now) } == true
+                    val bumped = s.copy(
+                        nagCount = s.nagCount + 1, lastNagAt = now,
+                        snoozeCount = if (newDay) 0 else s.snoozeCount,
+                    )
                     nags.upsert(bumped.copy(nextNagAt = nextNagAt(bumped, cfg, now)))
                     todayCount++
                     recordNag(now, todayCount)
@@ -100,16 +104,34 @@ class NagEngine(
     private suspend fun recordNag(now: Long, count: Int) {
         // One write, so a death cannot split the day from its count.
         settings.rawPut("nag.daycount", "${clock.localDate(now).toEpochDay()}:$count")
-        NagHistory.recordPrompt(now, 1)
+        // Via the injected settings (not NagHistory's ServiceLocator global) so a prompt pass is JVM-testable.
+        val history = NagHistory.recordPrompt(settings.rawGet("nag.history"), clock.localDate(now).toEpochDay(), 1)
+        settings.rawPut("nag.history", history)
     }
 
     /** Full-screen alarm snooze. Returns the new nag time, or null if the snooze limit is reached. */
     suspend fun snooze(ownerKind: OwnerKind, ownerId: Long, now: Long, minutes: Int = NagSchedule.SNOOZE_MIN): Long? = mutex.withLock {
+        refreshQuiet()
         val s = nags.get(ownerKind, ownerId) ?: return@withLock null
         if (!NagSchedule.canSnooze(s, configs.get(ownerKind, ownerId))) return@withLock null
-        val at = now + minutes * 60_000L
+        val at = NagSchedule.shiftOutOfQuiet(now + minutes * 60_000L, clock.zone(), quiet)
         nags.upsert(s.copy(snoozeCount = s.snoozeCount + 1, nextNagAt = at))
         at
+    }
+
+    /**
+     * Monotonic recompute of one armed slot on edits that reach reconcile: a slot that now falls inside
+     * (edited) quiet moves out to the new end, and a mode-off/maxed item is silenced — but never earlier
+     * than stored, so snooze and cadence slots alike are safe. A missing or silenced (Stop) row is a no-op.
+     */
+    suspend fun adjustNext(ownerKind: OwnerKind, ownerId: Long, now: Long) = mutex.withLock {
+        val s = nags.get(ownerKind, ownerId) ?: return@withLock
+        val stored = s.nextNagAt ?: return@withLock
+        refreshQuiet()
+        val cfg = configs.get(ownerKind, ownerId)
+        val target = if (nextNagAt(s, cfg, now) == null) null
+        else maxOf(stored, NagSchedule.shiftOutOfQuiet(stored, clock.zone(), quiet))
+        if (target != stored) nags.upsert(s.copy(nextNagAt = target))
     }
 
     suspend fun resolve(ownerKind: OwnerKind, ownerId: Long) = mutex.withLock { nags.delete(ownerKind, ownerId) }
