@@ -162,9 +162,6 @@ class NagEngine(
         NagSchedule.order(nags.all().filter { it.dueAt <= now })
             .map { PendingItem(it.ownerKind, it.ownerId, labels(it.ownerKind, it.ownerId), it.nagCount) }
 
-    /** Earliest scheduled nag across all items, for arming one exact alarm. */
-    suspend fun earliestNagAt(): Long? = nags.all().mapNotNull { it.nextNagAt }.minOrNull()
-
     private suspend fun refreshQuiet(): Settings {
         val s = settings.current()
         quiet = quietOf(s)
