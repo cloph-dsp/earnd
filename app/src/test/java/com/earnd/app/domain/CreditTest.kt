@@ -228,6 +228,25 @@ class CreditTest {
         assertEquals(44, bank.balance().minutes)
     }
 
+    @Test fun exitSettleSparesTheRunningPassBorrowedShare() = kotlinx.coroutines.runBlocking {
+        val (bank, settings, ledger) = ledgerEnv()
+        val lot = bank.earn(50, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(60) is SpendResult.Started) // 50 banked + 10 credit: the pass borrows 10
+        // Restore-crafted state: the spent lot back at 50, the debt raised to 15 above the pass's own 10.
+        ledger.setRemaining(lot, 50)
+        settings.rawPut("bank.debt", "25")
+        assertEquals(50, bank.balance().minutes)
+        assertEquals(25, bank.balance().debt)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        // pay = min(carry 50, owed 25 - pending 10) = 15: the running pass's own borrowed share is spared.
+        assertEquals(10, bank.balance().debt)
+        assertEquals(35, bank.balance().minutes)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) }
+        // Re-entry sees the same 10 pending against a 35 carry, so it collects nothing twice.
+        assertEquals(10, bank.balance().debt)
+        assertEquals(35, bank.balance().minutes)
+    }
+
     @Test fun borrowExpireFlipSpendZeroReenterCollectsNothing() = kotlinx.coroutines.runBlocking {
         val (bank, settings) = env()
         bank.open(15)
