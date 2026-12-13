@@ -13,8 +13,8 @@ import com.earnd.app.data.entity.FocusSessionEntity
 object FocusNotifier {
     private const val CH_ONGOING = "focus_ongoing"
     private const val CH_DONE = "focus_done"
-    private const val ID_ONGOING = 4201
-    private const val ID_DONE = 4202
+    internal const val ID_ONGOING = 4201
+    internal const val ID_DONE = 4202
 
     private fun ensure(context: Context) {
         runCatching {

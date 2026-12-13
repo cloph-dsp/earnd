@@ -48,6 +48,6 @@ internal object UpcomingNotifier {
     fun cancel(context: Context, kind: OwnerKind, id: Long) =
         context.getSystemService(NotificationManager::class.java).cancel(notifId(kind, id))
 
-    private fun notifId(kind: OwnerKind, id: Long) =
-        AlarmKeys.NOTIF_UPCOMING_BASE + ((kind.ordinal * 100_003 + id) % 100_000).toInt()
+    internal fun notifId(kind: OwnerKind, id: Long): Int =
+        AlarmKeys.NOTIF_UPCOMING_BASE + kind.ordinal * AlarmKeys.NOTIF_KIND_STRIDE + id.toInt()
 }
