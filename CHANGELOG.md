@@ -106,10 +106,12 @@
   sticks. Onboarding Back leaves the permissions step back to the introduction.
 
 ### Cycle 18 fixes (2026-12-13)
-- A failed UI write can no longer crash the app: the UI scope carries an exception handler as the
-  floor, and the write sites on the main screens, the two editors, focus and photo capture now show
-  a failure message (editors keep the form and do not navigate). Retry-safe: a retried task save no
-  longer duplicates new subtasks.
+- Failed UI writes at the migrated sites log and surface instead of crashing: the UI-scope handler
+  covers `launchUi` sites as a floor, and the guarded writes from cycles 18-19 now report failures
+  on Today (task rows included), Habits, Tasks, Apps and Settings, the check-in route (toast), the
+  lock screen (generic refusal), both editors (form kept, no navigation), focus and photo capture;
+  the widget pickers cancel instead of configuring. Retry-safe for subtasks: a retried task save
+  no longer duplicates new subtasks, and a retried new-parent save resumes from the saved row.
 - Housekeeping failures (period roll, weakening application, alarm resync, widget refresh, remote
   errors) now leave a log line instead of vanishing; alarm resync steps no longer skip each other.
 - A period-change listener that throws drops its note (logged) instead of failing the settings
