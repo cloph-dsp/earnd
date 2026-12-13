@@ -2,6 +2,7 @@ package com.earnd.app.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -72,9 +73,9 @@ class MainActivity : ComponentActivity() {
     /** Light upkeep whenever the UI opens: period reset, recurring roll-forward, queued changes. */
     private suspend fun housekeeping() {
         val sl = ServiceLocator
-        runCatching { sl.timeBank.resetIfPeriodRolled() }
-        runCatching { sl.taskService.rollForward(sl.clock.today()) }
-        runCatching { sl.settings.applyDueWeakening(sl.clock.now()) }
-        runCatching { PendingRuleChanges.applyDue(sl.clock.now()) }
+        runCatching { sl.timeBank.resetIfPeriodRolled() }.onFailure { Log.e("Earnd", "resetIfPeriodRolled failed", it) }
+        runCatching { sl.taskService.rollForward(sl.clock.today()) }.onFailure { Log.e("Earnd", "rollForward failed", it) }
+        runCatching { sl.settings.applyDueWeakening(sl.clock.now()) }.onFailure { Log.e("Earnd", "applyDueWeakening failed", it) }
+        runCatching { PendingRuleChanges.applyDue(sl.clock.now()) }.onFailure { Log.e("Earnd", "PendingRuleChanges.applyDue failed", it) }
     }
 }

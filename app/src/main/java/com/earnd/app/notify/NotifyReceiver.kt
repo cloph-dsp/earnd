@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.LedgerKind
@@ -92,7 +93,10 @@ class NotifyReceiver : BroadcastReceiver() {
     private fun post(context: Context, channel: String, id: Int, msg: NotifyMessage) {
         NotifyChannels.ensure(context)
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (!nm.areNotificationsEnabled()) return
+        if (!nm.areNotificationsEnabled()) {
+            Log.e("Earnd", "Notifications disabled; nudge/report dropped")
+            return
+        }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
             PendingIntent.getActivity(context, id, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

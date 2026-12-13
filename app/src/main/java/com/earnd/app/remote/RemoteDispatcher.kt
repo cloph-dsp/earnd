@@ -1,5 +1,7 @@
 package com.earnd.app.remote
 
+import android.util.Log
+
 import com.earnd.app.alarms.AlarmSounds
 import com.earnd.app.data.Settings
 import com.earnd.app.data.SettingsCodec
@@ -80,6 +82,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             } catch (e: NotFound) {
                 fail("not_found", e.message)
             } catch (e: Exception) {
+                Log.e("Earnd", "Remote dispatch failed", e)
                 fail("internal", e.javaClass.simpleName)
             }
             val ok = result["ok"] == true
@@ -89,7 +92,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                     backend.appendAudit(
                         RemoteAudit.entry(backend.now(), cmd.takeIf { COMMAND_SHAPE.matches(it) } ?: "?", ok, result["id"] as? Long, result["error"] as? String),
                     )
-                }
+                }.onFailure { Log.e("Earnd", "Remote audit append failed", it) }
             }
             Json.encode(result)
         }

@@ -11,12 +11,12 @@ class RingActionReceiver : BroadcastReceiver() {
             AlarmKeys.ACTION_RING_STOP -> {
                 Ringing.stopAll(context)
                 val (kind, id) = AlarmKeys.ownerOf(intent) ?: return
-                launchAsync { runCatching { AlarmsModule.actions.stop(kind, id) } }
+                launchAsync { AlarmsModule.actions.stop(kind, id) }
             }
             AlarmKeys.ACTION_RING_SNOOZE -> {
                 Ringing.stopAll(context)
                 val (kind, id) = AlarmKeys.ownerOf(intent) ?: return
-                launchAsync { runCatching { AlarmsModule.actions.snooze(kind, id) } }
+                launchAsync { AlarmsModule.actions.snooze(kind, id) }
             }
         }
     }

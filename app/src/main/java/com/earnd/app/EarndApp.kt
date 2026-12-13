@@ -1,6 +1,7 @@
 package com.earnd.app
 
 import android.app.Application
+import android.util.Log
 import com.earnd.app.alarms.AlarmsModule
 import com.earnd.app.backup.WeeklyBackup
 import com.earnd.app.widgets.WidgetRefresher
@@ -36,15 +37,15 @@ class EarndApp : Application() {
                     catch (e: CancellationException) { throw e }
                     catch (e: Exception) { android.util.Log.e("Earnd", "Notify re-arm failed", e) } }
         }
-        appScope.launch { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) } } // nudge and report survive a force-stop
+        appScope.launch { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) }.onFailure { Log.e("Earnd", "Notify.init failed", it) } } // nudge and report survive a force-stop
         AlarmsModule.start(this, appScope)     // re-plans alarms on task/habit/settings changes
         WidgetRefresher.start(this, appScope)  // refreshes widgets on balance/session/task changes
         WeeklyBackup.ensure(this)              // silent weekly backup into Downloads (idempotent, KEEP policy)
         appScope.launch {                      // the app must not lie about its own state after a restart
-            runCatching { com.earnd.app.blocking.GuardWatch.check(this@EarndApp) }
+            runCatching { com.earnd.app.blocking.GuardWatch.check(this@EarndApp) }.onFailure { Log.e("Earnd", "GuardWatch.check failed", it) }
             com.earnd.app.alarms.AlarmRingService.sweepStaleNotification(this@EarndApp)
         }
-        appScope.launch { runCatching { ServiceLocator.focus.restore() } } // finish or re-arm a focus session after restart
+        appScope.launch { runCatching { ServiceLocator.focus.restore() }.onFailure { Log.e("Earnd", "focus.restore failed", it) } } // finish or re-arm a focus session after restart
         appScope.launch(Dispatchers.IO) { // capture orphans from a force-stop mid-capture; 60s guard spares an in-flight write
             try {
                 val keep = ServiceLocator.db.openHelper.writableDatabase.query(

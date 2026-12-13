@@ -1,6 +1,7 @@
 package com.earnd.app.alarms
 
 import android.content.Context
+import android.util.Log
 import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.ChangeKind
 import kotlinx.coroutines.CoroutineScope
@@ -54,10 +55,8 @@ object AlarmsModule {
 
     /** Re-plan alarms and refresh the pending notification without alerting. */
     suspend fun resync() {
-        runCatching {
-            actions.housekeeping()
-            planner.rearmAll()
-            notifier.refresh(alert = false)
-        }
+        runCatching { actions.housekeeping() }.onFailure { Log.e("Earnd", "resync housekeeping failed", it) }
+        runCatching { planner.rearmAll() }.onFailure { Log.e("Earnd", "resync rearmAll failed", it) }
+        runCatching { notifier.refresh(alert = false) }.onFailure { Log.e("Earnd", "resync refresh failed", it) }
     }
 }

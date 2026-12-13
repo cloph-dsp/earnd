@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 
 /** Re-arms every alarm after boot, app update, clock or timezone change, or exact-alarm grant. */
 class RearmReceiver : BroadcastReceiver() {
@@ -23,10 +24,10 @@ class RearmReceiver : BroadcastReceiver() {
                         context,
                         androidx.work.ExistingWorkPolicy.REPLACE,
                     )
-                }
+                }.onFailure { Log.e("Earnd", "scheduleMidnight failed", it) }
             }
             // A new day (or a clock change): daily progress on the widgets starts from zero.
-            runCatching { com.earnd.app.widgets.WidgetRefresher.updateAll(context) }
+            com.earnd.app.widgets.WidgetRefresher.updateAll(context)
         }
     }
 

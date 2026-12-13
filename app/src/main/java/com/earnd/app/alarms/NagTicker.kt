@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -41,7 +42,7 @@ object NagTicker {
     class TickWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
         override suspend fun doWork(): Result {
             // First, so that a failing nag pass cannot also take the safety net away.
-            runCatching { com.earnd.app.notify.Notify.init(applicationContext) } // re-arms the nudge and report if something cleared them
+            runCatching { com.earnd.app.notify.Notify.init(applicationContext) }.onFailure { Log.e("Earnd", "Notify.init failed", it) } // re-arms the nudge and report if something cleared them
             runCatching { AlarmRingService.sweepStaleNotification(applicationContext) }
             AlarmsModule.actions.nagPass()
             return Result.success()

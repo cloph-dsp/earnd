@@ -1,6 +1,7 @@
 package com.earnd.app.alarms
 
 import android.content.Context
+import android.util.Log
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.AlarmStyle
 import com.earnd.app.data.entity.OwnerKind
@@ -53,7 +54,7 @@ class AlarmActions(private val context: Context) {
         }
         housekeeping()
         // Reconcile first: anything finished elsewhere must not be bumped (and rung) one last time.
-        runCatching { AlarmsModule.planner.rearmAll() }
+        runCatching { AlarmsModule.planner.rearmAll() }.onFailure { Log.e("Earnd", "nagPass rearmAll failed", it) }
         nag.ambient = nag.ambient.copy(
             trigger = trigger,
             focusRunning = runCatching { com.earnd.app.focus.FocusMath.isRunning(db.focusDao().get(), now) }.getOrDefault(false),
@@ -75,9 +76,9 @@ class AlarmActions(private val context: Context) {
 
     /** UI-independent upkeep: period reset and recurring roll-forward, before nags and widgets refresh. */
     suspend fun housekeeping() {
-        runCatching { ServiceLocator.timeBank.resetIfPeriodRolled() }
-        runCatching { ServiceLocator.taskService.rollForward(clock.today()) }
-        runCatching { com.earnd.app.blocking.GuardWatch.check(context) }
+        runCatching { ServiceLocator.timeBank.resetIfPeriodRolled() }.onFailure { Log.e("Earnd", "resetIfPeriodRolled failed", it) }
+        runCatching { ServiceLocator.taskService.rollForward(clock.today()) }.onFailure { Log.e("Earnd", "rollForward failed", it) }
+        runCatching { com.earnd.app.blocking.GuardWatch.check(context) }.onFailure { Log.e("Earnd", "GuardWatch.check failed", it) }
     }
 
     /** True when "Done" for this item must go through the app (photo, focus timer or amount) instead of a plain tap. */
@@ -152,8 +153,8 @@ class AlarmActions(private val context: Context) {
 
     /** Rebuilds the pending notification (an action may now need the app) and rearms, then returns [result]. */
     private suspend fun refreshed(result: Boolean): Boolean {
-        runCatching { AlarmsModule.planner.rearmAll() }
-        runCatching { AlarmsModule.notifier.refresh(alert = false) }
+        runCatching { AlarmsModule.planner.rearmAll() }.onFailure { Log.e("Earnd", "refreshed rearmAll failed", it) }
+        runCatching { AlarmsModule.notifier.refresh(alert = false) }.onFailure { Log.e("Earnd", "refreshed refresh failed", it) }
         return result
     }
 

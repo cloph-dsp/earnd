@@ -1,6 +1,7 @@
 package com.earnd.app.widgets
 
 import android.content.Context
+import android.util.Log
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -48,7 +49,7 @@ object WidgetRefresher {
             ServiceLocator.changeBus.events
                 .filter { it in relevant }
                 .debounce(300)
-                .collect { runCatching { updateAll(app) } }
+                .collect { runCatching { updateAll(app) }.onFailure { Log.e("Earnd", "Widget updateAll failed", it) } }
         }
     }
 
