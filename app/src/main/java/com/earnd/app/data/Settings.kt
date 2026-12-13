@@ -52,7 +52,7 @@ data class Settings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     /** Longest single unlock session in minutes, or null for no cap. Unused minutes stay banked. */
     val unlockCapMin: Int? = null,
-    /** Buy a block of minutes before using (5/10/15). Off: leisure counts minute by minute as it is used. */
+    /** Buy a block of minutes before using (5/10/15/30/60). Off: leisure counts minute by minute as it is used. */
     val passes: Boolean = false,
     /**
      * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never

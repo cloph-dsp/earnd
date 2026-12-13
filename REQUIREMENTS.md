@@ -15,17 +15,17 @@ tier.
 - The user picks "leisure" apps (and optionally websites). By default these are locked.
 - Completing habits and tasks earns minutes of leisure time. The user spends earned minutes by starting
   an unlock session; while a session runs, leisure apps are open; when it ends, they lock again.
-- Earned balance resets on a period the user picks (daily, or weekly). Balance never carries past the
+- Earned balance resets on a period the user picks (daily, weekly, or rolling expiry — the default). Balance never carries past the
   reset.
 - "All done today" reward: when every habit scheduled for today is complete, leisure apps unlock for a
-  bounded window from the completion instant: the unlock cap (60 minutes by default) or until midnight,
+  bounded window from the completion instant: the all-done fallback window (60 minutes by default) or until midnight,
   whichever comes first (configurable on/off). Overflow check-ins after completion do not extend it.
-- Hard mode: stricter rules, more resistance to impulsive changes (e.g. cannot spend minutes manually,
-  only all-done unlocks; settings that weaken blocking require a cooldown/confirmation delay).
+- Hard mode: stricter rules, more resistance to impulsive changes (e.g. cannot spend minutes manually; leisure opens only via an all-done, segment,
+  nothing-scheduled or bedtime-grace unlock; settings that weaken blocking require a cooldown/confirmation delay).
 - Bedtime lock: a configurable nightly window during which leisure apps are locked regardless of
   balance; a short one-off grace (couple of minutes) is allowed.
 - Vacation mode: pauses blocking and streak accounting between two dates.
-- Days with nothing scheduled do not lock the phone.
+- Days with nothing scheduled do not lock the phone, except during bedtime or while a focus session runs.
 - Essential apps are NEVER blockable: phone/dialer, SMS/messaging defaults, emergency, maps/navigation
   defaults, system settings, this app, launcher, system UI, permission controller. Provide a whitelist
   UI the user can extend.
@@ -41,8 +41,7 @@ tier.
   resolution, fractions carried over (persisted), debited through the time bank (FIFO / rolling expiry). When the
   balance reaches 0 while counting, the lock screen shows at once (an in-process timer is set for the predicted
   zero time, or the next lot expiry).
-- Idle metering: a metered app is charged only while it is being used. Any touch, scroll, text entry or focus
-  change inside it refreshes the activity stamp; after two minutes with none, counting pauses and the overlay
+- Idle metering: a metered app is charged only while it is being used. Any touch, scroll or text entry inside it refreshes the activity stamp; after two minutes with none, counting pauses and the overlay
   says so instead of showing a frozen countdown, so an app left open on a table costs nothing. Video players
   (YouTube, YouTube Music, TikTok, Netflix, Prime Video, Disney+, Max, Twitch, VLC, Plex, MX Player, Google TV)
   are exempt: a video that plays by itself is being watched. Bringing the app back to the foreground, or any
@@ -51,7 +50,7 @@ tier.
   50 % while open") with "Open (start counting)", "Back to home" and the same earn rows. A fixed-pass option
   appears only when passes are enabled (off by default, §2 below). Accepting grants that app/site; after leaving
   it the grant lasts 2 minutes (return within 2 min = no re-confirm). Balance 0 shows the lock screen instead.
-- Overlay while counting: a small draggable pill (about 26 dp, mono 11 sp, e.g. "23:41 \½" = real time left at the
+- Overlay while counting: a small draggable pill (about 22 dp, mono 10 sp, e.g. "23:41 \½" = real time left at the
   current rate, no app name; long-press shows the name) in an accessibility overlay window; amber, red in the last
   2 minutes, one short vibration at 1 minute left. Drag snaps to the nearest side edge; tap collapses to a ~12 dp
   dot / expands; position remembered per app. It only covers its own pixels and goes away when leaving the app or
@@ -88,8 +87,8 @@ tier.
   `ceil(bag / daysLeftInWeek)` counted to the last day of the user's own week (`weekStartsOn`), so the week's
   last night empties it. The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`);
   the Today card shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
-  Credit and lending wait for the day: with the wake gate on and the day not started, `open()` refuses with
-  `wake_gate_pending` and the balance reports no credit line. Banked minutes still spend normally.
+  Credit and lending wait for the day: with the wake gate on and the day not started, the credit portion of `open()` is refused
+  (`wake_gate_pending` when nothing is banked) and the balance reports no credit line. Banked minutes still spend normally.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit
   actually reaches +50 %). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
@@ -157,7 +156,7 @@ tier.
 - Per item (task, habit reminder) the user can customize: alarm times (at due and/or offsets before),
   style (silent / notification / full-screen alarm that keeps ringing), nagging (off / progressive /
   fixed every N min, optional max), sound and vibration.
-- Snooze exists ONLY on the full-screen alarm, with a fixed duration and a configurable max count
+- Snooze exists ONLY on the full-screen alarm, with a duration chosen from 10–120 min and a configurable max count
   (default 2). The consolidated notification has no snooze: ignoring it is the snooze.
 - Native Android mechanisms: exact alarms, full-screen intents, high-importance channels, re-arm on
   boot / app update / time or timezone change, prompt for battery-optimization exemption.
@@ -191,7 +190,7 @@ tier.
 ## 7. Remote management by a local agent (adb over a private network)
 - A command interface reachable only from the adb shell (protected by a permission that only the shell/
   system hold), returning JSON. Read and manage habits and tasks, read lock status and balance.
-- Forbidden remotely: unlocking, changing balance, changing blocked apps, disabling blocking, toggling
+- Forbidden remotely: unlocking, changing balance, changing blocked apps, disabling blocking, loosening
   bedtime/vacation.
 - Ship a Linux CLI wrapper and an agent skill (Hermes Agent format) in tools/.
 

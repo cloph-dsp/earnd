@@ -190,7 +190,7 @@
 - Restores are tighter: dangling photo proofs are nulled instead of claimed, the remote surface
   is stripped inside the restore transaction, imported meter snapshots are dropped, legacy
   backups without a borrow setting restore with credit off, and crafted backups are refused at
-  the codec (size, depth, row caps, unknown enum values).
+  import (size, depth, row caps, unknown enum values).
 - Habits rows show quantity progress and the next-tap reward, timed rows drop the inline undo,
   and the row announces its name as one TalkBack stop.
 

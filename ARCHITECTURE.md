@@ -10,7 +10,7 @@ add (not rename) members. Times are epoch millis (`Long`) unless noted; local da
 | Package | Responsibility |
 |---|---|
 | `com.earnd.app` | `EarndApp` (Application), `ServiceLocator` |
-| `data` | Room `EarndDatabase`, entities (`data.entity`), DAOs (`data.dao`), `Converters`, `SettingsRepository` |
+| `data` | Room `EarndDatabase`, entities (`data.entity`), DAOs (`data.dao`), `SettingsRepository` |
 | `domain` | Pure-ish business logic: `TimeBank`, `HabitService`, `TaskService`, `Recurrence`, `BlockPolicy`, `ChangeBus`, `Clock` |
 | `blocking` | `GuardAccessibilityService`, `LockedActivity`, `WakeGateActivity`, `EssentialApps`, `UrlExtractor` |
 | `alarms` | `AlarmPlanner`, `NagEngine`, `AlarmReceiver`, `BootReceiver`, `PendingNotifier`, `RingingAlarmActivity`, channels |
@@ -22,130 +22,26 @@ add (not rename) members. Times are epoch millis (`Long`) unless noted; local da
 
 `tools/` (repo root): Linux CLI wrapper `earnd-cli` and agent skill.
 
-## 2. Data layer (Room, `EarndDatabase`, version 15, `exportSchema = true`)
+## 2. Data layer (Room, `EarndDatabase`, version 16, `exportSchema = true`)
 
-Enums are stored as `String` names via `Converters`.
+Enums are stored as `String` names via Room's built-in by-name enum mapping; there is no `Converters` class.
 
 ```kotlin
 // data.entity
 enum class DaySegment { NONE, MORNING, AFTERNOON, EVENING }
-enum class ScheduleKind { DAILY, WEEKDAYS, EVERY_N_DAYS }
+enum class ScheduleKind { DAILY, WEEKDAYS, EVERY_N_DAYS, RULE, TIMES_PER_WEEK }
 enum class CheckInMode { TAP, PHOTO }
 enum class Priority { NONE, LOW, MEDIUM, HIGH }
 enum class AlarmStyle { SILENT, NOTIFICATION, FULL_SCREEN }
 enum class NagMode { OFF, PROGRESSIVE, FIXED }
 enum class OwnerKind { TASK, HABIT }
-enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW }
-enum class ResetPeriod { DAILY, WEEKLY }
+enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW, RESERVE }
+enum class ResetPeriod { DAILY, WEEKLY, ROLLING }
 enum class AppRule { LEISURE, ALLOWED }   // user-chosen; essentials are hardcoded, never stored
 
-@Entity(tableName = "habit")
-data class HabitEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
-    val iconKey: String,            // key into an app-owned icon set
-    val colorArgb: Int,
-    val timesPerDay: Int = 1,
-    val scheduleKind: ScheduleKind = ScheduleKind.DAILY,
-    val weekdayMask: Int = 0b1111111, // bit0 = Monday .. bit6 = Sunday
-    val everyNDays: Int = 1,
-    val anchorEpochDay: Long,       // start date for EVERY_N_DAYS
-    val segment: DaySegment = DaySegment.NONE,
-    val targetQuantity: Double? = null,
-    val unit: String? = null,
-    val minutesPerCheckIn: Int = 5,
-    val checkInMode: CheckInMode = CheckInMode.TAP,
-    val archived: Boolean = false,
-    val sortOrder: Int = 0,
-    val createdAt: Long,
-)
-
-@Entity(tableName = "habit_checkin", indices = [Index("habitId", "epochDay")],
-    foreignKeys = [ForeignKey(HabitEntity::class, ["id"], ["habitId"], onDelete = CASCADE)])
-data class CheckInEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val habitId: Long,
-    val epochDay: Long,
-    val at: Long,
-    val quantity: Double? = null,
-    val photoPath: String? = null,  // relative to files/photos
-    val minutesEarned: Int,
-)
-
-@Entity(tableName = "task", indices = [Index("dueEpochDay"), Index("parentId")])
-data class TaskEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val parentId: Long? = null,      // non-null => subtask (one level deep)
-    val title: String,
-    val notes: String = "",
-    val dueEpochDay: Long? = null,
-    val dueMinuteOfDay: Int? = null, // null => all-day
-    val priority: Priority = Priority.NONE,
-    val repeatRule: String? = null,  // RRULE subset (domain.RRule), null = once; schema v4
-    val repeatFromCompletion: Boolean = false,
-    val repeatAnchorEpochDay: Long? = null, // series start (first due day)
-    val repeatOccurrence: Int = 1,   // 1-based, for COUNT
-    val rewardMinutes: Int? = null,  // null => earns nothing
-    val completedAt: Long? = null,
-    val seriesId: Long? = null,      // shared by all occurrences of a recurring task
-    val sortOrder: Int = 0,
-    val createdAt: Long,
-)
-
-@Entity(tableName = "alarm_config", primaryKeys = ["ownerKind", "ownerId"])
-data class AlarmConfigEntity(
-    val ownerKind: OwnerKind,
-    val ownerId: Long,
-    val atDue: Boolean = true,
-    val offsetsBeforeMin: String = "",   // CSV of minutes, e.g. "60,15"
-    val habitReminderMinuteOfDay: Int? = null,
-    val style: AlarmStyle = AlarmStyle.NOTIFICATION,
-    val nagMode: NagMode = NagMode.PROGRESSIVE,
-    val nagEveryMin: Int = 30,
-    val nagMaxCount: Int? = null,
-    val soundUri: String? = null,
-    val vibrate: Boolean = true,
-    val snoozeMaxCount: Int = 2,
-)
-
-@Entity(tableName = "nag_state", primaryKeys = ["ownerKind", "ownerId"])
-data class NagStateEntity(
-    val ownerKind: OwnerKind,
-    val ownerId: Long,
-    val dueAt: Long,
-    val nagCount: Int = 0,
-    val lastNagAt: Long? = null,
-    val nextNagAt: Long? = null,
-    val snoozeCount: Int = 0,
-)
-
-@Entity(tableName = "ledger", indices = [Index("at")])
-data class LedgerEntryEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val at: Long,
-    val kind: LedgerKind,
-    val minutes: Int,                // signed: + earned, - spent/reset/undo
-    val sourceKind: OwnerKind? = null,
-    val sourceId: Long? = null,      // check-in id or task id
-    val periodKey: Long,             // epochDay of the period start this entry belongs to
-)
-
-@Entity(tableName = "unlock_session")
-data class UnlockSessionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val startedAt: Long,
-    val plannedEndAt: Long,
-    val endedAt: Long? = null,
-    val reason: String,              // "spend", "all_done", "bedtime_grace", "grace"
-  val borrowedMinutes: Int = 0,    // part paid by bank credit; repaid first on an early end
-)
-
-@Entity(tableName = "app_rule")
-data class AppRuleEntity(@PrimaryKey val key: String, val rule: AppRule, val isWebsite: Boolean = false, val label: String)
-
-@Entity(tableName = "setting")
-data class SettingEntity(@PrimaryKey val key: String, val value: String)
 ```
+
+Entities: see `HabitEntity.kt:29-56`, `TaskEntity.kt:30`, `AlarmConfigEntity.kt:21-25`, `LedgerEntryEntity.kt:23-25`, `AppRuleEntity.kt:14`.
 
 DAOs (`data.dao`), all `suspend` or `Flow`:
 
@@ -185,29 +81,9 @@ DAOs (`data.dao`), all `suspend` or `Flow`:
 
 ### Settings (`data.SettingsRepository`, typed facade over `setting` table)
 
-```kotlin
-data class Settings(
-  val resetPeriod: ResetPeriod = ResetPeriod.DAILY,
-  val weekStartsOn: DayOfWeek = DayOfWeek.MONDAY,
-  val allDoneUnlock: Boolean = true,
-  val hardMode: Boolean = false,
-  val weakenCooldownMin: Int = 10,
-  val bedtimeEnabled: Boolean = false,
-  val bedtimeStartMin: Int = 23 * 60, val bedtimeEndMin: Int = 7 * 60,
-  val bedtimeGraceMin: Int = 2,
-  val vacationFromDay: Long? = null, val vacationToDay: Long? = null,
-  val defaultTaskRewardMin: Int? = 5,
-  val quietStartMin: Int = 0, val quietEndMin: Int = 8 * 60,
-  val blockingEnabled: Boolean = true,
-)
-class SettingsRepository(dao: SettingDao) {
-  val settings: Flow<Settings>
-  suspend fun current(): Settings
-  suspend fun update(transform: (Settings) -> Settings)
-  // hard-mode cooldown: a weakening change is queued and applied after weakenCooldownMin
-  suspend fun requestWeakening(transform: (Settings) -> Settings): Long /* appliesAt */
-}
-```
+Settings fields and defaults live in `data/Settings.kt:22-100` (default `resetPeriod = ROLLING`, `Settings.kt:20`);
+the repository ctor is `SettingsRepository(dao, clock, bus, failureLog)` (`SettingsRepository.kt:21-26`) and queued
+hard-mode weakenings are exposed via `pendingWeakeningKeys()` (`SettingsRepository.kt:131`).
 
 ## 3. Domain services (`domain`)
 
@@ -216,7 +92,8 @@ interface Clock { fun now(): Long; fun zone(): ZoneId }   // SystemClock impl; f
 
 data class Balance(val minutes: Int, val periodKey: Long, val resetsAt: Long?,
                    val nextExpiryAt: Long? = null, val minutesExpiringNext: Int = 0,
-                   val debt: Int = 0, val credit: Int = 0)
+                   val debt: Int = 0, val credit: Int = 0,
+                   val reserve: Int = 0)
 sealed interface SpendResult { data class Started(val session: UnlockSessionEntity) : SpendResult
   data class Refused(val reason: String) : SpendResult }
 
@@ -224,9 +101,13 @@ class TimeBank(ledger: LedgerDao, sessions: SessionDao, settings: SettingsReposi
   fun observeBalance(): Flow<Balance>
   suspend fun balance(now: Long = clock.now()): Balance
   suspend fun earn(minutes: Int, kind: LedgerKind, sourceKind: OwnerKind?, sourceId: Long?): Long
-  suspend fun reverse(sourceKind: OwnerKind, sourceId: Long)       // undo of a check-in / task
-  suspend fun spend(minutes: Int): SpendResult                    // refused in hard mode / no balance
+  suspend fun reverse(sourceKind: OwnerKind, sourceId: Long): Int       // undo of a check-in / task
+  suspend fun spend(requested: Int): SpendResult                    // test-only: zero main callers; production uses open()
   suspend fun open(requested: Int): SpendResult                   // bank first, then credit up to borrowCapMin
+  suspend fun debitMetered(minutes: Int, meterKey: String? = null, meterRawMs: Long = 0, meterCarry: Long? = null): Int
+  suspend fun netFor(sourceKind: OwnerKind, sourceId: Long, now: Long = clock.now()): Int
+  suspend fun startAllDoneUnlock(since: Long?): SpendResult
+  suspend fun startBedtimeGrace(): SpendResult
   suspend fun endSession(now: Long = clock.now())                 // refunds unused minutes when ended early
   fun observeActiveSession(): Flow<UnlockSessionEntity?>
   suspend fun resetIfPeriodRolled(now: Long = clock.now())        // writes RESET entry zeroing balance
@@ -261,16 +142,20 @@ class TaskService(tasks: TaskDao, bank: TimeBank, settings: SettingsRepository, 
 sealed interface BlockDecision {
   data object Allow : BlockDecision
   data class Block(val cause: BlockCause, val until: Long?) : BlockDecision
+  data class Metered(val ratePct: Int, val key: String = "") : BlockDecision
 }
-enum class BlockCause { NO_BALANCE, BEDTIME, HARD_MODE }
+enum class BlockCause { NO_BALANCE, BEDTIME, HARD_MODE, FOCUS, CONFIRM }
 class BlockPolicy(rules: AppRuleDao, sessions: SessionDao, habits: HabitService, settings: SettingsRepository, essentials: EssentialApps) {
   // pkg = foreground package; url = host from browser bar or null
   suspend fun decide(pkg: String, url: String?, now: Long): BlockDecision
 }
 ```
-Decision order: blocking disabled / vacation -> Allow; essential pkg -> Allow; not leisure (pkg nor url host) -> Allow;
+Decision order: running focus session -> Allow or Block(FOCUS) (`BlockPolicy.decide`, before the table);
+blocking disabled / vacation -> Allow; essential pkg -> Allow; not leisure (pkg nor url host) -> Allow;
 bedtime window (outside one-off grace) -> Block(BEDTIME); active session -> Allow; all-done unlock -> Allow;
-nothing scheduled today -> Allow; otherwise Block(NO_BALANCE).
+segment done -> Allow; nothing scheduled today -> Allow; metered 0 % -> Allow;
+metered with positive balance -> Metered(rate, key) (the guard first asks at the gate, cause CONFIRM);
+otherwise Block(NO_BALANCE). Hard mode disables metering but not the free unlocks above it.
 Metering (default model for every leisure app/site): `AppRuleEntity.meterPct` (0/25/50/75/100, null = 100; db v10
 migrates FULL rows to 100). `BlockRules.leisureRule` matches the rule (site host preferred, then package);
 free unlocks (session, all-done, segment, nothing scheduled) are checked before metering; metered with balance > 0
@@ -283,20 +168,30 @@ visible leisure windows from `getWindows()` (PiP / split-screen), highest rate w
 (screen interactive, keyguard not locked, no call by telephony state or audio mode). `MeterEngine` (`MeterActive`
 key/pkg/rate/since) charges `advance(now, allowed)`; `MeterMath` keeps elapsed x rate as a carry (raw setting
 `meter.carry`) and `msUntilZero` predicts the zero time, which the guard turns into an exact `delay` job
-(min with the next lot expiry) that re-checks and shows the lock. Debits go through `TimeBank.debitMetered`
-(FIFO over lots, ledger kind METER). `MeterOverlay` is a plain View in a TYPE_ACCESSIBILITY_OVERLAY window
+(min with the next lot expiry) that re-checks and shows the lock. Debits go through `TimeBank.debitMetered` in one transaction (FIFO over lots):
+the METER ledger row, the per-app `MeterUse` row (recorded raw ms scaled by taken/requested) and the
+meter carry commit together. `MeterOverlay` is a plain View in a TYPE_ACCESSIBILITY_OVERLAY window
 (NOT_FOCUSABLE | NOT_TOUCH_MODAL); formatting/snap/vibration thresholds are pure in `OverlayMath`; positions per
 package in SharedPreferences `meter_overlay`. `Charging` holds rates and parsing; `PendingRuleChanges.setCharging`
 applies stricter changes at once and queues loosening ones behind the hard-mode cooldown. The remote `status`
 includes `counting`.
+The persisted meter snapshot is an 8-field pipe row (`key|pkg|rate|sinceWall|sinceElapsed|lastAtElapsed|carry|rawPending`)
+written on every tick, so a process kill mid-minute restores the in-progress charge; stopping the meter writes the
+empty-key carry-only row instead, clearing the live snapshot so nothing resurrects (`Charging.kt:106,126-139,172-173`).
 Debug build (DUMP-protected receivers): `DebugChargingReceiver` sets a rate; `DebugMeterReceiver`
 (`DEBUG_METER_STATE`) prints the meter state (counting target, rate, balance, remaining, carry, grants, overlay).
+Remote habit/task/settings writes are expected-row compare-and-set: the dispatcher passes the row it read as
+`expected`, the write lands only if the stored row still equals it, and a mismatch replies `conflict` rather than
+overwriting a stale copy; queued hard-mode weakenings are exposed in status replies as `pendingWeakeningAt`
+(`RemoteBackend.kt:28-53`, `RemoteDispatcher.kt:346-347,667,147`).
 `HabitEntity.overTargetReward` (v9, default true) makes `HabitProgress.checkInReward` return 0 beyond `timesPerDay`.
 
 ```kotlin
 // alarms
-data class PlannedAlarm(val ownerKind: OwnerKind, val ownerId: Long, val at: Long, val style: AlarmStyle)
-class AlarmPlanner(context: Context, tasks: TaskDao, habits: HabitDao, configs: AlarmConfigDao, nag: NagEngine, clock: Clock) {
+data class PlannedAlarm(val ownerKind: OwnerKind, val ownerId: Long, val at: Long, val style: AlarmStyle,
+    val slot: String = SLOT_DUE)
+class AlarmPlanner(context: Context, tasks: TaskDao, habits: HabitDao, checkIns: CheckInDao, configs: AlarmConfigDao,
+    nagStates: NagStateDao, nag: NagEngine, settings: SettingsRepository, clock: Clock) {
   suspend fun plan(now: Long): List<PlannedAlarm>     // pure computation
   suspend fun rearmAll()                              // cancel + set exact alarms (boot, update, tz change, bus)
   suspend fun rearm(ownerKind: OwnerKind, ownerId: Long)
@@ -310,7 +205,7 @@ class NagEngine(nags: NagStateDao, configs: AlarmConfigDao, settings: SettingsRe
   suspend fun pending(now: Long): List<PendingItem>
 }
 ```
-Default progressive gaps (minutes after due): `[10, 15, 25, 40, 60, 90, 120, 180, 240]`, then 240 repeating;
+Default progressive gaps (minutes between successive nags, cumulative): `[10, 15, 25, 40, 60, 90, 120, 180, 240]`, then 240 repeating;
 items overdue > 7 days collapse into one daily digest. Quiet hours shift a nag to quiet end.
 
 ## 4. ServiceLocator and ChangeBus
@@ -320,7 +215,7 @@ items overdue > 7 days collapse into one daily digest. Quiet hours shift a nag t
 `photoStore`. Each feature adds its own `val x by lazy { ... }`. No DI framework.
 
 `ChangeBus` (`domain.ChangeBus`) is a process-wide `SharedFlow<ChangeKind>`; every service emits after a
-write (`HABITS, CHECKINS, TASKS, BALANCE, SESSION, SETTINGS, BLOCKLIST, ALARMS`). `EarndApp` starts one
+write (`HABITS, CHECKINS, TASKS, BALANCE, SESSION, SETTINGS, BLOCKLIST, ALARMS, FOCUS`). `EarndApp` starts one
 collector per consumer: widgets (`WidgetRefresher.updateAll`), alarms (`AlarmPlanner.rearmAll`, debounced),
 blocking service (refresh cached rules). UI observes Room flows directly.
 
@@ -354,7 +249,7 @@ timed; no lower minimum, no raised/removed cap, no turning timing off).
 ## 5. Manifest fragments
 
 `app/src/main/AndroidManifest.xml` holds only the application + `MainActivity`. Each feature writes
-`manifest/<area>.xml` (`blocking.xml`, `alarms.xml`, `widgets.xml`, `remote.xml`, `photo.xml`) containing
+`manifest/<area>.xml` (`blocking.xml`, `alarms.xml`, `widgets.xml`, `remote.xml`, `photo.xml`, `ui.xml`) containing
 a full `<manifest>` with just its `<uses-permission>` and `<application>` children. The integrator merges
 them into the base manifest. Never add `INTERNET`. Remote access is protected by a custom
 `signature|privileged` permission plus a `Binder.getCallingUid() == SHELL_UID` (2000) check.
@@ -381,9 +276,9 @@ Additions to the contracts above (no renames):
   (`isScheduled`, `streak`), `Recurrence`, `BlockRules` (`decide(BlockFacts)`, `isLeisure`, `isUserAllowed`), `alarms.NagSchedule`.
 - `TimeBank` adds `startAllDoneUnlock()`, `startBedtimeGrace()` (one per bedtime night), `activeSession(now)`,
   `periodKey(settings, now)`, `TimeBank.bedtimeWindow(settings)`, and `RefuseReason` constants. A spend session ended
-  early refunds the unused whole minutes (ADJUST) when still in the same period.
+  early refunds the unused whole minutes (ADJUST) when still in the same period: a started pass always costs at least 1 minute, borrowed credit is repaid before any lot refund, and a rolling refund returns to the lot the spend drew from — gone if that lot has expired.
 - `HabitService(..., settings: SettingsRepository? = null)`; `undoCheckIn` returns the photo path so the caller can delete
-  the file. It also adds `history()` and `archive()`, and `HabitDay.complete`. Check-ins beyond `timesPerDay` earn 0.
+  the file. It also adds `history()` and `archive()`, and `HabitDay.complete`. Check-ins beyond `timesPerDay` earn 0 only when `overTargetReward=false`; by default (`true`) they earn up to +50% of the target reward, rounded up.
 - `TaskService` adds `observeSubtasks`, `get` and `TaskService.bucketOf(task, todayEpochDay)`. Completing a recurring
   task spawns the next occurrence after max(due, today), with copies of its subtasks. `uncomplete` deletes that occurrence.
 - `BlockPolicy(..., clock: Clock = SystemTimeClock)`. Packages the user marks `ALLOWED` count as essential.
@@ -391,14 +286,14 @@ Additions to the contracts above (no renames):
   resolves the default dialer, SMS app, HOME launcher, geo handler and DIAL handler (`refresh()` after package changes).
   The blocking manifest fragment must declare `<queries>` for the HOME, `geo:` and DIAL intents.
 - `NagEngine(..., labels: suspend (OwnerKind, Long) -> String)` adds `snooze(kind, id, now)` (10 min, capped by
-  `snoozeMaxCount`) and `earliestNagAt()`. Progressive gaps are the intervals between successive nags. Items more than
+  `snoozeMaxCount`). Progressive gaps are the intervals between successive nags. Items more than
   7 days overdue share one daily digest slot at quiet-hours end.
 
 ### The wake gate (as built, 2026-12-10)
 - `domain.WakeDay` owns the day key: `key = epochDay - 1` before 04:00, else `epochDay`; `start()` stamps
   `wakeStartDay`/`wakeStartedAt` into `Settings`, so the state is reactive, backed up and survives reboots.
 - `blocking.WakeGate` decides and shows: on `ACTION_USER_PRESENT` the guard service calls `WakeGate.maybeShow`,
-  which skips vacation and off days and the already-started day, then starts `WakeGateActivity` (its own task
+  which skips a ringing alarm and an ongoing call, then vacation and off days and the already-started day, then starts `WakeGateActivity` (its own task
   affinity, `WakeGateActivity` finishes to whatever was underneath). Screen-off clears `showing()` so the next
   unlock asks again; "Start the day" writes the settings row and the SETTINGS change bus event re-arms alarms.
 - `AlarmPlanner.plan/reconcile` read `wakeGate`/`wakeStartedAt`: clock-time habit reminders are dropped while
