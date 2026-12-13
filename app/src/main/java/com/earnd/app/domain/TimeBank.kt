@@ -85,7 +85,7 @@ class TimeBank(
                     flow { while (true) { emit(Unit); delay(TICK_MS) } }.map { balance(clock.now()) }
                 } else {
                     val now = clock.now()
-                    val key = periodKey(s, now)
+                    val key = clampedKey(s, now)
                     // Re-read through balance() so a debt carried over from rolling stays visible.
                     ledger.observeSum(key).map { balance(now) }
                 }
@@ -93,7 +93,7 @@ class TimeBank(
 
     suspend fun balance(now: Long = clock.now()): Balance = tx.run {
         val s = settings.current()
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             sweep(now, s)
             val lots = lots(now)
@@ -209,7 +209,7 @@ class TimeBank(
         if (toDebt > 0) setDebt(owed - toDebt)
         val id = ledger.insert(
             LedgerEntryEntity(at = now, kind = kind, minutes = minutes, sourceKind = sourceKind,
-                sourceId = sourceId, periodKey = periodKey(s, now),
+                sourceId = sourceId, periodKey = clampedKey(s, now),
                 expiresAt = if (rolling) now + s.rollingExpiryHours * HOUR else null,
                 remaining = if (rolling) minutes - toDebt else 0),
         )
@@ -224,7 +224,7 @@ class TimeBank(
     suspend fun reverse(sourceKind: OwnerKind, sourceId: Long): Int = tx.run {
         val now = clock.now()
         val s = settings.current()
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             sweep(now, s)
             val entries = ledger.forSource(sourceKind, sourceId)
@@ -254,7 +254,7 @@ class TimeBank(
         val s = settings.current()
         val entries = ledger.forSource(sourceKind, sourceId)
         if (s.resetPeriod == ResetPeriod.ROLLING) return@run rollingNet(entries).coerceAtLeast(0)
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         entries.filter { it.periodKey == key }.sumOf { it.minutes }
     }
 
@@ -272,7 +272,7 @@ class TimeBank(
         val minutes = UnlockCap.clamp(requested, s.unlockCapMin)
         if (minutes <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
         val now = clock.now()
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         // End a running pass first: its refund must not land against this spend's SPEND row.
         // shortcut: a refused spend has already ended that pass; no production caller uses spend(), upgrade if one appears.
         endSessionLocked(now)
@@ -302,7 +302,7 @@ class TimeBank(
         if (s.hardMode) return@run SpendResult.Refused(RefuseReason.HARD_MODE)
         val capped = UnlockCap.clamp(requested, s.unlockCapMin)
         if (capped <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
         if (rolling) sweep(now, s)
         val gatePending = gatePending(s, now)
@@ -348,7 +348,7 @@ class TimeBank(
     suspend fun debitMetered(minutes: Int, meterKey: String? = null, meterRawMs: Long = 0, meterCarry: Long? = null): Int = tx.run {
         val now = clock.now()
         val s = settings.current()
-        val key = periodKey(s, now)
+        val key = clampedKey(s, now)
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
         val l = if (rolling) lots(now) else emptyList()
         val taken = if (rolling) minOf(minutes, ExpiryLedger.balance(l, now).coerceAtLeast(0))
@@ -434,12 +434,12 @@ class TimeBank(
                 else ExpiryLedger.refundExpiry(spentExpiry, now)
                 if (exp != null) {
                     ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
-                        periodKey = periodKey(s, now), expiresAt = exp, remaining = back))
+                        periodKey = clampedKey(s, now), expiresAt = exp, remaining = back))
                     bus.emit(ChangeKind.BALANCE)
                 }
-            } else if (back > 0 && periodKey(s, active.startedAt) == periodKey(s, now)) {
+            } else if (back > 0 && clampedKey(s, active.startedAt) == clampedKey(s, now)) {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.ADJUST, minutes = back,
-                    periodKey = periodKey(s, now)))
+                    periodKey = clampedKey(s, now)))
                 bus.emit(ChangeKind.BALANCE)
             }
         }
@@ -551,6 +551,14 @@ class TimeBank(
 
     fun periodKey(s: Settings, now: Long): Long =
         Periods.start(clock.localDate(now), s.resetPeriod, s.weekStartsOn).toEpochDay()
+
+    /** Period key for money movement: never below the last rolled period, so earnings made
+     *  during a westward-TZ exile land in the live period instead of a stranded past key. */
+    private suspend fun clampedKey(s: Settings, now: Long): Long {
+        val raw = periodKey(s, now)
+        val last = settings.rawGet(LAST_PERIOD_KEY)?.toLongOrNull() ?: return raw
+        return maxOf(raw, last)
+    }
 
     private fun resetsAt(s: Settings, now: Long): Long? =
         if (s.resetPeriod == ResetPeriod.ROLLING) null else

@@ -107,10 +107,10 @@ class TimeBankTest {
         bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         clock.set(LocalDateTime.of(2026, 3, 4, 12, 0)) // backward jump
         bank.resetIfPeriodRolled() // must not overwrite the newer key
-        bank.earn(3, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // makes a re-roll's leftover observable
+        bank.earn(3, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // exile earn keys to the live period (clamped)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // forward past K again
         bank.resetIfPeriodRolled()
-        assertEquals(5, bank.balance().minutes)
+        assertEquals(8, bank.balance().minutes)
         assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESET })
     }
 
@@ -194,6 +194,45 @@ class TimeBankTest {
         assertEquals(LocalDate.of(2026, 3, 5).toEpochDay().toString(), settings.rawGet("bank.bagDay"))
         clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // forward again: still no second drain for Thursday
         assertEquals(4, bank.balance().reserve)
+    }
+
+    @Test fun earnDuringWestwardExileSurvivesReturn() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // Thursday: live period
+        bank.resetIfPeriodRolled()
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 20, 0)) // westward exile: Wednesday
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
+        assertEquals(40, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0)) // back east
+        assertEquals(40, bank.balance().minutes)
+    }
+
+    @Test fun spendDuringExileDrawsLivePeriod() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0))
+        bank.resetIfPeriodRolled()
+        bank.earn(50, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 20, 0)) // exile
+        assertTrue(bank.spend(20) is SpendResult.Started)
+        assertEquals(30, bank.balance().minutes)
+        clock.advanceMin(5)
+        bank.endSession() // refund lands in the live (Thursday) period too
+        assertEquals(45, bank.balance().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0))
+        assertEquals(45, bank.balance().minutes)
+    }
+
+    @Test fun reverseDuringExileUndoesExileEarn() = runTest {
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 0))
+        bank.resetIfPeriodRolled()
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 20, 0)) // exile
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
+        assertEquals(30, bank.netFor(OwnerKind.HABIT, 2))
+        bank.reverse(OwnerKind.HABIT, 2)
+        assertEquals(10, bank.balance().minutes)
+        assertEquals(0, bank.netFor(OwnerKind.HABIT, 2))
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 0))
+        assertEquals(10, bank.balance().minutes)
     }
 
     @Test fun expiredSessionIsClosed() = runTest {
