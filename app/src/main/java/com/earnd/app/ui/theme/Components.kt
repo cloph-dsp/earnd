@@ -85,15 +85,17 @@ fun QuietButton(
     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), content = content,
 )
 
-/** Flat tappable list row (>= [minHeight]); the row itself is the button. Pair with [RowDivider]. */
+/** Flat tappable list row (>= [minHeight]); the row itself is the button. A null [onClick] makes it inert:
+ *  no ripple and no click action announced to TalkBack. Pair with [RowDivider]. */
 @Composable
 fun ListRow(
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
     minHeight: Dp = 48.dp,
     content: @Composable RowScope.() -> Unit,
 ) = Row(
-    modifier.fillMaxWidth().heightIn(min = minHeight).clickable(onClick = onClick),
+    modifier.fillMaxWidth().heightIn(min = minHeight)
+        .then(if (onClick == null) Modifier else Modifier.clickable(onClick = onClick)),
     verticalAlignment = Alignment.CenterVertically, content = content,
 )
 

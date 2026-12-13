@@ -157,7 +157,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                     Text(stringResource(R.string.habits_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f))
                     if (reorder) TextButton(onClick = { reorder = false }) { Text(stringResource(R.string.habits_done)) }
                     else IconButton(onClick = { reorder = true }, enabled = order.size > 1) {
-                        Icon(Icons.Outlined.SwapVert, stringResource(R.string.habits_reorder), tint = p.secondary)
+                        Icon(Icons.Outlined.SwapVert, stringResource(R.string.habits_reorder))
                     }
                 }
             }
@@ -175,7 +175,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             }
             if (reorder) {
                 itemsIndexed(order, key = { _, h -> "o${h.id}" }) { i, h ->
-                    Line(h, onOpen = {}) {
+                    Line(h, onOpen = null) {
                         IconButton(enabled = i > 0, onClick = { move(i, i - 1) }) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.habits_move_up)) }
                         IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.habits_move_down)) }
                     }
@@ -278,7 +278,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
 }
 
 @Composable
-private fun Line(h: HabitEntity, onOpen: () -> Unit, muted: Boolean = false, trailing: @Composable () -> Unit) {
+private fun Line(h: HabitEntity, onOpen: (() -> Unit)?, muted: Boolean = false, trailing: @Composable () -> Unit) {
     com.earnd.app.ui.theme.ListRow(onOpen, minHeight = 56.dp) {
         Text(h.name, style = MaterialTheme.typography.bodyLarge, color = if (muted) Earnd.palette.muted else Earnd.palette.text,
             modifier = Modifier.weight(1f).padding(end = 12.dp))

@@ -13,9 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +79,12 @@ class HabitsWidgetConfigActivity : ComponentActivity() {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
                         )
+                        if (habits.isEmpty()) Text(
+                            stringResource(R.string.widgets_habit_pick_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
                         LazyColumn(Modifier.weight(1f)) {
                             items(rowsOrder, key = { it.id }) { h ->
                                 val idx = sel.indexOf(h.id)
@@ -82,11 +92,16 @@ class HabitsWidgetConfigActivity : ComponentActivity() {
                                     Checkbox(
                                         checked = idx >= 0,
                                         onCheckedChange = { on -> selected = if (on) sel + h.id else sel - h.id },
+                                        enabled = selected != null,
                                     )
                                     Text(h.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                                     if (idx >= 0) {
-                                        TextButton(enabled = idx > 0, onClick = { selected = swap(sel, idx, idx - 1) }) { Text("▲") }
-                                        TextButton(enabled = idx < sel.size - 1, onClick = { selected = swap(sel, idx, idx + 1) }) { Text("▼") }
+                                        TextButton(enabled = idx > 0, onClick = { selected = swap(sel, idx, idx - 1) }) {
+                                            Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.habits_move_up))
+                                        }
+                                        TextButton(enabled = idx < sel.size - 1, onClick = { selected = swap(sel, idx, idx + 1) }) {
+                                            Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.habits_move_down))
+                                        }
                                     }
                                 }
                                 HorizontalDivider()
