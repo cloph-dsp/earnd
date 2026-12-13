@@ -2,6 +2,7 @@ package com.earnd.app
 
 import com.earnd.app.data.dao.AlarmConfigDao
 import com.earnd.app.data.dao.LedgerDao
+import com.earnd.app.data.dao.TaskNet
 import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.data.dao.SettingDao
 import com.earnd.app.data.entity.AlarmConfigEntity
@@ -39,6 +40,10 @@ class FakeLedgerDao : LedgerDao {
     override suspend fun netTaskAll(kind: OwnerKind, id: Long) = rows.value
         .filter { it.sourceKind == kind && it.sourceId == id && it.kind in setOf(LedgerKind.EARN_TASK, LedgerKind.UNDO) }
         .sumOf { it.minutes }
+    override suspend fun netAllForTasks(ids: List<Long>): List<TaskNet> = rows.value
+        .filter { it.sourceKind == OwnerKind.TASK && it.sourceId != null && it.sourceId in ids && it.kind in setOf(LedgerKind.EARN_TASK, LedgerKind.UNDO) }
+        .groupBy { it.sourceId!! }
+        .map { (id, l) -> TaskNet(id, l.sumOf { it.minutes }) }
     override suspend fun reserveLots() = rows.value.filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 }
     override suspend fun expiredBetween(after: Long, now: Long) = rows.value
         .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now }

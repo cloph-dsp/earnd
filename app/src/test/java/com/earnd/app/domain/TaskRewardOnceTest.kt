@@ -26,6 +26,10 @@ class TaskRewardOnceTest {
         override fun observeOpen() = flowOf(rows.filter { it.completedAt == null })
         override fun observeCompleted(limit: Int) = flowOf(rows.filter { it.completedAt != null }.take(limit))
         override fun observeSubtasks(parentId: Long) = flowOf(rows.filter { it.parentId == parentId })
+        override fun observeSubCounts() = flowOf(
+            rows.filter { it.parentId != null }.groupBy { it.parentId!! }
+                .map { (id, l) -> com.earnd.app.data.dao.TaskSubCount(id, l.size, l.count { it.completedAt != null }) },
+        )
         override suspend fun subtasks(parentId: Long) = rows.filter { it.parentId == parentId }
         override suspend fun get(id: Long) = rows.firstOrNull { it.id == id }
         override suspend fun open() = rows.filter { it.parentId == null && it.completedAt == null }

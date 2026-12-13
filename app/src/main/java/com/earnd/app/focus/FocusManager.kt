@@ -124,6 +124,7 @@ class FocusManager(
         completeIfDueLocked()
         running()?.let { return FocusStart.Busy(it.habitId, it.taskId) }
         val t = taskDao.get(taskId) ?: return FocusStart.NotTimed
+        if (t.completedAt != null) return FocusStart.NotTimed
         // Task-owned session row: habitId=0 sentinel (habit ids start at 1).
         val s = FocusSessionEntity(
             habitId = 0,

@@ -38,6 +38,10 @@ class DomainConcurrencyTest {
         override fun observeOpen() = kotlinx.coroutines.flow.flowOf(emptyList<TaskEntity>())
         override fun observeCompleted(limit: Int) = kotlinx.coroutines.flow.flowOf(emptyList<TaskEntity>())
         override fun observeSubtasks(parentId: Long) = kotlinx.coroutines.flow.flowOf(emptyList<TaskEntity>())
+        override fun observeSubCounts() = kotlinx.coroutines.flow.flowOf(
+            synchronized(lock) { rows.filter { it.parentId != null }.groupBy { it.parentId!! }
+                .map { (id, l) -> com.earnd.app.data.dao.TaskSubCount(id, l.size, l.count { it.completedAt != null }) } },
+        )
         override suspend fun subtasks(parentId: Long): List<TaskEntity> {
             yield()
             return synchronized(lock) { rows.filter { it.parentId == parentId } }

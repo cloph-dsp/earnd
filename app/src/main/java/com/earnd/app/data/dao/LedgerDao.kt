@@ -4,6 +4,8 @@ import androidx.room.*
 import com.earnd.app.data.entity.*
 import kotlinx.coroutines.flow.Flow
 
+data class TaskNet(val id: Long, val net: Int)
+
 @Dao
 interface LedgerDao {
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
@@ -20,6 +22,10 @@ interface LedgerDao {
     /** All-period net credited to a task source (focus pays + completions + undos), any period/expiry. */
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE sourceKind = :kind AND sourceId = :id AND kind IN ('EARN_TASK', 'UNDO')")
     suspend fun netTaskAll(kind: OwnerKind, id: Long): Int
+
+    /** Same net as [netTaskAll] for many tasks in one aggregate (the Tasks list rows). */
+    @Query("SELECT sourceId AS id, COALESCE(SUM(minutes), 0) AS net FROM ledger WHERE sourceKind = 'TASK' AND kind IN ('EARN_TASK', 'UNDO') AND sourceId IN (:ids) GROUP BY sourceId")
+    suspend fun netAllForTasks(ids: List<Long>): List<TaskNet>
 
     @Insert
     suspend fun insert(e: LedgerEntryEntity): Long

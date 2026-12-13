@@ -160,6 +160,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             }
 
             SectionTitle(stringResource(R.string.tasks_section_subtasks))
+            Text(stringResource(R.string.tasks_subtasks_staged), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
             subtasks.filter { it.id !in subDeleted }.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(subDone[s.id] ?: (s.completedAt != null), { c -> subDone = subDone + (s.id to c) })

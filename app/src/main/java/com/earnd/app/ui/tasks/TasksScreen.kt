@@ -56,13 +56,32 @@ import androidx.compose.ui.unit.dp
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.Priority
 import com.earnd.app.data.entity.TaskEntity
+import com.earnd.app.data.dao.TaskSubCount
 import com.earnd.app.domain.TaskBucket
+import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.today
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.formatDay
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.common.launchUi
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.earnd.app.data.entity.FocusState
+import com.earnd.app.focus.FocusMath
+import kotlinx.coroutines.delay
+
+/** Minutes completion will still pay: the gross reward minus what focus already paid, floored. */
+internal fun remainingPayable(reward: Int?, netPaid: Int): Int =
+    ((reward ?: 0) - netPaid.coerceAtLeast(0)).coerceAtLeast(0)
+
+/** Minutes already paid toward the reward (only meaningful when a reward exists). */
+internal fun paidSoFar(reward: Int?, netPaid: Int): Int =
+    if (reward != null && reward > 0) netPaid.coerceAtLeast(0) else 0
 
 private val OPEN_BUCKETS = listOf(TaskBucket.OVERDUE, TaskBucket.TODAY, TaskBucket.UPCOMING, TaskBucket.NO_DATE)
 
@@ -79,8 +98,15 @@ fun bucketLabel(b: TaskBucket): String = Str.get(bucketLabelRes(b))
 @Composable
 fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     val ts = ServiceLocator.taskService
-    val lists = OPEN_BUCKETS.associateWith { b -> remember(b) { ts.observeBucket(b) }.collectAsState(initial = emptyList()).value }
-    val completed by remember { ts.observeBucket(TaskBucket.COMPLETED) }.collectAsState(initial = emptyList())
+    val lists = OPEN_BUCKETS.associateWith { b -> remember(b) { ts.observeBucket(b) }.collectAsState(initial = null).value }
+    val completed by remember { ts.observeBucket(TaskBucket.COMPLETED) }.collectAsState(initial = null)
+    val subCounts by remember { ts.observeSubCounts() }.collectAsState(initial = emptyList())
+    val subById = subCounts.associateBy { it.id }
+    val focusSession by remember { ServiceLocator.focus.observe() }.collectAsState(initial = null)
+    val visibleIds = lists.values.filterNotNull().flatten().map { it.id } + completed.orEmpty().map { it.id }
+    val nets by produceState(emptyMap<Long, Int>(), visibleIds, focusSession) {
+        value = ServiceLocator.timeBank.netAllForTasks(visibleIds)
+    }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -92,37 +118,54 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
                 Text(stringResource(R.string.tasks_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f))
             }
         }
-        if (lists.values.all { it.isEmpty() }) {
+        if (lists.values.all { it != null && it.isEmpty() }) {
             item { Text(stringResource(R.string.tasks_nothing_open), color = Earnd.palette.secondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 20.dp)) }
         }
-        OPEN_BUCKETS.forEach { b -> taskSection(b, lists[b].orEmpty(), onOpenTask, snackbar) }
-        if (completed.isNotEmpty()) {
+        OPEN_BUCKETS.forEach { b -> taskSection(b, lists[b].orEmpty(), onOpenTask, snackbar, nets, subById) }
+        completed?.takeIf { it.isNotEmpty() }?.let { done ->
             item {
                 TextButton(onClick = { showCompleted = !showCompleted }) {
-                    Text(stringResource(if (showCompleted) R.string.tasks_hide_completed else R.string.tasks_show_completed, completed.size))
+                    Text(
+                        when {
+                            showCompleted -> stringResource(R.string.tasks_hide_completed, done.size)
+                            done.size >= TaskService.COMPLETED_LIMIT -> stringResource(R.string.tasks_show_completed_capped)
+                            else -> stringResource(R.string.tasks_show_completed, done.size)
+                        }
+                    )
                 }
             }
-            if (showCompleted) items(completed, key = { "c${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
+            if (showCompleted) items(done, key = { "c${it.id}" }) { t ->
+                val sc = subById[t.id]
+                TaskRow(t, onOpenTask, snackbar, netPaid = nets[t.id] ?: 0, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
+            }
         }
         item { Box(Modifier.size(88.dp)) }
     }
     }
 }
 
-private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit, host: SnackbarHostState) {
+private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit, host: SnackbarHostState, nets: Map<Long, Int>, subCounts: Map<Long, TaskSubCount>) {
     if (tasks.isEmpty()) return
-    item(key = "h$b") { SectionTitle(stringResource(bucketLabelRes(b))) }
+    item(key = "h$b") { SectionTitle(stringResource(R.string.tasks_bucket_count, stringResource(bucketLabelRes(b)), tasks.size)) }
     items(tasks, key = { it.id }) { t ->
-        TaskRow(t, onOpen, host)
+        val sc = subCounts[t.id]
+        TaskRow(t, onOpen, host, netPaid = nets[t.id] ?: 0, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
         com.earnd.app.ui.theme.RowDivider()
     }
 }
 
 @Composable
-fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = null) {
+fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = null, netPaid: Int = 0, subDone: Int = 0, subTotal: Int = 0) {
     val done = t.completedAt != null
     val haptic = LocalHapticFeedback.current
     val failedMsg = stringResource(R.string.common_something_failed)
+    val doneMsg = stringResource(R.string.tasks_done_snackbar)
+    val undoMsg = stringResource(R.string.common_undo)
+    val focusSession by remember { ServiceLocator.focus.observe() }.collectAsState(initial = null)
+    val mine = focusSession?.takeIf { it.state == FocusState.ACTIVE && it.taskId == t.id }
+    val otherActive = focusSession?.let { it.state == FocusState.ACTIVE && it.taskId != t.id } == true
+    var now by remember(mine?.startedAt) { mutableLongStateOf(ServiceLocator.clock.now()) }
+    LaunchedEffect(mine) { while (mine != null) { now = ServiceLocator.clock.now(); delay(1_000) } }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(t.id) },
         verticalAlignment = Alignment.CenterVertically,
@@ -130,50 +173,77 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
         Checkbox(
             checked = done,
             onCheckedChange = { c ->
-                val write: suspend CoroutineScope.() -> Unit = {
-                    if (c) {
+                if (c && host != null) {
+                    launchUi({
                         ServiceLocator.taskService.complete(t.id)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    } else ServiceLocator.taskService.uncomplete(t.id)
+                        if (host.showSnackbar(doneMsg, undoMsg) == SnackbarResult.ActionPerformed) {
+                            ServiceLocator.taskService.uncomplete(t.id)
+                        }
+                    }) { host.showSnackbar(failedMsg) }
+                } else {
+                    val write: suspend CoroutineScope.() -> Unit = {
+                        if (c) {
+                            ServiceLocator.taskService.complete(t.id)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        } else ServiceLocator.taskService.uncomplete(t.id)
+                    }
+                    if (host != null) launchUi(host, failedMsg, write) else launchUi(write)
                 }
-                if (host != null) launchUi(host, failedMsg, write) else launchUi(write)
             },
             reward = false,
-            modifier = Modifier.offset(x = (-17).dp),
+            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = t.title },
         )
         Column(Modifier.weight(1f).offset(x = (-17).dp).padding(vertical = 6.dp)) {
-            Text(
-                t.title,
-                style = MaterialTheme.typography.bodyLarge,
-                textDecoration = if (done) TextDecoration.LineThrough else null,
-                color = if (done) Earnd.palette.muted else MaterialTheme.colorScheme.onBackground,
-            )
-            val todayDay = remember { ServiceLocator.clock.today().toEpochDay() }
-            val meta = buildList {
-                // A task due today sits under the "Today" heading, so repeating the date is noise; the minute still shows.
-                t.dueEpochDay?.let { day ->
-                    val time = t.dueMinuteOfDay?.let { m -> " " + formatMinuteOfDay(m) } ?: ""
-                    if (day != todayDay) add(formatDay(day) + time) else if (time.isNotEmpty()) add(time.trim())
+            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Text(
+                    t.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (done) TextDecoration.LineThrough else null,
+                    color = if (done) Earnd.palette.muted else MaterialTheme.colorScheme.onBackground,
+                    maxLines = 2,
+                )
+                val todayDay = remember { ServiceLocator.clock.today().toEpochDay() }
+                val subLabel = if (subTotal > 0) stringResource(R.string.tasks_subtasks_count, subDone, subTotal) else null
+                val meta = buildList {
+                    // A task due today sits under the "Today" heading, so repeating the date is noise; the minute still shows.
+                    t.dueEpochDay?.let { day ->
+                        val time = t.dueMinuteOfDay?.let { m -> " " + formatMinuteOfDay(m) } ?: ""
+                        when {
+                            day != todayDay -> { add(formatDay(day) + time); Unit }
+                            time.isNotEmpty() -> { add(time.trim()); Unit }
+                            else -> Unit
+                        }
+                    }
+                    subLabel?.let { add(it) }
+                }
+                if (meta.isNotEmpty() || t.repeats || (t.priority == Priority.HIGH && !done)) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (meta.isNotEmpty()) Num(meta.joinToString("  "), color = if (done) Earnd.palette.muted else Earnd.palette.secondary, maxLines = 2)
+                    if (t.repeats) Icon(Icons.Outlined.Repeat, stringResource(R.string.tasks_repeats), tint = Earnd.palette.muted, modifier = Modifier.padding(start = 8.dp).size(14.dp))
+                    // High priority is a property, not a lock: red stays reserved for the locked state and the primary action.
+                    if (t.priority == Priority.HIGH && !done) Num(stringResource(R.string.tasks_priority_high), Modifier.padding(start = 8.dp), color = Earnd.palette.secondary)
                 }
             }
-            if (meta.isNotEmpty() || t.repeats || (t.priority == Priority.HIGH && !done)) Row(verticalAlignment = Alignment.CenterVertically) {
-                if (meta.isNotEmpty()) Num(meta.joinToString("  "), color = if (done) Earnd.palette.muted else Earnd.palette.secondary)
-                if (t.repeats) Icon(Icons.Outlined.Repeat, stringResource(R.string.tasks_repeats), tint = Earnd.palette.muted, modifier = Modifier.padding(start = 8.dp).size(14.dp))
-                // High priority is a property, not a lock: red stays reserved for the locked state and the primary action.
-                if (t.priority == Priority.HIGH && !done) Num(stringResource(R.string.tasks_priority_high), Modifier.padding(start = 8.dp), color = Earnd.palette.secondary)
+            // Start sits under meta on its own line: inline it starved the name column at 360dp/1.3.
+            if (!done && t.focusMinutes != null) {
+                val ctx = androidx.compose.ui.platform.LocalContext.current
+                com.earnd.app.ui.theme.QuietChip(
+                    if (mine != null) stringResource(R.string.focus_label_focusing, FocusMath.clock(FocusMath.remainingMs(mine, now)))
+                    else Str.get(R.string.tasks_start_focus_minutes, t.focusMinutes),
+                    onClick = { com.earnd.app.ui.common.launchUi { com.earnd.app.focus.startTaskFocus(ctx, t.id, t.focusMinutes) } },
+                    modifier = Modifier.padding(top = 4.dp),
+                    enabled = !otherActive,
+                )
             }
         }
-        // The trailing action sits before the reward: the reward owns the row's last slot.
-        if (!done && t.focusMinutes != null) {
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            com.earnd.app.ui.theme.QuietChip(
-                Str.get(R.string.tasks_start_focus_minutes, t.focusMinutes),
-                onClick = { com.earnd.app.ui.common.launchUi { com.earnd.app.focus.startTaskFocus(ctx, t.id, t.focusMinutes) } },
-            )
-        }
-        t.rewardMinutes?.takeIf { it > 0 }?.let {
-            Box(Modifier.padding(start = 8.dp).widthIn(min = 40.dp), contentAlignment = Alignment.CenterEnd) {
-                Num("+$it", color = if (done) Earnd.palette.muted else Earnd.palette.amber, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 14.sp))
+        // The reward owns the row's last slot and promises only what completion will still pay.
+        val remaining = remainingPayable(t.rewardMinutes, netPaid)
+        val paid = paidSoFar(t.rewardMinutes, netPaid)
+        if (remaining > 0 || paid > 0) {
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp).widthIn(min = 40.dp)) {
+                if (remaining > 0) Num("+$remaining", color = if (done) Earnd.palette.muted else Earnd.palette.amber, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 14.sp), maxLines = 1)
+                if (paid > 0) Num(stringResource(R.string.tasks_reward_paid_so_far, paid), color = Earnd.palette.muted, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp), maxLines = 1)
             }
         }
     }

@@ -165,23 +165,23 @@ fun AddFab(onClick: () -> Unit, description: String, modifier: Modifier = Modifi
 
 /** Compact outlined action for a row end: a visible affordance without a filled button's weight. */
 @Composable
-fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun QuietChip(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val p = Earnd.palette
     Box(
         modifier
             // 48dp touch target around the 32dp chip.
             .minimumInteractiveComponentSize()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick, enabled = enabled),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .heightIn(min = 32.dp)
-                .border(1.dp, p.edge, RectangleShape)
+                .border(1.dp, if (enabled) p.edge else p.line, RectangleShape)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, style = MaterialTheme.typography.labelMedium, color = p.secondary)
+            Text(text, style = MaterialTheme.typography.labelMedium, color = if (enabled) p.secondary else p.muted)
         }
     }
 }

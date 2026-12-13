@@ -269,6 +269,12 @@ class TimeBank(
     /** All-period net credited to a task: a task pays its reward once, ever, not once per period. */
     suspend fun netAllForTask(taskId: Long): Int = tx.run { ledger.netTaskAll(OwnerKind.TASK, taskId).coerceAtLeast(0) }
 
+    /** [netAllForTask] for many tasks in one aggregate read, floored per task like the single read. */
+    suspend fun netAllForTasks(ids: List<Long>): Map<Long, Int> {
+        if (ids.isEmpty()) return emptyMap()
+        return tx.run { ledger.netAllForTasks(ids).associate { it.id to it.net.coerceAtLeast(0) } }
+    }
+
     /** Rolling mode: earned minutes of a source minus what was undone; entries from older modes don't count. */
     private fun rollingNet(entries: List<LedgerEntryEntity>): Int =
         entries.filter { it.expiresAt != null || it.kind == LedgerKind.UNDO }.sumOf { it.minutes }

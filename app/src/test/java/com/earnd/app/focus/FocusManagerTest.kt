@@ -9,6 +9,7 @@ import com.earnd.app.data.dao.CheckInDao
 import com.earnd.app.data.dao.FocusDao
 import com.earnd.app.data.dao.HabitDao
 import com.earnd.app.data.dao.TaskDao
+import com.earnd.app.data.dao.TaskSubCount
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.FocusSessionEntity
 import com.earnd.app.data.entity.FocusState
@@ -87,6 +88,10 @@ class FakeTaskDao : TaskDao {
     override fun observeOpen(): Flow<List<TaskEntity>> = flowOf(rows.values.filter { it.completedAt == null && it.parentId == null }.toList())
     override fun observeCompleted(limit: Int): Flow<List<TaskEntity>> = flowOf(emptyList())
     override fun observeSubtasks(parentId: Long): Flow<List<TaskEntity>> = flowOf(emptyList())
+    override fun observeSubCounts(): Flow<List<TaskSubCount>> = flowOf(
+        rows.values.filter { it.parentId != null }.groupBy { it.parentId!! }
+            .map { (id, l) -> TaskSubCount(id, l.size, l.count { it.completedAt != null }) },
+    )
     override suspend fun subtasks(parentId: Long): List<TaskEntity> = emptyList()
     override suspend fun get(id: Long): TaskEntity? = rows[id]
     override suspend fun open(): List<TaskEntity> = rows.values.filter { it.completedAt == null && it.parentId == null }.toList()

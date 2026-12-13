@@ -33,6 +33,8 @@ open class TaskService(
 
     fun observeSubtasks(parentId: Long): Flow<List<TaskEntity>> = tasks.observeSubtasks(parentId)
 
+    fun observeSubCounts(): Flow<List<com.earnd.app.data.dao.TaskSubCount>> = tasks.observeSubCounts()
+
     suspend fun get(id: Long): TaskEntity? = tasks.get(id)
 
     /** Inserts or updates. New top-level tasks without a reward get the default reward. */
@@ -158,7 +160,7 @@ open class TaskService(
     }
 
     companion object {
-        private const val COMPLETED_LIMIT = 200
+        const val COMPLETED_LIMIT = 200
 
         fun bucketOf(t: TaskEntity, todayEpochDay: Long): TaskBucket {
             if (t.completedAt != null) return TaskBucket.COMPLETED
