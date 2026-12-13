@@ -492,7 +492,9 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
     private suspend fun saveAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean) {
         if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return
         val base = backend.alarmConfig(kind, id)
-            ?: AlarmConfigEntity(ownerKind = kind, ownerId = id, style = com.earnd.app.ui.alarms.AlarmConfigs.initialStyle(kind))
+            // A fresh row is off: only an explicit at_due turns the alarm on.
+            ?: AlarmConfigEntity(ownerKind = kind, ownerId = id, atDue = false,
+                style = com.earnd.app.ui.alarms.AlarmConfigs.initialStyle(kind))
         val nagMax = a.intOrNone(listOf("nag_max"), 1..100)
         val ringSec = a.intOrNone(listOf("ring_sec"), 1..600)
         val volume = a.intOrNone(listOf("volume"), 10..100)

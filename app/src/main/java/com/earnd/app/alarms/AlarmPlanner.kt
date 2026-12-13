@@ -159,11 +159,14 @@ class AlarmPlanner(
     private suspend fun reconcile(now: Long) {
         val s = settings.current()
         val today = clock.today()
+        val cfgs = configs.all().associateBy { it.ownerKind to it.ownerId }
         for (st in nagStates.all()) {
             val stillPending = when (st.ownerKind) {
                 OwnerKind.TASK -> tasks.get(st.ownerId)?.let { t ->
+                    val cfg = cfgs[OwnerKind.TASK to st.ownerId]
                     val due = AlarmTimes.taskDueAt(t, s, clock)
-                    t.completedAt == null && due != null && due <= now && due == st.dueAt
+                    cfg != null && (cfg.atDue || AlarmTimes.offsets(cfg).isNotEmpty()) &&
+                        t.completedAt == null && due != null && due <= now && due == st.dueAt
                 } ?: false
                 OwnerKind.HABIT -> {
                     val h = habits.get(st.ownerId)
@@ -178,7 +181,6 @@ class AlarmPlanner(
             }
         }
         val tracked = nagStates.all().associateBy { it.ownerKind to it.ownerId }
-        val cfgs = configs.all().associateBy { it.ownerKind to it.ownerId }
         for (t in tasks.open()) {
             val due = AlarmTimes.taskDueAt(t, s, clock) ?: continue
             val cfg = cfgs[OwnerKind.TASK to t.id] ?: continue

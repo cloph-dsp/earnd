@@ -1,8 +1,10 @@
 package com.earnd.app
 
+import com.earnd.app.data.dao.AlarmConfigDao
 import com.earnd.app.data.dao.LedgerDao
 import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.data.dao.SettingDao
+import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
@@ -54,6 +56,14 @@ class FakeLedgerDao : LedgerDao {
     override fun observeRecent(limit: Int) = rows.map { it.reversed().take(limit) }
     override fun observeSince(since: Long) =
         rows.map { l -> l.filter { it.at >= since }.sortedBy { it.at } }
+}
+
+class FakeAlarmConfigDao : AlarmConfigDao {
+    val rows = mutableMapOf<Pair<OwnerKind, Long>, AlarmConfigEntity>()
+    override suspend fun get(kind: OwnerKind, id: Long) = rows[kind to id]
+    override suspend fun all() = rows.values.toList()
+    override suspend fun upsert(c: AlarmConfigEntity) { rows[c.ownerKind to c.ownerId] = c }
+    override suspend fun delete(kind: OwnerKind, id: Long) { rows.remove(kind to id) }
 }
 
 class FakeSessionDao : SessionDao {

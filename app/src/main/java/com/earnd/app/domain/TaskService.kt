@@ -127,8 +127,12 @@ open class TaskService(
     }
 
     private suspend fun deleteTree(taskId: Long) {
-        tasks.subtasks(taskId).forEach { tasks.deleteById(it.id) }
+        tasks.subtasks(taskId).forEach {
+            tasks.deleteById(it.id)
+            alarms?.delete(OwnerKind.TASK, it.id)
+        }
         tasks.deleteById(taskId)
+        alarms?.delete(OwnerKind.TASK, taskId)
     }
 
     private suspend fun spawnNext(t: TaskEntity, today: LocalDate): TaskEntity? {

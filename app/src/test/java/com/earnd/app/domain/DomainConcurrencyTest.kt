@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import com.earnd.app.FakeAlarmConfigDao
 import com.earnd.app.FakeClock
 import com.earnd.app.FakeLedgerDao
 import com.earnd.app.FakeSessionDao
@@ -8,9 +9,11 @@ import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.dao.CheckInDao
 import com.earnd.app.data.dao.HabitDao
 import com.earnd.app.data.dao.TaskDao
+import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.TaskEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -141,7 +144,7 @@ class DomainConcurrencyTest {
         val s = settings()
         val bank = TimeBank(ledger, FakeSessionDao(), s, clock, ChangeBus(), tx)
         val id = tasks.upsert(TaskEntity(title = "Passport", rewardMinutes = 20, createdAt = clock.now()))
-        val svc = TaskService(tasks, bank, s, clock, ChangeBus(), tx)
+        val svc = TaskService(tasks, bank, s, clock, ChangeBus(), tx, FakeAlarmConfigDao())
 
         withContext(Dispatchers.Default) {
             (1..10).map { async { svc.complete(id) } }.awaitAll()
@@ -149,6 +152,24 @@ class DomainConcurrencyTest {
 
         assertNotNull(tasks.rows.single().completedAt)
         assertEquals(20, ledger.rows.value.filter { it.kind == LedgerKind.EARN_TASK }.sumOf { it.minutes })
+    }
+
+    @Test fun completingRepeatingTaskMovesTheAlarmToTheNextOccurrence() = runBlocking {
+        val tasks = SlowTaskDao()
+        val alarms = FakeAlarmConfigDao()
+        val tx = MutexTransactor()
+        val s = settings()
+        val bank = TimeBank(FakeLedgerDao(), FakeSessionDao(), s, clock, ChangeBus(), tx)
+        val due = clock.today().toEpochDay()
+        val id = tasks.upsert(TaskEntity(title = "Water plants", dueEpochDay = due, repeatRule = "FREQ=DAILY",
+            seriesId = 1, createdAt = clock.now()))
+        alarms.upsert(AlarmConfigEntity(ownerKind = OwnerKind.TASK, ownerId = id, offsetsBeforeMin = "15"))
+        val svc = TaskService(tasks, bank, s, clock, ChangeBus(), tx, alarms)
+
+        val next = svc.complete(id)
+
+        assertNotNull(next)
+        assertEquals(next!!.id, alarms.get(OwnerKind.TASK, next.id)?.ownerId)
     }
 
     @Test fun concurrentCheckInsShareTheDailyReward() = runBlocking {
