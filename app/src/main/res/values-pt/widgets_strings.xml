@@ -4,6 +4,11 @@
     <string name="widgets_tasks_description">Tarefas pendentes, em atraso e de hoje primeiro.</string>
     <string name="widgets_tasks_title">Tarefas</string>
     <string name="widgets_tasks_empty">Nada pendente. Bom trabalho.</string>
+    <plurals name="widgets_tasks_more_desc">
+        <item quantity="one">Mais %1$d tarefa. Abrir o Earnd.</item>
+        <item quantity="other">Mais %1$d tarefas. Abrir o Earnd.</item>
+        <item quantity="many">Mais %1$d tarefas. Abrir o Earnd.</item>
+    </plurals>
     <string name="widgets_habit_name">Hábito Earnd</string>
     <string name="widgets_habit_description">Um hábito num relance. Tocar para registar.</string>
     <string name="widgets_habit_choose">Tocar para escolher</string>

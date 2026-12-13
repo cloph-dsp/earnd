@@ -25,6 +25,7 @@ import com.earnd.app.domain.today
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.common.runGuarded
 import com.earnd.app.widgets.TapNonce
+import com.earnd.app.widgets.WidgetRefresher
 
 /**
  * Target of earnd://checkin?habitId=: tap habits are checked in at once, photo habits open the camera,
@@ -49,12 +50,18 @@ fun CheckInRoute(habitId: Long, ts: Long = -1L, onNeedsPhoto: () -> Unit, onDone
                             .onFailure { Log.e("Earnd", "Check-in summary load failed", it) }.getOrNull()
                         val entry = summary?.firstOrNull { it.habit.id == habitId }
                         // Unknown tap gate never pays: this route is a pure earn entry (deep link/widget). Contrast AlarmActions.done, where not paying strands a ringing nag.
-                        // Gate before claim (as the widget does) so a failed gate or a throwing summary never burns the nonce; a replayed link (same ts) still pays nothing, legacy links (ts<=0) claim always.
-                        tapCheckIn(
-                            gateOpen = summary != null && HabitProgress.tapAllowed(entry, true),
-                            claim = { TapNonce.claim(ServiceLocator.settings, habitId, ts, ServiceLocator.clock.now()) },
-                            pay = { ServiceLocator.habitService.checkIn(habitId) },
-                        )
+                        // Gate before claim (as the widget does) so a failed gate or a throwing summary never burns the nonce; a replayed link (same ts) still pays nothing, legacy links (ts<=0) never claim.
+                        try {
+                            tapCheckIn(
+                                gateOpen = summary != null && HabitProgress.tapAllowed(entry, true),
+                                claim = { TapNonce.claim(ServiceLocator.settings, habitId, ts, ServiceLocator.clock.now()) },
+                                pay = { ServiceLocator.habitService.checkIn(habitId) },
+                            )
+                        } finally {
+                            // Refresh even when pay threw (the nonce is already burned), so the
+                            // widget does not keep showing the pre-tap state.
+                            runCatching { WidgetRefresher.updateAll(ctx) }
+                        }
                         onDone()
                     }
                 }

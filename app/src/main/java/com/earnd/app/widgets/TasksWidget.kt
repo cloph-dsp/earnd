@@ -8,6 +8,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
@@ -31,6 +33,8 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import androidx.glance.text.FontFamily
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
@@ -43,15 +47,15 @@ class TasksWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Read inside the composition: the Glance session outlives a single update, so data
         // captured before provideContent would go stale after a check.
-        val initial = WidgetTasks.load()
+        val initial = runCatching { WidgetTasks.load() }.getOrDefault(WidgetTasks.State(emptyList()))
         provideContent {
-            val rows by WidgetTasks.observe().collectAsState(initial)
-            Content(context, rows)
+            val state by WidgetTasks.observe().collectAsState(initial)
+            Content(context, state)
         }
     }
 
     @Composable
-    private fun Content(context: Context, rows: List<WidgetTasks.Row>) {
+    private fun Content(context: Context, state: WidgetTasks.State) {
         Column(
             modifier = GlanceModifier.fillMaxSize().cornerRadius(4.dp)
                 .background(WidgetColors.surface).padding(12.dp),
@@ -69,7 +73,7 @@ class TasksWidget : GlanceAppWidget() {
                     style = TextStyle(color = WidgetColors.primary, fontSize = 20.sp, fontWeight = FontWeight.Medium),
                 )
             }
-            if (rows.isEmpty()) {
+            if (state.rows.isEmpty()) {
                 Text(
                     context.getString(R.string.widgets_tasks_empty),
                     modifier = GlanceModifier.padding(top = 8.dp),
@@ -77,14 +81,36 @@ class TasksWidget : GlanceAppWidget() {
                 )
             } else {
                 LazyColumn {
-                    items(rows, itemId = { it.id }) { row -> TaskRow(context, row) }
+                    items(state.rows, itemId = { it.id }) { row -> TaskRow(context, row) }
+                    if (state.overflow > 0) {
+                        item { MoreRow(context, state.overflow) }
+                    }
                 }
             }
         }
     }
 
     @Composable
+    private fun MoreRow(context: Context, overflow: Int) {
+        Text(
+            "+$overflow",
+            modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp)
+                .clickable(actionStartActivity(WidgetLinks.home(context)))
+                .semantics {
+                    contentDescription =
+                        context.resources.getQuantityString(R.plurals.widgets_tasks_more_desc, overflow, overflow)
+                },
+            style = TextStyle(color = WidgetColors.muted, fontSize = 13.sp),
+        )
+    }
+
+    @Composable
     private fun TaskRow(context: Context, row: WidgetTasks.Row) {
+        // Fit the title beside the checkbox (and the date label when shown) instead of clipping hard.
+        val allowance = 24f + 32f + 4f +
+            if (row.whenLabel.isEmpty()) 0f else 6f + row.whenLabel.length * 7f
+        val titleChars = ((LocalSize.current.width.value - allowance) /
+            (13f * 0.6f * LocalContext.current.resources.configuration.fontScale)).toInt().coerceAtLeast(4)
         Row(
             modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +127,7 @@ class TasksWidget : GlanceAppWidget() {
             )
             Spacer(GlanceModifier.width(4.dp))
             Text(
-                row.title,
+                WidgetHabit.fitName(row.title, titleChars),
                 maxLines = 1,
                 modifier = GlanceModifier.defaultWeight()
                     .clickable(actionStartActivity(WidgetLinks.task(context, row.id))),
@@ -128,8 +154,11 @@ class TasksWidget : GlanceAppWidget() {
 class CompleteTaskAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
         val id = parameters[TASK_ID] ?: return
-        ServiceLocator.taskService.complete(id)
-        WidgetRefresher.updateAll(context)
+        try {
+            ServiceLocator.taskService.complete(id)
+        } finally {
+            runCatching { WidgetRefresher.updateAll(context) }
+        }
     }
 
     companion object {

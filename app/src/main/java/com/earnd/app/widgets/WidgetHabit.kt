@@ -28,12 +28,16 @@ internal object WidgetHabit {
         val choice: Boolean = false,
         /** Scheduled today; a rest day shows no progress and never earns from the widget. */
         val due: Boolean = true,
+        /** Quantity habits: amount logged today against [targetQuantity] (defaults keep counted states unchanged). */
+        val qtyDone: Double = 0.0,
+        val targetQuantity: Double? = null,
+        val unit: String? = null,
     ) {
         val complete: Boolean get() = done >= required
     }
 
     /** Emits the current day, re-checking each minute so the widget resets after midnight. */
-    private fun days(): Flow<Long> = flow {
+    internal fun days(): Flow<Long> = flow {
         while (true) {
             emit(ServiceLocator.clock.today().toEpochDay())
             delay(60_000)
@@ -66,6 +70,9 @@ internal object WidgetHabit {
                         overTarget = h.overTargetReward,
                         choice = com.earnd.app.domain.TimedHabit.needsChoice(h, s),
                         due = due.any { it.habit.id == habitId },
+                        qtyDone = HabitProgress.quantity(mine),
+                        targetQuantity = h.targetQuantity,
+                        unit = h.unit,
                     )
                 }
             }
@@ -110,7 +117,34 @@ internal object WidgetHabit {
         overTarget = h.overTargetReward,
         choice = com.earnd.app.domain.TimedHabit.needsChoice(h, s),
         due = due,
+        qtyDone = HabitProgress.quantity(mine),
+        targetQuantity = h.targetQuantity,
+        unit = h.unit,
     )
+
+    /** Local copy of HabitRules.formatAmount so widgets need no ui import. */
+    private fun fmtAmount(q: Double): String =
+        if (q % 1.0 == 0.0) q.toLong().toString() else "%.2f".format(java.util.Locale.ROOT, q).trimEnd('0').trimEnd('.')
+
+    /** Quantity figure ("900/1000 ml", plus a check once the target is reached); null for counted habits. */
+    fun qtyFigure(s: State, includeUnit: Boolean = true): String? {
+        if (!s.quantity) return null
+        val target = s.targetQuantity ?: return null
+        val base = "${fmtAmount(s.qtyDone)}/${fmtAmount(target)}"
+        val unit = if (includeUnit) s.unit?.trim().orEmpty() else ""
+        val figure = if (unit.isEmpty()) base else "$base $unit"
+        return if (target > 0.0 && s.qtyDone >= target) "$figure \u2713" else figure
+    }
+
+    /** Bar fraction: the quantity fraction when quantity-bound, else done/required, clamped to 0..1. */
+    fun progress(s: State): Float {
+        val target = s.targetQuantity
+        return if (s.quantity && target != null && target > 0.0) {
+            (s.qtyDone / target).toFloat().coerceIn(0f, 1f)
+        } else {
+            (s.done.toFloat() / s.required.coerceAtLeast(1)).coerceIn(0f, 1f)
+        }
+    }
 
     /** What a tap means, independent of Context; a rest day always opens Today. */
     enum class Tap { HOME, APP_CHECKIN, WIDGET_CHECKIN }

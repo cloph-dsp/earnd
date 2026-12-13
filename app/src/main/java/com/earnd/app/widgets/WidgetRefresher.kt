@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.ChangeKind
+import com.earnd.app.domain.today
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -27,8 +28,7 @@ object WidgetRefresher {
     private const val PERIODIC = "widgets_periodic"
     private const val MIDNIGHT = "widgets_midnight"
     private val relevant = setOf(
-        ChangeKind.TASKS, ChangeKind.BALANCE, ChangeKind.SESSION, ChangeKind.SETTINGS,
-        ChangeKind.CHECKINS, ChangeKind.HABITS,
+        ChangeKind.TASKS, ChangeKind.SETTINGS, ChangeKind.CHECKINS, ChangeKind.HABITS,
     )
     private val started = AtomicBoolean(false)
 
@@ -77,6 +77,7 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         // Closes an expired session so the lock state flips.
         ServiceLocator.timeBank.activeSession(ServiceLocator.clock.now())
+        ServiceLocator.taskService.rollForward(ServiceLocator.clock.today())
         WidgetRefresher.updateAll(applicationContext)
         return Result.success()
     }
@@ -84,7 +85,10 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
 
 class MidnightWidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        runCatching { WidgetRefresher.updateAll(applicationContext) }
+        runCatching {
+            ServiceLocator.taskService.rollForward(ServiceLocator.clock.today())
+            WidgetRefresher.updateAll(applicationContext)
+        }
         // Chains after this run (REPLACE would cancel the running worker).
         WidgetRefresher.scheduleMidnight(applicationContext, ExistingWorkPolicy.APPEND_OR_REPLACE)
         return Result.success()

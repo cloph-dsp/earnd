@@ -50,7 +50,7 @@ import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.today
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
 
 /** Resizable habit widget (1x1 default): one chosen habit's progress today; tap to check in. */
 class HabitWidget : GlanceAppWidget() {
@@ -61,7 +61,7 @@ class HabitWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         val initialHabit = getAppWidgetState<Preferences>(context, id)[HABIT_ID]
-        val initial = WidgetHabit.load(initialHabit)
+        val initial = runCatching { WidgetHabit.load(initialHabit) }.getOrNull()
         provideContent {
             // The habit id is read from Glance state so a reconfigure recomposes; progress is
             // observed live, since data captured before provideContent would go stale.
@@ -98,7 +98,7 @@ class HabitWidget : GlanceAppWidget() {
         val tall = size.height >= TALL.height
         // A short-wide cell is only 57dp tall: trimmed padding, one name line, a smaller count.
         val pad = if (tall) 8 else 4
-        val countSp = when { wide && tall -> 26; tall -> 22; else -> 18 }
+        val baseCountSp = when { wide && tall -> 26; tall -> 22; else -> 18 }
         val nameLen = state.name.length
         val nameSp = when {
             wide && tall -> 14
@@ -111,6 +111,13 @@ class HabitWidget : GlanceAppWidget() {
         val perLine = ((size.width.value - pad * 2) /
             (nameSp * 0.6f * LocalContext.current.resources.configuration.fontScale)).toInt()
         val rest = !state.due && state.done == 0
+        // Quantity figure replaces the binary done/required count; the unit drops on the small cell.
+        val qtyText = if (rest) null else WidgetHabit.qtyFigure(state, includeUnit = wide || tall)
+        val countSp = if (qtyText == null) baseCountSp else minOf(
+            baseCountSp,
+            (((size.width.value - pad * 2) / (0.6f * qtyText.length *
+                LocalContext.current.resources.configuration.fontScale)).toInt()).coerceAtLeast(9),
+        )
         val cell = base.background(if (state.complete) habitColor else WidgetColors.surface)
             .padding(pad.dp).clickable(tap)
         val desc = when {
@@ -127,6 +134,7 @@ class HabitWidget : GlanceAppWidget() {
             Text(
                 when {
                     rest -> "-"
+                    qtyText != null -> qtyText
                     state.done > state.required -> "${state.done}/${state.required} ✓"
                     state.complete -> "✓"
                     else -> "${state.done}/${state.required}"
@@ -156,7 +164,7 @@ class HabitWidget : GlanceAppWidget() {
             if (!state.complete && !rest) {
                 Spacer(GlanceModifier.height(if (wide || tall) 6.dp else 3.dp))
                 LinearProgressIndicator(
-                    progress = state.done.toFloat() / state.required.coerceAtLeast(1),
+                    progress = WidgetHabit.progress(state),
                     modifier = GlanceModifier.fillMaxWidth().height(if (wide || tall) 4.dp else 3.dp),
                     color = habitColor,
                     backgroundColor = WidgetColors.muted,
@@ -177,51 +185,43 @@ class HabitWidget : GlanceAppWidget() {
 /** Quick check-in from the widget; photo habits are sent to the app's check-in screen instead. */
 class HabitCheckInAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        if (!inFlight.compareAndSet(false, true)) return
+        val id = parameters[HABIT_ID] ?: return
+        if (!inFlight.add(id)) return
         try {
-            val id = parameters[HABIT_ID] ?: return
             val habit = ServiceLocator.db.habitDao().get(id)
             if (habit == null || habit.archived) return
             // A stale widget may still show a rest day: never earn for one, even if the tap lands.
             val entry = ServiceLocator.habitService.daySummary(ServiceLocator.clock.today())
                 .firstOrNull { it.habit.id == id } ?: return
-            if (!HabitProgress.tapAllowed(entry, true)) {
-                WidgetRefresher.updateAll(context)
-                return
-            }
+            if (!HabitProgress.tapAllowed(entry, true)) return
             // Same tap intent delivered twice (replayed callback) pays once; re-render mints a fresh ts.
             val ts = parameters[TAP_TS] ?: -1L
-            if (!TapNonce.claim(ServiceLocator.settings, id, ts, ServiceLocator.clock.now())) {
-                WidgetRefresher.updateAll(context)
-                return
-            }
+            if (!TapNonce.claim(ServiceLocator.settings, id, ts, ServiceLocator.clock.now())) return
             val s = ServiceLocator.settings.current()
+            // Photo before timed: a stale render taken before a photo-default flip must not pay a
+            // timed tick without proof; the finally re-render routes the next tap to the camera.
+            if (ServiceLocator.habitService.photoRequired(habit, s)) return
             if (com.earnd.app.domain.TimedHabit.isTimed(habit)) {
                 // A widget tick records the check-in like the app's tick does; the timer only runs
                 // from an explicit Start. Several durations can't be asked here, so the habit's own
                 // reward is used.
                 val reward = com.earnd.app.domain.TimedHabit.options(habit, s).firstOrNull()?.reward
                 ServiceLocator.habitService.checkInWithBonus(id, rewardOverride = reward)
-                WidgetRefresher.updateAll(context)
-                return
-            }
-            if (ServiceLocator.habitService.photoRequired(habit, s)) {
-                // Background activity starts are blocked on Android 14+: re-render so the next tap
-                // uses actionStartActivity for the photo check-in.
-                WidgetRefresher.updateAll(context)
                 return
             }
             ServiceLocator.habitService.checkIn(id)
-            WidgetRefresher.updateAll(context)
         } finally {
-            inFlight.set(false)
+            // Refresh even when pay threw (the nonce is already burned): a stale widget left as-is
+            // would swallow the next tap until a later reload.
+            runCatching { WidgetRefresher.updateAll(context) }
+            inFlight.remove(id)
         }
     }
 
     companion object {
         val HABIT_ID = ActionParameters.Key<Long>("widgets_habit_checkin_id")
         val TAP_TS = ActionParameters.Key<Long>("widgets_habit_checkin_ts")
-        val inFlight = AtomicBoolean(false)
+        val inFlight = ConcurrentHashMap.newKeySet<Long>()
     }
 }
 

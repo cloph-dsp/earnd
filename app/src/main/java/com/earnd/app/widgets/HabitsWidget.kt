@@ -139,8 +139,10 @@ class HabitsWidget : GlanceAppWidget() {
         val rest = !s.due && s.done == 0
         val countColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
         val nameColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
+        val qtyText = if (rest) null else WidgetHabit.qtyFigure(s, includeUnit = !compact)
         val count = when {
             rest -> "-"
+            qtyText != null -> qtyText
             s.complete && s.done <= s.required -> "✓"
             else -> "${s.done}/${s.required}"
         }
@@ -152,9 +154,11 @@ class HabitsWidget : GlanceAppWidget() {
                 s.name, s.done, s.required,
             )
         }
+        val baseCountSp = if (compact) 15 else 17
         val countStyle = TextStyle(
             color = countColor,
-            fontSize = if (compact) 15.sp else 17.sp,
+            fontSize = (if (qtyText == null) baseCountSp
+                else (baseCountSp - (qtyText.length - 6).coerceAtLeast(0)).coerceAtLeast(10)).sp,
             fontWeight = FontWeight.Medium,
             fontFamily = FontFamily.Monospace,
         )
@@ -184,7 +188,7 @@ class HabitsWidget : GlanceAppWidget() {
                 if (!rest) {
                     Spacer(GlanceModifier.height(4.dp))
                     LinearProgressIndicator(
-                        progress = s.done.toFloat() / s.required.coerceAtLeast(1),
+                        progress = WidgetHabit.progress(s),
                         modifier = GlanceModifier.fillMaxWidth().height(3.dp),
                         color = if (s.complete) WidgetColors.muted else ColorProvider(Color(s.colorArgb).copy(alpha = 1f)),
                         backgroundColor = WidgetColors.tile,

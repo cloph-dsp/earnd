@@ -2,6 +2,7 @@ package com.earnd.app.widgets
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,6 +17,9 @@ class WidgetHabitRulesTest {
         quantity: Boolean = false,
         overTarget: Boolean = true,
         choice: Boolean = false,
+        qtyDone: Double = 0.0,
+        targetQuantity: Double? = null,
+        unit: String? = null,
     ) = WidgetHabit.State(
         id = 1L,
         name = name,
@@ -27,6 +31,9 @@ class WidgetHabitRulesTest {
         overTarget = overTarget,
         choice = choice,
         due = due,
+        qtyDone = qtyDone,
+        targetQuantity = targetQuantity,
+        unit = unit,
     )
 
     @Test
@@ -127,6 +134,41 @@ class WidgetHabitRulesTest {
         val compactNormal = WidgetHabit.stripNameChars(304f, 4, compact = true)
         val compactLarge = WidgetHabit.stripNameChars(304f, 4, compact = true, fontScale = 1.3f)
         assertTrue("compact fontScale 1.3 gave $compactLarge, expected <= $compactNormal", compactLarge <= compactNormal)
+    }
+
+    @Test
+    fun qtyFigure900of1000ml() {
+        val s = state(quantity = true, qtyDone = 900.0, targetQuantity = 1000.0, unit = "ml")
+        assertEquals("900/1000 ml", WidgetHabit.qtyFigure(s))
+    }
+
+    @Test
+    fun qtyFigureCompleteCheck() {
+        val s = state(done = 1, quantity = true, qtyDone = 1000.0, targetQuantity = 1000.0, unit = "ml")
+        assertEquals("1000/1000 ml \u2713", WidgetHabit.qtyFigure(s))
+    }
+
+    @Test
+    fun qtyFigureNullWhenCounted() {
+        assertNull(WidgetHabit.qtyFigure(state(quantity = false, targetQuantity = 1000.0, unit = "ml")))
+        assertNull(WidgetHabit.qtyFigure(state(quantity = true, targetQuantity = null, unit = "ml")))
+    }
+
+    @Test
+    fun qtyFigureUnitlessTrimmed() {
+        val noUnit = state(quantity = true, qtyDone = 900.0, targetQuantity = 1000.0, unit = null)
+        assertEquals("900/1000", WidgetHabit.qtyFigure(noUnit))
+        val blankUnit = state(quantity = true, qtyDone = 900.0, targetQuantity = 1000.0, unit = " ")
+        assertEquals("900/1000", WidgetHabit.qtyFigure(blankUnit))
+        val paddedUnit = state(quantity = true, qtyDone = 900.0, targetQuantity = 1000.0, unit = " ml ")
+        assertEquals("900/1000 ml", WidgetHabit.qtyFigure(paddedUnit))
+    }
+
+    @Test
+    fun progressQuantityFraction() {
+        val s = state(quantity = true, qtyDone = 900.0, targetQuantity = 1000.0, unit = "ml")
+        assertEquals(0.9f, WidgetHabit.progress(s))
+        assertEquals(0.25f, WidgetHabit.progress(state(done = 1, required = 4)))
     }
 
     @Test

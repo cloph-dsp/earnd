@@ -4,6 +4,10 @@
     <string name="widgets_tasks_description">Your pending tasks, overdue and today first.</string>
     <string name="widgets_tasks_title">Tasks</string>
     <string name="widgets_tasks_empty">Nothing pending. Nice work.</string>
+    <plurals name="widgets_tasks_more_desc">
+        <item quantity="one">%1$d more task. Open Earnd.</item>
+        <item quantity="other">%1$d more tasks. Open Earnd.</item>
+    </plurals>
     <string name="widgets_habit_name">Earnd habit</string>
     <string name="widgets_habit_description">One habit at a glance. Tap to check in.</string>
     <string name="widgets_habit_choose">Tap to choose</string>
