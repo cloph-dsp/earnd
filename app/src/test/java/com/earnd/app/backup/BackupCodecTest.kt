@@ -69,6 +69,21 @@ class BackupCodecTest {
         )
     }
 
+    @Test fun withRequiredDefaultsFillsMissingRawMs() {
+        val row = mapOf<String, Any?>("id" to 1L, "pkg" to "com.example")
+        assertEquals(0L, BackupCodec.withRequiredDefaults(row, mapOf("rawMs" to 0L))["rawMs"])
+    }
+
+    @Test fun withRequiredDefaultsLeavesPresentValueUntouched() {
+        val row = mapOf<String, Any?>("id" to 1L, "rawMs" to 42L)
+        assertEquals(42L, BackupCodec.withRequiredDefaults(row, mapOf("rawMs" to 0L))["rawMs"])
+    }
+
+    @Test fun withRequiredDefaultsEmptyRequiredLeavesRowUnchanged() {
+        val row = mapOf<String, Any?>("id" to 1L, "rawMs" to 42L)
+        assertEquals(row, BackupCodec.withRequiredDefaults(row, emptyMap()))
+    }
+
     @Test fun insertOrderTerminatesOnACycle() {
         val parents = listOf("a" to "b", "b" to "a")
         assertEquals(listOf("a", "b"), BackupCodec.insertOrder(listOf("a", "b"), parents))

@@ -56,6 +56,10 @@ object BackupCodec {
         return out
     }
 
+    // Missing key only (a snapshot row can never hold JSON null for a NOT NULL column).
+    fun withRequiredDefaults(row: Map<String, Any?>, required: Map<String, Any>): Map<String, Any?> =
+        row + required.filterKeys { it !in row }
+
     fun encode(data: BackupData): String = Json.encode(
         Json.obj(
             "format" to FORMAT,

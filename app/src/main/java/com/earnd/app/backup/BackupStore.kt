@@ -35,6 +35,22 @@ class BackupStore(private val db: EarndDatabase) {
         }
     }
 
+    // PRAGMA table_info cols: cid,name,type,notnull,dflt_value,pk
+    private fun requiredDefaults(): Map<String, Map<String, Any>> =
+        columns().keys.associateWith { t ->
+            sql.query("PRAGMA table_info(`$t`)").use { c ->
+                buildMap {
+                    while (c.moveToNext()) {
+                        if (c.getInt(3) != 1 || c.getString(4) != null || c.getInt(5) != 0) continue
+                        val ty = c.getString(2).uppercase()
+                        put(c.getString(1), when {
+                            "INT" in ty -> 0L; "REAL" in ty || "FLOA" in ty || "DOUB" in ty -> 0.0; else -> ""
+                        })
+                    }
+                }
+            }
+        }
+
     suspend fun snapshot(): BackupData = withContext(Dispatchers.IO) {
         // One transaction so every table comes from the same instant; Room's writer lock is the
         // only consistent-read shape this handle offers. Weekly export, short.
@@ -74,6 +90,7 @@ class BackupStore(private val db: EarndDatabase) {
         BackupCodec.validate(data, sql.version, known)?.let { throw BackupFormatException(it) }
         // The wipe below takes the row this reads; a backup must not re-open the adb surface.
         val remoteOn = RemoteSettings.isEnabled(ServiceLocator.settings)
+        val required = requiredDefaults()
         // CONFLICT_ABORT, not REPLACE: a duplicate key must fail the import. The throw rolls the
         // whole transaction back, so a partial file can never leave the previous database wiped.
         db.runInTransaction {
@@ -81,7 +98,7 @@ class BackupStore(private val db: EarndDatabase) {
             // Parents first, so the FK never sees a child before its parent; a table absent from
             // the backup inserts nothing.
             BackupCodec.insertOrder(known.keys).forEach { t ->
-                data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_ABORT, values(r)) }
+                data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_ABORT, values(BackupCodec.withRequiredDefaults(r, required[t].orEmpty()))) }
             }
         }
         runCatching { if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false) }
@@ -99,7 +116,8 @@ class BackupStore(private val db: EarndDatabase) {
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         refuseInHardMode()
         db.clearAllTables()
-        ServiceLocator.photoStore.clear()
+        runCatching { ServiceLocator.photoStore.clear() }
+            .onFailure { android.util.Log.e("Earnd", "Clear: photo wipe failed", it) }
         announce()
     }
 
@@ -109,9 +127,12 @@ class BackupStore(private val db: EarndDatabase) {
     }
 
     private suspend fun announce() {
+        val restored = ServiceLocator.settings.rawGet("meter.carry")
         ServiceLocator.meterEngine.invalidateCarry()
+        if (restored != null) ServiceLocator.settings.rawPut("meter.carry", restored)
         ChangeKind.entries.forEach { ServiceLocator.changeBus.emit(it) }
         runCatching { com.earnd.app.alarms.AlarmsModule.planner.rearmAll() }
+            .onFailure { android.util.Log.e("Earnd", "Restore: alarm rearm failed", it) }
     }
 
     private fun row(c: Cursor): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {
