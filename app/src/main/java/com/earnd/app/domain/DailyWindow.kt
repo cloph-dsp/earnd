@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 
 /**
@@ -21,7 +22,7 @@ data class DailyWindow(val startMin: Int, val endMin: Int) {
         if (!contains(at, zone)) return null
         val z = Instant.ofEpochMilli(at).atZone(zone)
         val day = if (startMin > endMin && minuteOfDay(at, zone) < endMin) z.toLocalDate().minusDays(1) else z.toLocalDate()
-        return day.atStartOfDay(zone).plusMinutes(startMin.toLong()).toInstant().toEpochMilli()
+        return day.atTime(LocalTime.of(startMin / 60, startMin % 60)).atZone(zone).toInstant().toEpochMilli()
     }
 
     /** End of the window occurrence containing [at] (epoch ms), or null if outside. */
@@ -29,7 +30,7 @@ data class DailyWindow(val startMin: Int, val endMin: Int) {
         if (!contains(at, zone)) return null
         val z = Instant.ofEpochMilli(at).atZone(zone)
         val day = if (startMin > endMin && minuteOfDay(at, zone) >= startMin) z.toLocalDate().plusDays(1) else z.toLocalDate()
-        return day.atStartOfDay(zone).plusMinutes(endMin.toLong()).toInstant().toEpochMilli()
+        return day.atTime(LocalTime.of(endMin / 60, endMin % 60)).atZone(zone).toInstant().toEpochMilli()
     }
 
     companion object {

@@ -6,6 +6,7 @@ import com.earnd.app.data.entity.NagStateEntity
 import com.earnd.app.domain.DailyWindow
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 /** Pure nag cadence: progressive/fixed gaps, max count, weekly-overdue digest, quiet hours. */
@@ -59,7 +60,8 @@ object NagSchedule {
         val w = quietFor(day)
         val end = w.endOf(at, zone) ?: return at
         val endDay = Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
-        return endDay.atStartOfDay().plusMinutes(quietFor(endDay).endMin.toLong()).atZone(zone).toInstant().toEpochMilli()
+        val endMin = quietFor(endDay).endMin
+        return endDay.atTime(LocalTime.of(endMin / 60, endMin % 60)).atZone(zone).toInstant().toEpochMilli()
     }
 
     /** Earliest daily digest time (quiet end) at or after [after], at most one per calendar day. */
@@ -72,7 +74,7 @@ object NagSchedule {
         while (true) {
             val quiet = quietFor(day)
             val slotMin = if (quiet.startMin == quiet.endMin) 9 * 60 else quiet.endMin
-            val slot = day.atStartOfDay(zone).plusMinutes(slotMin.toLong()).toInstant().toEpochMilli()
+            val slot = day.atTime(LocalTime.of(slotMin / 60, slotMin % 60)).atZone(zone).toInstant().toEpochMilli()
             if (slot >= after && (lastDay == null || day.isAfter(lastDay))) return slot
             day = day.plusDays(1)
         }
