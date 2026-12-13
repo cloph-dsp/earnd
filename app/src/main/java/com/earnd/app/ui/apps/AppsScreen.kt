@@ -141,7 +141,7 @@ fun AppsScreen(onBack: () -> Unit) {
                 0 -> AppList(
                     apps, rules, usage, header = stringResource(R.string.apps_header_leisure),
                     toggleChecked = { app ->
-                        if (sl.essentialApps.isEssential(app.pkg) || rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED }) null
+                        if (sl.essentialApps.isEssential(app.pkg) || rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED && !it.isWebsite }) null
                         else rules.any { it.key == app.pkg && it.rule == AppRule.LEISURE && !it.isWebsite }
                     },
                     onToggle = { app, on ->
@@ -177,7 +177,7 @@ fun AppsScreen(onBack: () -> Unit) {
                 else -> AppList(
                     apps, rules, usage, header = stringResource(R.string.apps_header_always_open),
                     toggleChecked = { app ->
-                        val userAllowed = rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED }
+                        val userAllowed = rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED && !it.isWebsite }
                         if (sl.essentialApps.isEssential(app.pkg) && !userAllowed) null
                         else sl.essentialApps.isEssential(app.pkg) || userAllowed
                     },
@@ -190,7 +190,7 @@ fun AppsScreen(onBack: () -> Unit) {
                     },
                     onRemoveRule = removeRule,
                 ) { app, isLeisure, isEssential ->
-                    val userAllowed = rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED }
+                    val userAllowed = rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED && !it.isWebsite }
                     val builtIn = isEssential && !userAllowed
                     Checkbox(isEssential, enabled = !builtIn, onCheckedChange = null)
                     if (isLeisure) Text(stringResource(R.string.apps_leisure_tag), style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary)
@@ -287,6 +287,7 @@ private fun AppList(
         apps.filter { q.isEmpty() || it.label.contains(q, ignoreCase = true) }
             .sortedBy { it.label.lowercase() }
     }
+    val shownOrphans = orphans.filter { val q = query.trim(); q.isEmpty() || it.label.contains(q, ignoreCase = true) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedTextField(
             value = query, onValueChange = { query = it }, singleLine = true,
@@ -323,11 +324,11 @@ private fun AppList(
                 }
                 RowDivider()
             }
-            if (orphans.isNotEmpty()) {
+            if (shownOrphans.isNotEmpty()) {
                 item(key = "orphans_title") {
-                    Text(stringResource(R.string.apps_orphans_title, orphans.size), style = MaterialTheme.typography.titleSmall, color = Earnd.palette.secondary, modifier = Modifier.padding(vertical = 8.dp))
+                    Text(stringResource(R.string.apps_orphans_title, shownOrphans.size), style = MaterialTheme.typography.titleSmall, color = Earnd.palette.secondary, modifier = Modifier.padding(vertical = 8.dp))
                 }
-                items(orphans, key = { "orphan-${it.key}" }) { r ->
+                items(shownOrphans, key = { "orphan-${it.key}" }) { r ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(r.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         TextButton(onClick = { onRemoveRule(r) }) { Text(stringResource(R.string.apps_remove_rule)) }

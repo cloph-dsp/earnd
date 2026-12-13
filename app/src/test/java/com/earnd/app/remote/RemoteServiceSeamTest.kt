@@ -212,6 +212,20 @@ class RemoteServiceSeamTest {
         assertEquals(0, earnTaskRows())
     }
 
+    // Pin 2 control — the same completion with creditBank = true does pay.
+    @Test fun localCompleteControlPaysEarnTask() = runTest {
+        val id = tasksSvc.save(
+            TaskEntity(
+                title = "Water plants", dueEpochDay = today.toEpochDay(), repeatRule = "FREQ=DAILY",
+                rewardMinutes = 20, createdAt = clock.now(),
+            ),
+        )
+
+        tasksSvc.complete(id, creditBank = true)
+
+        assertTrue(earnTaskRows() > 0)
+    }
+
     // Pin 2 control — a non-repeating remote completion returns no next occurrence.
     @Test fun remoteCompleteNonRepeatingReturnsNull() = runTest {
         val id = tasksSvc.save(
