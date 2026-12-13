@@ -20,6 +20,8 @@ import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.today
 import com.earnd.app.domain.TimeBank
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -48,6 +50,15 @@ class FakeFocusDao : FocusDao {
             row = r.copy(state = FocusState.DONE, durationMs = elapsedMs); 1
         } else 0
     }
+}
+
+/** Widens the check-then-put window in start/startTask. */
+class DelayingFocusDao(private val inner: FakeFocusDao) : FocusDao {
+    override fun observe(): Flow<FocusSessionEntity?> = inner.observe()
+    override suspend fun get(): FocusSessionEntity? { val r = inner.get(); delay(10); return r } // stale snapshot held across the delay
+    override suspend fun put(s: FocusSessionEntity) = inner.put(s)
+    override suspend fun finish(startedAt: Long, to: FocusState): Int = inner.finish(startedAt, to)
+    override suspend fun finishStopwatch(startedAt: Long, elapsedMs: Long): Int = inner.finishStopwatch(startedAt, elapsedMs)
 }
 
 class FakeHabitDao : HabitDao {
@@ -230,6 +241,24 @@ class FocusManagerTest {
         habits.throwOnCheckIn = true
         assertFalse(fm.completeIfDue())
         assertEquals(FocusState.DONE, focusDao.get()!!.state)
+    }
+
+    @Test
+    fun concurrentStartsOnlyOneWins() = runTest {
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        val tid = taskDao.upsert(TaskEntity(title = "Write", rewardMinutes = 7, focusMinutes = 20, createdAt = clock.now()))
+        val racing = FocusManager(
+            context = null, dao = DelayingFocusDao(focusDao), habitDao = habitDao, habits = habits,
+            clock = clock, bus = bus, settings = settings, taskDao = taskDao, tasks = tasks,
+        )
+        val a = async { racing.start(hid, 10) }
+        val b = async { racing.startTask(tid, 20) }
+        val results = listOf(a.await(), b.await())
+        assertEquals(1, results.count { it is FocusStart.Started })
+        assertEquals(1, results.count { it is FocusStart.Busy })
+        val winner = results.filterIsInstance<FocusStart.Started>().single().session
+        assertEquals(winner, focusDao.row)
     }
 
     @Test

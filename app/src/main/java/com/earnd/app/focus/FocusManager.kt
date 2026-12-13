@@ -20,6 +20,8 @@ import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.TimedHabit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface FocusStart {
     data class Started(val session: FocusSessionEntity) : FocusStart
@@ -49,13 +51,19 @@ class FocusManager(
     private val taskDao: TaskDao,
     private val tasks: TaskService,
 ) {
+    // Serialises every mutator: a start's check-then-put must not race another start (manager mutex is outer, Tx/settings inside).
+    private val mutex = Mutex()
+
     fun observe(): Flow<FocusSessionEntity?> = dao.observe()
 
     suspend fun running(): FocusSessionEntity? = dao.get()?.takeIf { it.state == FocusState.ACTIVE }
 
     /** Starts [habitId]'s session; [minutes] picks a duration option (required when several are offered). */
-    suspend fun start(habitId: Long, minutes: Int? = null): FocusStart {
-        completeIfDue()
+    suspend fun start(habitId: Long, minutes: Int? = null): FocusStart =
+        mutex.withLock { startLocked(habitId, minutes) }
+
+    private suspend fun startLocked(habitId: Long, minutes: Int? = null): FocusStart {
+        completeIfDueLocked()
         running()?.let { return FocusStart.Busy(it.habitId, it.taskId) }
         val h = habitDao.get(habitId)?.takeIf { !it.archived } ?: return FocusStart.NotTimed
         val s = if (h.stopwatch) {
@@ -78,8 +86,11 @@ class FocusManager(
     }
 
     /** Starts a fixed countdown on [taskId]; finishes pay at most one minute per focused minute, without completing it. */
-    suspend fun startTask(taskId: Long, minutes: Int): FocusStart {
-        completeIfDue()
+    suspend fun startTask(taskId: Long, minutes: Int): FocusStart =
+        mutex.withLock { startTaskLocked(taskId, minutes) }
+
+    private suspend fun startTaskLocked(taskId: Long, minutes: Int): FocusStart {
+        completeIfDueLocked()
         running()?.let { return FocusStart.Busy(it.habitId, it.taskId) }
         val t = taskDao.get(taskId) ?: return FocusStart.NotTimed
         // Task-owned session row: habitId=0 sentinel (habit ids start at 1).
@@ -98,7 +109,9 @@ class FocusManager(
         return FocusStart.Started(s)
     }
     /** Discards the running session: no check-in, no minutes. */
-    suspend fun cancel(): Boolean {
+    suspend fun cancel(): Boolean = mutex.withLock { cancelLocked() }
+
+    private suspend fun cancelLocked(): Boolean {
         val s = running() ?: return false
         if (dao.finish(s.startedAt, FocusState.CANCELLED) == 0) return false
         cancelAlarm()
@@ -116,7 +129,9 @@ class FocusManager(
      * below still drops the minutes (no retry, because [running] ignores DONE) — accepted; paying
      * before claiming would need a claim state to avoid a double payment.
      */
-    suspend fun completeIfDue(): Boolean {
+    suspend fun completeIfDue(): Boolean = mutex.withLock { completeIfDueLocked() }
+
+    private suspend fun completeIfDueLocked(): Boolean {
         val s = running() ?: return false
         if (!FocusMath.isDue(s, clock.now())) return false
         if (dao.finish(s.startedAt, FocusState.DONE) == 0) return false
@@ -147,7 +162,9 @@ class FocusManager(
     }
 
     /** Ends the running stopwatch session (no penalty) and credits it if it reached the minimum. */
-    suspend fun finishStopwatch(): StopwatchResult? {
+    suspend fun finishStopwatch(): StopwatchResult? = mutex.withLock { finishStopwatchLocked() }
+
+    private suspend fun finishStopwatchLocked(): StopwatchResult? {
         val s = running()?.takeIf { it.stopwatch } ?: return null
         val elapsed = (clock.now() - s.startedAt).coerceAtLeast(0L)
         if (dao.finishStopwatch(s.startedAt, elapsed) == 0) return null
@@ -164,8 +181,10 @@ class FocusManager(
     }
 
     /** After boot, app update or process start: finish an overdue session or re-arm its alarm and notification. */
-    suspend fun restore() {
-        if (completeIfDue()) return
+    suspend fun restore() = mutex.withLock { restoreLocked() }
+
+    private suspend fun restoreLocked() {
+        if (completeIfDueLocked()) return
         val s = running() ?: return
         if (!s.stopwatch) armAlarm(FocusMath.endAt(s))
         val fallback = context?.getString(R.string.focus_fallback_name) ?: ""
