@@ -85,11 +85,18 @@ class SettingsWeakeningTest {
         assertFalse("nagCapPerDay up", w(Settings(nagCapPerDay = 5), Settings(nagCapPerDay = 10)))
         assertTrue("nagCapPerDay null->5 suppresses", w(Settings(), Settings(nagCapPerDay = 5)))
         assertFalse("nagCapPerDay 5->null lifts cap", w(Settings(nagCapPerDay = 5), Settings()))
-        assertEquals(35, com.earnd.app.ui.settings.SettingsChanges.WEAKENING_LABELS.size)
-        for (k in listOf("quietStartMin", "quietEndMin", "dayStartWeekdayMin", "dayStartWeekendMin",
-            "laterWeekendStart", "nagCapPerDay")) {
-            assertTrue(k, k in com.earnd.app.ui.settings.SettingsChanges.WEAKENING_LABELS)
-        }
+        // Every weakening field must be named: a 36th or a missing label fails here by name.
+        val expectedKeys = setOf(
+            "hardMode", "blockingEnabled", "allDoneUnlock", "resetPeriod", "rollingExpiryHours",
+            "weekStartsOn", "weakenCooldownMin", "bedtimeEnabled", "bedtimeStartMin", "bedtimeEndMin",
+            "bedtimeGraceMin", "vacationFromDay", "vacationToDay", "defaultTaskRewardMin",
+            "defaultHabitRewardMin", "rewardMode", "photoRequiredDefault", "segmentMode",
+            "morningStartMin", "afternoonStartMin", "eveningStartMin", "unlockCapMin", "borrowCapMin",
+            "reserveMax", "removalPuzzle", "comebackBonus", "wakeGate", "offDayEpochDay",
+            "offDayWeekdays", "quietStartMin", "quietEndMin", "dayStartWeekdayMin",
+            "dayStartWeekendMin", "laterWeekendStart", "nagCapPerDay",
+        )
+        assertEquals(expectedKeys, com.earnd.app.ui.settings.SettingsChanges.WEAKENING_LABELS.keys)
     }
 
     @Test fun rollingExpiryRaiseWhileDailyIsWeakening() {

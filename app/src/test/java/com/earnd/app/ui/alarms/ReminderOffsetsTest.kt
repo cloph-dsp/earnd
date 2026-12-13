@@ -4,6 +4,7 @@ import com.earnd.app.alarms.AlarmTimes
 import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -11,6 +12,7 @@ import org.junit.Test
 
 class ReminderOffsetsTest {
     @Before fun english() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     @Test fun labels() {
         assertEquals("At due time", ReminderOffsets.label(0))

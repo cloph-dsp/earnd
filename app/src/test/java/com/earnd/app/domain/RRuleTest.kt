@@ -4,6 +4,7 @@ import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.data.entity.TaskEntity
 import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,6 +15,7 @@ import java.time.LocalDate
 
 class RRuleTest {
     @Before fun english() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private fun d(y: Int, m: Int, day: Int) = LocalDate.of(y, m, day)
     private fun r(s: String) = RRule.parse(s)

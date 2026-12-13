@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import com.earnd.app.data.Settings
+import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -8,6 +9,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class CountingTest {
     // ---- tapAllowed ----
@@ -78,6 +80,21 @@ class CountingTest {
         val h = tapHabit(times = 3, reward = 7, over = false)
         assertEquals(HabitProgress.dayValue(h, s), HabitProgress.dayCeiling(h, s))
         assertEquals(21, HabitProgress.dayCeiling(h, s))
+    }
+
+    @Test fun checkInRewardCapsOverTargetAtHalfDayValue() {
+        val day = LocalDate.of(2026, 3, 18).toEpochDay()
+        val h = HabitEntity(
+            id = 1, name = "h", iconKey = "x", colorArgb = 0, timesPerDay = 2,
+            anchorEpochDay = day - 30, createdAt = 0, rewardMinutes = 10, overTargetReward = true,
+        )
+        val before = listOf(
+            CheckInEntity(habitId = 1, epochDay = day, at = 1, minutesEarned = 10),
+            CheckInEntity(habitId = 1, epochDay = day, at = 2, minutesEarned = 10),
+            CheckInEntity(habitId = 1, epochDay = day, at = 3, minutesEarned = 3),
+        )
+        // Cap is ceil(2*10/2)=10, 3 already earned beyond target -> 7 left.
+        assertEquals(7, HabitProgress.checkInReward(h, before, HabitProgress.rewardMinutes(h, Settings())))
     }
 
     @Test fun dayCeilingExplicitPerRepricesTheBase() {

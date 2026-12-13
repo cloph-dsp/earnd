@@ -124,6 +124,7 @@ class RemoteDispatcherTest {
     private val b = FakeBackend()
 
     @org.junit.Before fun installStrings() = com.earnd.app.i18n.TestStr.install()
+    @org.junit.After fun uninstallStrings() = com.earnd.app.i18n.TestStr.uninstall()
     private val d = RemoteDispatcher(b)
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
 
@@ -571,7 +572,7 @@ class RemoteDispatcherTest {
 
     private fun atMinute(min: Int) {
         b.nowMs = java.time.LocalDateTime.of(2026, 3, 10, 0, 0).plusMinutes(min.toLong())
-            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            .atZone(java.time.ZoneId.of("Europe/Lisbon")).toInstant().toEpochMilli()
     }
 
     @Test fun quotaMetTimesPerWeekHabitIsNotScheduledToday() = runTest {

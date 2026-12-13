@@ -1,6 +1,7 @@
 package com.earnd.app.alarms
 
 import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -10,6 +11,7 @@ class NagCopyTest {
     private val day = 20_000L
 
     @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     @Test fun variantsRotateAcrossDaysAndCounts() {
         assertNotEquals(NagCopy.pendingLine(day, 0), NagCopy.pendingLine(day + 1, 0))

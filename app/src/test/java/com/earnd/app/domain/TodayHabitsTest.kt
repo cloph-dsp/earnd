@@ -15,6 +15,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -52,21 +55,24 @@ class TodayHabitsTest {
         assertEquals(5, svc.observeToday().first().size)
     }
 
-    @Test fun todayRollsOverAtMidnightInsteadOfFreezing() = runBlocking {
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun todayRollsOverAtMidnightInsteadOfFreezing() = runTest {
         val day = clock.today().toEpochDay()
         clock.set(LocalDateTime.of(2026, 11, 6, 23, 59)) // Friday
         hs.value = listOf(HabitEntity(id = 1, name = "Fri", iconKey = "x", colorArgb = 0, scheduleKind = ScheduleKind.WEEKDAYS,
             weekdayMask = 0b0010000, anchorEpochDay = day, createdAt = clock.now()))
         val settings = SettingsRepository(FakeSettingDao(), clock, ChangeBus())
         val bank = TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus())
-        val svc = HabitService(habitDao, checkInDao, bank, clock, ChangeBus(), settings, dayTickMs = 10)
-        val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()
-        val job = kotlinx.coroutines.GlobalScope.launch(kotlinx.coroutines.Dispatchers.Default) { svc.observeToday().collect { seen += it.size } }
-        kotlinx.coroutines.delay(200)
+        val svc = HabitService(habitDao, checkInDao, bank, clock, ChangeBus(), settings)
+        val seen = mutableListOf<Int>()
+        val job = launch { svc.observeToday().collect { seen += it.size } }
+        runCurrent()
+        assertEquals(listOf(1), seen)
         clock.set(LocalDateTime.of(2026, 11, 7, 0, 1)) // Saturday: Friday-only habit no longer due
-        kotlinx.coroutines.delay(300)
+        advanceTimeBy(31_000) // one day-tick (default 30 s) under virtual time re-reads the date
+        runCurrent()
+        assertEquals(listOf(1, 0), seen)
         job.cancel()
-        assertEquals(listOf(1, 0), seen.toList())
     }
 
     @Test fun observedRollingBalanceMatchesLedger() = runBlocking {

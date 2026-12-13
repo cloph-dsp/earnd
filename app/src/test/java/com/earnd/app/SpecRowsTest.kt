@@ -5,6 +5,7 @@ import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
 import com.earnd.app.ui.settings.specRows
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +14,7 @@ import org.junit.Test
 
 class SpecRowsTest {
     @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private fun rendered(s: Settings, res: Int): String {
         val (id, args) = specRows(s).first { it.first == res }
@@ -29,6 +31,8 @@ class SpecRowsTest {
         assertEquals(8, off.size)
         assertTrue(!off.contains(R.string.settings_spec_credit))
         assertTrue(off.contains(R.string.settings_spec_reserve))
+        // An explicit positive cap shows the row too.
+        assertTrue(specRows(Settings(borrowCapMin = 60)).map { it.first }.contains(R.string.settings_spec_credit))
     }
 
     @Test fun reserveRowDisappearsWhenReserveIsOff() {
@@ -41,13 +45,6 @@ class SpecRowsTest {
         val rows = specRows(Settings(borrowCapMin = 0, reserveMax = 15)).map { it.first }
         assertTrue(!rows.contains(R.string.settings_spec_credit))
         assertTrue(rows.contains(R.string.settings_spec_reserve))
-    }
-
-    @Test fun creditRowAppearsOnlyWhenCreditIsOn() {
-        val off = specRows(Settings(borrowCapMin = 0)).map { it.first }
-        val on = specRows(Settings(borrowCapMin = 60)).map { it.first }
-        assertTrue(!off.contains(R.string.settings_spec_credit))
-        assertTrue(on.contains(R.string.settings_spec_credit))
     }
 
     @Test fun expiryRowFollowsLiveSetting() {

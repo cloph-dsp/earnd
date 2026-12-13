@@ -49,19 +49,22 @@ class FakeLedgerDao : LedgerDao {
         .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now }
         .sortedWith(compareBy({ it.expiresAt }, { it.id }))
     override suspend fun insert(e: LedgerEntryEntity): Long {
-        val id = rows.value.size + 1L
+        val id = (rows.value.maxOfOrNull { it.id } ?: 0L) + 1L
         rows.value = rows.value + e.copy(id = id)
         return id
     }
     override suspend fun forSource(kind: OwnerKind, id: Long) =
         rows.value.filter { it.sourceKind == kind && it.sourceId == id }
+            .sortedWith(compareBy({ it.at }, { it.id }))
     override suspend fun unexpiredLots(now: Long) = rows.value
         .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > now }.sortedWith(compareBy({ it.at }, { it.id }))
     override suspend fun setRemaining(id: Long, remaining: Int) {
         rows.value = rows.value.map { if (it.id == id) it.copy(remaining = remaining) else it }
     }
-    override suspend fun lastSpend() = rows.value.lastOrNull { it.kind == com.earnd.app.data.entity.LedgerKind.SPEND }
-    override fun observeRecent(limit: Int) = rows.map { it.reversed().take(limit) }
+    override suspend fun lastSpend() =
+        rows.value.filter { it.kind == com.earnd.app.data.entity.LedgerKind.SPEND }.maxByOrNull { it.id }
+    override fun observeRecent(limit: Int) =
+        rows.map { it.sortedWith(compareByDescending<LedgerEntryEntity> { it.at }.thenByDescending { it.id }).take(limit) }
     override fun observeSince(since: Long) =
         rows.map { l -> l.filter { it.at >= since }.sortedBy { it.at } }
 }
@@ -76,9 +79,12 @@ class FakeAlarmConfigDao : AlarmConfigDao {
 
 class FakeSessionDao : SessionDao {
     val rows = MutableStateFlow<List<UnlockSessionEntity>>(emptyList())
-    override fun observeActive() = rows.map { l -> l.lastOrNull { it.endedAt == null } }
-    override suspend fun active() = rows.value.lastOrNull { it.endedAt == null }
-    override suspend fun lastWithReason(reason: String) = rows.value.lastOrNull { it.reason == reason }
+    override fun observeActive() =
+        rows.map { l -> l.filter { it.endedAt == null }.maxWithOrNull(compareBy({ it.startedAt }, { it.id })) }
+    override suspend fun active() =
+        rows.value.filter { it.endedAt == null }.maxWithOrNull(compareBy({ it.startedAt }, { it.id }))
+    override suspend fun lastWithReason(reason: String) =
+        rows.value.filter { it.reason == reason }.maxWithOrNull(compareBy({ it.startedAt }, { it.id }))
     override suspend fun countSince(reason: String, since: Long) = rows.value.count { it.reason == reason && it.startedAt >= since }
     override suspend fun insert(s: UnlockSessionEntity): Long {
         val id = rows.value.size + 1L

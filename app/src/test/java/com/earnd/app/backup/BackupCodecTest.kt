@@ -1,6 +1,7 @@
 package com.earnd.app.backup
 
 import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -10,6 +11,7 @@ import org.junit.Test
 
 class BackupCodecTest {
     @Before fun english() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private val sample = BackupData(
         schemaVersion = 7,

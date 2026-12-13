@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import com.earnd.app.data.entity.PuzzleKind
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,6 +13,7 @@ import kotlin.random.Random
 
 class RemovalPuzzleTest {
     @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     @Test fun noneHasNoChallenge() = assertNull(RemovalPuzzle.create(PuzzleKind.NONE))
 

@@ -39,7 +39,10 @@ object TestStr {
         }
     }
 
+    private var prior: Locale? = null
+
     fun install() {
+        if (prior == null) prior = Locale.getDefault()
         Locale.setDefault(Locale.ENGLISH)
         load()
         Str.testResolver = { id, args -> String.format(Locale.ENGLISH, strings.getValue(idToName.getValue(id)), *args) }
@@ -47,5 +50,12 @@ object TestStr {
             val forms = plurals.getValue(idToName.getValue(id))
             String.format(Locale.ENGLISH, forms[if (n == 1) "one" else "other"] ?: forms.getValue("other"), n, *args)
         }
+    }
+
+    fun uninstall() {
+        Locale.setDefault(prior ?: Locale.ENGLISH)
+        prior = null
+        Str.testResolver = null
+        Str.testPluralResolver = null
     }
 }

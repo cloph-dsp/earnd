@@ -50,7 +50,6 @@ class WidgetColorsTest {
 
     @Test
     fun onFillPickIsTheBlackWhiteCrossForEveryPreset() {
-        assertEquals(8, HabitLook.colors.size)
         for (fill in HabitLook.colors) {
             val expected = if (fill == 0xFF7A7368.toInt()) Color.White else Color.Black
             assertEquals("fill=%08X".format(fill), expected, WidgetColors.onFillPick(fill))

@@ -65,38 +65,56 @@ class DelayingFocusDao(private val inner: FakeFocusDao) : FocusDao {
 class FakeHabitDao : HabitDao {
     val rows = mutableMapOf<Long, HabitEntity>()
     private var next = 1L
-    override fun observeActive(): Flow<List<HabitEntity>> = flowOf(rows.values.toList())
+    private val bySort = compareBy<HabitEntity>({ it.sortOrder }, { it.id })
+    override fun observeActive(): Flow<List<HabitEntity>> =
+        flowOf(rows.values.filter { !it.archived }.sortedWith(bySort))
     override suspend fun get(id: Long): HabitEntity? = rows[id]
-    override suspend fun all(): List<HabitEntity> = rows.values.toList()
-    override suspend fun active(): List<HabitEntity> = rows.values.filter { !it.archived }.toList()
+    override suspend fun all(): List<HabitEntity> = rows.values.sortedWith(bySort)
+    override suspend fun active(): List<HabitEntity> = rows.values.filter { !it.archived }.sortedWith(bySort)
     override suspend fun upsert(h: HabitEntity): Long {
         val id = if (h.id == 0L) next++ else h.id
         rows[id] = h.copy(id = id)
         return id
     }
     override suspend fun archive(id: Long) { rows[id] = rows[id]!!.copy(archived = true) }
-    override fun observeArchived(): Flow<List<HabitEntity>> = flowOf(emptyList())
-    override suspend fun unarchive(id: Long) {}
-    override suspend fun setSortOrder(id: Long, sortOrder: Int) {}
-    override suspend fun nextSortOrder(): Int = rows.size
+    override fun observeArchived(): Flow<List<HabitEntity>> =
+        flowOf(rows.values.filter { it.archived }.sortedWith(bySort))
+    override suspend fun unarchive(id: Long) { rows[id]?.let { rows[id] = it.copy(archived = false) } }
+    override suspend fun setSortOrder(id: Long, sortOrder: Int) { rows[id]?.let { rows[id] = it.copy(sortOrder = sortOrder) } }
+    override suspend fun nextSortOrder(): Int = (rows.values.maxOfOrNull { it.sortOrder } ?: -1) + 1
     override suspend fun delete(h: HabitEntity) { rows.remove(h.id) }
 }
 
 class FakeTaskDao : TaskDao {
     val rows = mutableMapOf<Long, TaskEntity>()
     private var next = 1L
-    override fun observeOpen(): Flow<List<TaskEntity>> = flowOf(rows.values.filter { it.completedAt == null && it.parentId == null }.toList())
+    // Mirrors TaskDao SQL: dueEpochDay IS NULL (nulls last), due, dueMinute, sortOrder, id.
+    private val openOrder = compareBy<TaskEntity>(
+        { it.dueEpochDay == null }, { it.dueEpochDay }, { it.dueMinuteOfDay }, { it.sortOrder }, { it.id })
+    private val bySort = compareBy<TaskEntity>({ it.sortOrder }, { it.id })
+    private fun openRows() = rows.values.filter { it.completedAt == null && it.parentId == null }.sortedWith(openOrder)
+    override fun observeOpen(): Flow<List<TaskEntity>> = flowOf(openRows())
     override fun observeCompleted(limit: Int): Flow<List<TaskEntity>> = flowOf(emptyList())
-    override fun observeSubtasks(parentId: Long): Flow<List<TaskEntity>> = flowOf(emptyList())
+    override fun observeSubtasks(parentId: Long): Flow<List<TaskEntity>> =
+        flowOf(rows.values.filter { it.parentId == parentId }.sortedWith(bySort))
     override fun observeSubCounts(): Flow<List<TaskSubCount>> = flowOf(
         rows.values.filter { it.parentId != null }.groupBy { it.parentId!! }
             .map { (id, l) -> TaskSubCount(id, l.size, l.count { it.completedAt != null }) },
     )
-    override suspend fun subtasks(parentId: Long): List<TaskEntity> = emptyList()
+    override suspend fun subtasks(parentId: Long): List<TaskEntity> =
+        rows.values.filter { it.parentId == parentId }.sortedWith(bySort)
     override suspend fun get(id: Long): TaskEntity? = rows[id]
-    override suspend fun open(): List<TaskEntity> = rows.values.filter { it.completedAt == null && it.parentId == null }.toList()
-    override suspend fun openRecurringDueBefore(epochDay: Long): List<TaskEntity> = emptyList()
-    override suspend fun nextOpenInSeries(seriesId: Long, afterDay: Long): TaskEntity? = null
+    override suspend fun open(): List<TaskEntity> = openRows()
+    override suspend fun openRecurringDueBefore(epochDay: Long): List<TaskEntity> = rows.values.filter {
+        it.parentId == null && it.completedAt == null && it.repeatRule != null &&
+            (it.dueEpochDay ?: Long.MAX_VALUE) < epochDay
+    }
+    override suspend fun nextOpenInSeries(seriesId: Long, afterDay: Long): TaskEntity? = rows.values
+        .filter {
+            it.seriesId == seriesId && it.completedAt == null && it.parentId == null &&
+                (it.dueEpochDay ?: Long.MIN_VALUE) > afterDay
+        }
+        .minWithOrNull(compareBy<TaskEntity>({ it.dueEpochDay }, { it.id }))
     override suspend fun upsert(t: TaskEntity): Long {
         val id = if (t.id == 0L) next++ else t.id
         rows[id] = t.copy(id = id)

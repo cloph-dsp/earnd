@@ -26,6 +26,7 @@ import com.earnd.app.ui.stats.showWeekNetsZero
 import com.earnd.app.ui.stats.spentByDay
 import com.earnd.app.ui.stats.spentNet
 import com.earnd.app.ui.stats.statsSince
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,6 +40,7 @@ import java.time.ZoneOffset
 
 class StatsHelpersTest {
     @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private val weekStart = LocalDate.of(2026, 1, 5) // a Monday
     private val days = (0..6).map { weekStart.plusDays(it.toLong()) }

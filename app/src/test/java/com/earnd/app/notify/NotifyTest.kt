@@ -1,6 +1,7 @@
 package com.earnd.app.notify
 
 import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -14,6 +15,7 @@ import java.time.ZoneOffset
 class NotifyTest {
 
     @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private fun ms(t: LocalDateTime, zone: ZoneId = ZoneOffset.UTC) = t.atZone(zone).toInstant().toEpochMilli()
 
