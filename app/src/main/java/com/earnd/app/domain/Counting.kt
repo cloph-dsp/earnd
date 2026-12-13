@@ -102,6 +102,9 @@ object MeterIdle {
     /** [lastTouch] null means the app was only just opened, which is itself the touch. */
     fun counting(now: Long, lastTouch: Long?, passive: Boolean, graceMs: Long = GRACE_MS): Boolean =
         passive || lastTouch == null || now - lastTouch < graceMs
+
+    /** True once at least a second has passed since the idle timer was last armed: re-arming more often just churns it. */
+    fun armDue(lastArm: Long, now: Long): Boolean = now - lastArm >= 1_000L
 }
 
 /** Pure rule for OPEN-1: a bought SPEND pass idling on the table ends (refunding unused minutes); ALL_DONE and counting sessions never end this way. */

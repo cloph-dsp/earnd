@@ -31,6 +31,13 @@ class MeterIdleTest {
         assertTrue(MeterIdle.counting(now, now - 60 * 60_000, passive = true))
     }
 
+    @Test fun armDueAfterOneSecondSinceLastArm() {
+        assertFalse(MeterIdle.armDue(0, 999))
+        assertTrue(MeterIdle.armDue(0, 1_000))
+        assertFalse(MeterIdle.armDue(5_000, 5_999))
+        assertTrue(MeterIdle.armDue(5_000, 6_000))
+    }
+
     @Test fun onlyVideoPlayersArePassive() {
         assertTrue(MeterIdle.passive("com.google.android.youtube"))
         assertTrue(MeterIdle.passive("com.zhiliaoapp.musically"))

@@ -82,6 +82,8 @@ class GuardAccessibilityService : AccessibilityService() {
     private var idleJob: Job? = null
     /** A SPEND session was confirmed at the last recheck: touches re-arm [idleJob] without another DB read. */
     private var idleEndArmed = false
+    /** Monotonic time [idleJob] was last launched; re-arms within a second of it are skipped. Reset by [cancelIdleEnd]. */
+    private var lastIdleArmMs = 0L
     /** Rule key of the leisure target in front (its grant stops running down while it is). */
     private var grantKey: String? = null
     /** A leisure target is in front (counting, or paused by a call). */
@@ -230,8 +232,8 @@ class GuardAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 if (ForegroundRules.isTransientSystemUi(pkg)) return
                 // Opening or switching to an app is itself a touch: a fresh app gets its full grace.
-                lastTouch = elapsedNow()
-                if (pkg != foregroundPkg) { foregroundPkg = pkg; lastUrl = null }
+                // A repeat state change for the app already in front is not a touch and must not reset the idle clock.
+                if (pkg != foregroundPkg) { foregroundPkg = pkg; lastUrl = null; lastTouch = elapsedNow() }
                 if (idleEndArmed) scheduleIdleEnd()
                 if (BrowserUrls.isBrowser(pkg)) lastUrl = BrowserUrls.extract(rootInActiveWindow, pkg)
                 schedule()
@@ -520,9 +522,13 @@ class GuardAccessibilityService : AccessibilityService() {
      * Re-armed on every touch; when it fires it re-verifies idleness and that the session is still SPEND.
      */
     private fun scheduleIdleEnd() {
+        val now = elapsedNow()
+        // Re-arming on every touch within the same second just cancels and relaunches the timer: keep the one running.
+        if (!MeterIdle.armDue(lastIdleArmMs, now)) return
         idleJob?.cancel()
         if (MeterIdle.passive(foregroundPkg)) return
-        val wait = PassIdle.waitMs(lastTouch, elapsedNow(), MeterIdle.GRACE_MS) ?: return
+        val wait = PassIdle.waitMs(lastTouch, now, MeterIdle.GRACE_MS) ?: return
+        lastIdleArmMs = now
         idleJob = scope.launch {
             delay(wait + 50)
             idleJob = null
@@ -535,7 +541,7 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private fun cancelIdleEnd() {
-        idleJob?.cancel(); idleJob = null; idleEndArmed = false
+        idleJob?.cancel(); idleJob = null; idleEndArmed = false; lastIdleArmMs = 0L
     }
 
     private fun startTicker() {
@@ -657,12 +663,15 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     /** Someone typed: the changed view is an editable field, not a read-only label refreshing itself. */
-    private fun isTyping(event: AccessibilityEvent): Boolean =
-        event.source?.let { src ->
+    private fun isTyping(event: AccessibilityEvent): Boolean {
+        // Most text changes are not typing at all; skip the source clone unless the class looks editable.
+        if (event.className?.contains("Edit") != true) return false
+        return event.source?.let { src ->
             val editable = runCatching { src.isEditable }.getOrDefault(false)
             runCatching { src.recycle() }
             editable
         } == true
+    }
 
     private companion object {
         const val DEBOUNCE_MS = 250L
@@ -684,6 +693,8 @@ class GuardAccessibilityService : AccessibilityService() {
         AccessibilityEvent.TYPE_TOUCH_INTERACTION_END,
         AccessibilityEvent.TYPE_GESTURE_DETECTION_START,
         AccessibilityEvent.TYPE_GESTURE_DETECTION_END,
+        AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_START,
+        AccessibilityEvent.TYPE_TOUCH_EXPLORATION_GESTURE_END,
     )
         const val WINDOWS_MS = 1_500L
         const val EXTRA_LOCK_MS = 60_000L
