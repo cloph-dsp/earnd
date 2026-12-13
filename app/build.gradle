@@ -17,8 +17,23 @@ android {
         ndk { abiFilters 'arm64-v8a' }
     }
 
+    signingConfigs {
+        release {
+            // Env-only: never commit a keystore or passwords. Unset env -> unsigned build.
+            if (System.getenv("EARND_STORE_FILE")) {
+                storeFile file(System.getenv("EARND_STORE_FILE"))
+                storePassword System.getenv("EARND_STORE_PASSWORD")
+                keyAlias System.getenv("EARND_KEY_ALIAS")
+                keyPassword System.getenv("EARND_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (System.getenv("EARND_STORE_FILE")) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

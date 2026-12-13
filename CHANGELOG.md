@@ -278,8 +278,6 @@
   the percentage it is, big figures shrink instead of clipping, screen-time
   rows add up to their headline, daily bars explain when they can't match
   the weekly total, and an undo can no longer erase a different task's earn.
-## 0.2.0 — unreleased (2026-12-13)
-
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 

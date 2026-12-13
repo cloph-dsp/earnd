@@ -13,4 +13,9 @@
 # Room entities/DAOs (generated _Impl classes reference them by name).
 -keep class com.earnd.app.data.** { *; }
 
+# Class-name survival audited in cycle 31 (mapping.txt): these were renamed by R8.
+-keep class com.earnd.app.domain.DateFormatPref { *; }
+-keep class com.earnd.app.domain.TimeFormatPref { *; }
+-keep class com.earnd.app.widgets.TasksWidget { <init>(); }
+
 -dontwarn org.jetbrains.annotations.**
