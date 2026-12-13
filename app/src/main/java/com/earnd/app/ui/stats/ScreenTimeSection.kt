@@ -78,7 +78,7 @@ fun ScreenTimeSection() {
     }
     val s = summary ?: return
     SectionTitle(stringResource(R.string.stats_screen_time_today), Modifier.semantics { heading() })
-    Text(stringResource(R.string.stats_on_screen_so_far, formatMinutes(UsageMath.displayedMinutes(s.perApp))), style = MaterialTheme.typography.bodyMedium)
+    Text(stringResource(R.string.stats_on_screen_so_far, formatMinutes(UsageMath.displayedMinutes(s.perApp, TOP_APPS))), style = MaterialTheme.typography.bodyMedium)
     // Nothing recorded yet: the per-app list and the hour chart would be an empty frame under a heading.
     if (s.totalMs <= 0) return
     val top = s.perApp.take(TOP_APPS)

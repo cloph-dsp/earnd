@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.earnd.app.data.SettingsRepository
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Deep links into the app, handled by MainActivity. */
 internal object WidgetLinks {
@@ -31,16 +33,20 @@ internal object WidgetLinks {
 internal object TapNonce {
     private const val WINDOW_MS = 7L * 24 * 3600 * 1000
     private const val COOLDOWN_MS = 2_000L
+    private val mutex = Mutex()
     fun key(habitId: Long, ts: Long) = "tapnonce.$habitId.$ts"
 
-    suspend fun claim(settings: SettingsRepository, habitId: Long, ts: Long, now: Long): Boolean {
-        if (ts <= 0L) return false
-        // rawDays (not pruneRaw): suffixes here are ts millis, not epochDay; pruneRaw never parses them.
-        val rows = settings.rawDays("tapnonce.$habitId.")
-        if (rows.values.any { kotlin.math.abs(now - it) <= COOLDOWN_MS }) return false
-        val first = settings.rawPutIfAbsent(key(habitId, ts), now.toString()) != -1L
-        settings.rawDays("tapnonce.$habitId.").keys.filter { it < now - WINDOW_MS }
-            .forEach { settings.rawDelete(key(habitId, it)) }
-        return first
-    }
+    suspend fun claim(settings: SettingsRepository, habitId: Long, ts: Long, now: Long): Boolean =
+        mutex.withLock {
+            if (ts <= 0L) return@withLock false
+            // rawDays (not pruneRaw): suffixes here are ts millis, not epochDay; pruneRaw never parses them.
+            val rows = settings.rawDays("tapnonce.$habitId.")
+            if (rows.values.any { kotlin.math.abs(now - it) <= COOLDOWN_MS }) return@withLock false
+            val first = settings.rawPutIfAbsent(key(habitId, ts), now.toString()) != -1L
+            // Prune by stored claim time (value), not the ts suffix (key): an ancient ts newly
+            // claimed stores now, so key-pruning would delete it and replay would pay again.
+            settings.rawDays("tapnonce.$habitId.").entries.filter { it.value < now - WINDOW_MS }
+                .forEach { settings.rawDelete(key(habitId, it.key)) }
+            first
+        }
 }

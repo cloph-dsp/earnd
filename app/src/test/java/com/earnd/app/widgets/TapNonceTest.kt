@@ -3,13 +3,28 @@ package com.earnd.app.widgets
 import com.earnd.app.FakeClock
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.SettingDao
+import com.earnd.app.data.entity.SettingEntity
 import com.earnd.app.ui.habits.tapCheckIn
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDateTime
+
+/** Snapshots rows on entry then delays, so two concurrent claims both read the pre-write state. */
+private class SnapshotDelayingSettingDao(private val inner: FakeSettingDao) : SettingDao {
+    override fun observeAll(): Flow<List<SettingEntity>> = inner.observeAll()
+    override suspend fun all(): List<SettingEntity> { val snap = inner.all(); delay(5); return snap }
+    override suspend fun get(key: String) = inner.get(key)
+    override suspend fun put(s: SettingEntity) = inner.put(s)
+    override suspend fun insertIfAbsent(s: SettingEntity) = inner.insertIfAbsent(s)
+    override suspend fun delete(key: String) = inner.delete(key)
+}
 
 /** Tap nonce: one tap intent pays once, the same habit cannot claim twice within 2s; legacy links (ts<=0) never claim; claims prune >7d rows. */
 class TapNonceTest {
@@ -58,6 +73,20 @@ class TapNonceTest {
         val order = mutableListOf<String>()
         assertTrue(tapCheckIn(gateOpen = true, claim = { order += "claim"; true }, pay = { order += "pay" }))
         assertEquals(listOf("claim", "pay"), order)
+    }
+
+    @Test fun ancientClaimThenImmediateReplayRefused() = runTest {
+        val repo = SettingsRepository(FakeSettingDao(), clock)
+        val ancientTs = now - 8L * 24 * 3600 * 1000
+        assertTrue(TapNonce.claim(repo, habitId = 7L, ts = ancientTs, now = now))
+        assertFalse(TapNonce.claim(repo, habitId = 7L, ts = ancientTs, now = now))
+    }
+
+    @Test fun concurrentClaimsExactlyOneTrue() = runTest {
+        val repo = SettingsRepository(SnapshotDelayingSettingDao(FakeSettingDao()), clock)
+        val a = async { TapNonce.claim(repo, habitId = 7L, ts = now, now = now) }
+        val b = async { TapNonce.claim(repo, habitId = 7L, ts = now + 1, now = now) }
+        assertEquals(1, listOf(a.await(), b.await()).count { it })
     }
 
     @Test fun claimPrunesSeededOldKey() = runTest {

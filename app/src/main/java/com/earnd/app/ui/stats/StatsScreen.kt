@@ -296,16 +296,17 @@ fun StatsScreen() {
         value = runCatching {
             sl.db.checkInDao().between(days.first().minusDays(1).toEpochDay(), today.toEpochDay())
                 .filter { it.at >= windowStartMs && it.at < tomorrowStartMs }
-        }.getOrElse { Log.e("Earnd", "week check-ins failed", it); emptyList() }
+        }.getOrElse { Log.e("Earnd", "week check-ins failed", it); null }
     }
     val checkIns = checkInsByDay(weekCheckIns.orEmpty(), days, sl.clock::localDate)
     val habitNames by produceState<Map<Long, String>?>(null, ledger?.size) {
         value = runCatching { sl.db.habitDao().all().associate { it.id to it.name } }
-            .getOrElse { Log.e("Earnd", "habit names failed", it); emptyMap() }
+            .getOrElse { Log.e("Earnd", "habit names failed", it); null }
     }
-    val allDone by produceState(0, ledger?.size) {
+    // Null until loaded (and on failure): share/exceptions must not show a false 0 while loading.
+    val allDone by produceState<Int?>(null, ledger?.size) {
         value = runCatching { sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first())) }
-            .getOrElse { Log.e("Earnd", "all-done count failed", it); 0 }
+            .getOrElse { Log.e("Earnd", "all-done count failed", it); null }
     }
     val regularity by produceState<Regularity.Summary?>(null, ledger?.size, settings?.wakeStartedAt) {
         value = runCatching { Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today) }
@@ -338,6 +339,8 @@ fun StatsScreen() {
     val ledgerLoaded = ledger != null
     val paidByLoaded = ledgerLoaded && habitNames != null && weekCheckIns != null
     val doneLoaded = weekCheckIns != null && completed != null && rawUses != null
+    val allDoneLoaded = allDone != null
+    val allDoneCount = allDone ?: 0
     val showPaidBy = paidHabits.isNotEmpty() || paid.habits > 0 || paidTasks > 0 || paidComeback > 0 || borrowed > 0 || paidLump > 0
     val deletedHabitMin = (paid.habits - byHabit.sumOf { it.second }).coerceAtLeast(0)
     // Borrowed is on the same scale as the rest: it is a component of what paid for the week.
@@ -346,7 +349,7 @@ fun StatsScreen() {
     val weekEmpty = showWeekEmpty(earned, spent, borrowed, earnedPerDay, spentPerDay)
     val weekBarsDiverge = showWeekBarsDiverge(earned, spent, earnedPerDay, spentPerDay)
     val vacationDays = settings?.let { s -> days.count { s.onVacation(it.toEpochDay()) } } ?: 0
-    val exceptions = exceptionsRes(allDone, vacationDays)
+    val exceptions = exceptionsRes(allDoneCount, vacationDays)
     val context = LocalContext.current
 
     val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
@@ -412,7 +415,7 @@ fun StatsScreen() {
             // Only the components that happened: "0 vacation days" is noise, and "1 all-done
             // unlocks" needs the plural it never had.
             val parts = buildList {
-                if (allDone > 0) add(pluralStringResource(R.plurals.stats_exceptions_unlocks, allDone, allDone))
+                if (allDoneCount > 0) add(pluralStringResource(R.plurals.stats_exceptions_unlocks, allDoneCount, allDoneCount))
                 if (vacationDays > 0) add(pluralStringResource(R.plurals.stats_exceptions_vacation, vacationDays, vacationDays))
             }
             Text(
@@ -428,12 +431,12 @@ fun StatsScreen() {
             stringResource(R.string.stats_share_expired) to expiredUnused,
             stringResource(R.string.stats_paid_borrowed) to borrowed,
             stringResource(R.string.stats_paid_comeback) to paidComeback,
-            stringResource(R.string.stats_share_all_done) to allDone,
+            stringResource(R.string.stats_share_all_done) to allDoneCount,
             stringResource(R.string.stats_share_vacation) to vacationDays,
             stringResource(R.string.stats_row_check_ins) to checkIns.values.sum(),
             stringResource(R.string.stats_row_tasks) to tasksByDay.values.sum(),
         )
-        if (ledgerLoaded && weekCheckIns != null && completed != null) {
+        if (settings != null && allDoneLoaded && ledgerLoaded && weekCheckIns != null && completed != null) {
             TextButton(onClick = {
                 val send = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"

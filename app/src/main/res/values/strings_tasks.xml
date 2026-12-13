@@ -101,7 +101,6 @@
     <string name="stats_allow_usage_access">Allow usage access</string>
     <string name="stats_on_screen_so_far">%1$s on screen so far.</string>
     <string name="stats_by_hour">By hour</string>
-    <string name="stats_hour_empty">No screen time recorded by hour yet.</string>
     <string name="stats_by_hour_desc">By hour: most screen time at %1$s (%2$s); %3$s in total.</string>
     <string name="stats_by_hour_desc_total">By hour: %1$s in total.</string>
     <string name="stats_more_apps">%1$d more apps</string>

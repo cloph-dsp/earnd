@@ -77,7 +77,8 @@ class WidgetUpdateWorker(context: Context, params: WorkerParameters) : Coroutine
     override suspend fun doWork(): Result {
         // Closes an expired session so the lock state flips.
         ServiceLocator.timeBank.activeSession(ServiceLocator.clock.now())
-        ServiceLocator.taskService.rollForward(ServiceLocator.clock.today())
+        runCatching { ServiceLocator.taskService.rollForward(ServiceLocator.clock.today()) }
+            .onFailure { Log.e("Earnd", "rollForward failed", it) }
         WidgetRefresher.updateAll(applicationContext)
         return Result.success()
     }
