@@ -129,6 +129,29 @@ class StatsHelpersTest {
         assertEquals(30, lumpOnly.lump)
     }
 
+    @Test fun paidByWeekComebackUndoDoesNotDragHabits() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val paid = paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 50, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.COMEBACK, 10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.UNDO, -60, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 8),
+        ), days, ::dayOf)
+        assertEquals(30, paid.habits)
+        assertEquals(0, paid.comeback)
+    }
+
+    @Test fun paidByWeekComebackPartialUndoAttributesToComebackFirst() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val paid = paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 50, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.COMEBACK, 10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        ), days, ::dayOf)
+        assertEquals(50, paid.habits)
+        assertEquals(0, paid.comeback)
+    }
+
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {
         assertEquals(0, exceptionsRes(0, 0))
         assertEquals(2, exceptionsRes(2, 0))

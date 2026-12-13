@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import android.os.SystemClock
+import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.i18n.Str
 import kotlinx.coroutines.sync.Mutex
@@ -155,6 +156,7 @@ class MeterEngine(
         if (taken > 0) {
             balance = (balance - taken).coerceAtLeast(0)
             runCatching { record(a.key, wallNow(), taken, raw) }
+                .onFailure { Log.e("Earnd", "Meter record failed", it) }
         }
         return taken
     }
