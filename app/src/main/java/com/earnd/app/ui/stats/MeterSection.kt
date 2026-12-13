@@ -49,10 +49,17 @@ fun MeterSection(days: Int = 7) {
         val name = labels[u.appKey]?.takeIf { it.isNotBlank() && it != u.appKey } ?: UsageReport.label(context, u.appKey)
         Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 Num(formatMinutes(u.minutes))
             }
             Box(Modifier.padding(top = 3.dp).fillMaxWidth(u.minutes.toFloat() / max).height(3.dp).background(p.secondary, RectangleShape))
+        }
+    }
+    val tail = totals.drop(8)
+    if (tail.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.stats_more_apps, tail.size), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Num(formatMinutes(tail.sumOf { it.minutes }))
         }
     }
 }

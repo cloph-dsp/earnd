@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.earnd.app.domain.DateTimeFormats
+import java.text.NumberFormat
+import java.util.Locale
 
 /**
  * Compose-observable mirror of [DateTimeFormats.current]: reading it during composition
@@ -24,6 +26,10 @@ fun formatMinutes(min: Int): String = when {
     min % 60 == 0 -> "${min / 60} h"
     else -> "${min / 60} h ${min % 60} min"
 }
+
+/** Wide-column counts only: under a thousand stays bare, above groups by locale. */
+fun formatCount(n: Int): String =
+    if (n in -999..999) n.toString() else NumberFormat.getIntegerInstance(Locale.getDefault()).format(n)
 
 /** Minute of day in the user's time format (24h "07:30" or 12h "7:30 AM"). */
 fun formatMinuteOfDay(min: Int): String = UiFormats.value.formatTime(min)
