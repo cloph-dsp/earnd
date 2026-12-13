@@ -35,7 +35,8 @@ fun MeterSection(days: Int = 7) {
     val sl = ServiceLocator
     val context = LocalContext.current
     val since = remember { sl.clock.startOfDay(sl.clock.today().minusDays(days - 1L)) }
-    val totals by remember { sl.db.meterUseDao().observeTotals(since) }.collectAsState(initial = emptyList())
+    val until = remember { sl.clock.startOfDay(sl.clock.today().plusDays(1)) }
+    val totals by remember { sl.db.meterUseDao().observeTotals(since, until) }.collectAsState(initial = emptyList())
     val labels by produceState(emptyMap<String, String>()) { value = sl.db.appRuleDao().all().associate { it.key to it.label } }
     SectionTitle(stringResource(R.string.stats_meter_title))
     if (totals.isEmpty()) {

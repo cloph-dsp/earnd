@@ -68,10 +68,11 @@ class NotifyReceiver : BroadcastReceiver() {
         val lines = todayLines() ?: return
         val clock = ServiceLocator.clock
         val since = clock.startOfDay(clock.today())
+        val until = clock.startOfDay(clock.today().plusDays(1))
         val today = ServiceLocator.db.ledgerDao().observeSince(since).first()
-        val used = usedMinutes(today, since)
-        val earned = earnedMinutes(today, since)
-        val raw = (ServiceLocator.db.meterUseDao().sumRawSince(since) / 60_000).toInt()
+        val used = usedMinutes(today, since, until)
+        val earned = earnedMinutes(today, since, until)
+        val raw = (ServiceLocator.db.meterUseDao().sumRawSince(since, until) / 60_000).toInt()
         val msg = NotifyText.report(lines, used, earned, raw) ?: return
         post(context, NotifyChannels.REPORT, NotifyChannels.ID_REPORT, msg)
     }
@@ -119,11 +120,11 @@ class NotifyReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO)
 
-        /** A session spend and metered app use both count as leisure time. */
-        internal fun usedMinutes(entries: List<LedgerEntryEntity>, since: Long): Int =
-            -entries.filter { it.at >= since && (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER) }.sumOf { it.minutes }
+        /** A session spend and metered app use both count as leisure time; ADJUST refunds net against them. */
+        internal fun usedMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
+            (-entries.filter { it.at >= since && it.at < until && (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) }.sumOf { it.minutes }).coerceAtLeast(0)
 
-        internal fun earnedMinutes(entries: List<LedgerEntryEntity>, since: Long): Int =
-            entries.filter { it.at >= since && it.kind in EARN_KINDS }.sumOf { it.minutes }
+        internal fun earnedMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
+            entries.filter { it.at >= since && it.at < until && it.kind in EARN_KINDS }.sumOf { it.minutes }
     }
 }

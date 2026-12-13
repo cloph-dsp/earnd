@@ -35,4 +35,33 @@ class NotifyLedgerTest {
         )
         assertEquals(27, NotifyReceiver.earnedMinutes(rows, since))
     }
+
+    @Test
+    fun usedNetsAdjustRefund() {
+        val rows = listOf(
+            entry(since + 1, LedgerKind.SPEND, -60),
+            entry(since + 2, LedgerKind.ADJUST, 59),
+        )
+        assertEquals(1, NotifyReceiver.usedMinutes(rows, since))
+    }
+
+    @Test
+    fun usedNeverNegativeOnRefundOnlyDay() {
+        val rows = listOf(entry(since + 1, LedgerKind.ADJUST, 59))
+        assertEquals(0, NotifyReceiver.usedMinutes(rows, since))
+    }
+
+    @Test
+    fun usedAndEarnedExcludeFutureRows() {
+        val until = since + 100
+        val rows = listOf(
+            entry(since + 1, LedgerKind.SPEND, -10),
+            entry(until, LedgerKind.SPEND, -99),
+            entry(until + 50, LedgerKind.SPEND, -99),
+            entry(since + 2, LedgerKind.EARN_HABIT, 20),
+            entry(until, LedgerKind.EARN_HABIT, 50),
+        )
+        assertEquals(10, NotifyReceiver.usedMinutes(rows, since, until))
+        assertEquals(20, NotifyReceiver.earnedMinutes(rows, since, until))
+    }
 }

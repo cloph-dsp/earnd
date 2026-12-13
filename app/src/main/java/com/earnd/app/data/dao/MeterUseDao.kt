@@ -15,14 +15,14 @@ interface MeterUseDao {
     @Insert
     suspend fun insert(e: MeterUseEntity)
 
-    @Query("SELECT appKey, SUM(minutes) AS minutes, SUM(rawMs) AS rawMs FROM meter_use WHERE at >= :since GROUP BY appKey ORDER BY minutes DESC")
-    fun observeTotals(since: Long): Flow<List<AppUse>>
+    @Query("SELECT appKey, SUM(minutes) AS minutes, SUM(rawMs) AS rawMs FROM meter_use WHERE at >= :since AND at < :until GROUP BY appKey ORDER BY minutes DESC")
+    fun observeTotals(since: Long, until: Long = Long.MAX_VALUE): Flow<List<AppUse>>
 
-    @Query("SELECT COALESCE(SUM(rawMs), 0) FROM meter_use WHERE at >= :since")
-    suspend fun sumRawSince(since: Long): Long
+    @Query("SELECT COALESCE(SUM(rawMs), 0) FROM meter_use WHERE at >= :since AND at < :until")
+    suspend fun sumRawSince(since: Long, until: Long = Long.MAX_VALUE): Long
 
-    @Query("SELECT at, rawMs FROM meter_use WHERE at >= :since")
-    fun observeRawSince(since: Long): Flow<List<RawUse>>
+    @Query("SELECT at, rawMs FROM meter_use WHERE at >= :since AND at < :until")
+    fun observeRawSince(since: Long, until: Long = Long.MAX_VALUE): Flow<List<RawUse>>
 
     @Query("DELETE FROM meter_use WHERE at < :before")
     suspend fun prune(before: Long)
