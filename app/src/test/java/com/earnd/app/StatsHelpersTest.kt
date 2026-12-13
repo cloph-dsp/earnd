@@ -102,6 +102,33 @@ class StatsHelpersTest {
         ), days, ::dayOf).lump)
     }
 
+    @Test fun paidByWeekCountsOrphanHabitEarnInHabits() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        // Source id 999 is a check-in whose habit no longer exists: the ledger-only total still counts it.
+        assertEquals(45, paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 45, sourceKind = OwnerKind.HABIT, sourceId = 999),
+        ), days, ::dayOf).habits)
+        // Last week's orphan earn is out of this week.
+        assertEquals(0, paidByWeek(listOf(
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 45, sourceKind = OwnerKind.HABIT, sourceId = 999),
+        ), days, ::dayOf).habits)
+    }
+
+    @Test fun paidByWeekHabitsNetsUndoAndExcludesLump() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        assertEquals(30, paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 45, sourceKind = OwnerKind.HABIT, sourceId = 999),
+            row(monday, LedgerKind.UNDO, -15, sourceKind = OwnerKind.HABIT, sourceId = 999),
+        ), days, ::dayOf).habits)
+        // Negative pseudo-source rows are the lump, never habit minutes.
+        val lumpOnly = paidByWeek(listOf(
+            row(monday, LedgerKind.EARN_HABIT, 40, sourceKind = OwnerKind.HABIT, sourceId = -6),
+            row(monday, LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = -6),
+        ), days, ::dayOf)
+        assertEquals(0, lumpOnly.habits)
+        assertEquals(30, lumpOnly.lump)
+    }
+
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {
         assertEquals(0, exceptionsRes(0, 0))
         assertEquals(2, exceptionsRes(2, 0))

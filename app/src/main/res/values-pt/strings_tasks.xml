@@ -66,6 +66,7 @@
     <string name="stats_paid_alldone">Dias completos</string>
     <string name="stats_paid_borrowed">Emprestado</string>
     <string name="stats_paid_other">Outros hábitos</string>
+    <string name="stats_paid_deleted">Hábitos apagados</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expiraram sem uso esta semana</string>
     <plurals name="stats_exceptions_unlocks">

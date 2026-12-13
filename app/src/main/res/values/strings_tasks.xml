@@ -66,6 +66,7 @@
     <string name="stats_paid_alldone">All-done days</string>
     <string name="stats_paid_borrowed">Borrowed</string>
     <string name="stats_paid_other">Other habits</string>
+    <string name="stats_paid_deleted">Deleted habits</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expired unused this week</string>
     <plurals name="stats_exceptions_unlocks">
