@@ -17,6 +17,12 @@ class PhotoStore(context: Context) {
 
     fun delete(fileName: String?): Boolean = !fileName.isNullOrBlank() && path(fileName).delete()
 
+    /** Deletes every file, keeps [dir]: the next capture would write into a missing folder. */
+    fun clear() { dir.listFiles().orEmpty().forEach { it.delete() } }
+
+    /** Deletes every file whose name is not in [keep] (restore replaces the whole table of names). */
+    fun sweep(keep: Set<String>) { dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() } }
+
     companion object {
         const val DIR = "photos"
     }

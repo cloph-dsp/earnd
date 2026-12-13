@@ -11,8 +11,10 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.EarndDatabase
 import com.earnd.app.domain.ChangeKind
 import com.earnd.app.i18n.Str
+import com.earnd.app.remote.RemoteSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.OutputStream
 
 /** Reads and writes whole-database backups through Storage Access Framework URIs. */
@@ -70,20 +72,32 @@ class BackupStore(private val db: EarndDatabase) {
         refuseInHardMode()
         val known = columns()
         BackupCodec.validate(data, sql.version, known)?.let { throw BackupFormatException(it) }
+        // The wipe below takes the row this reads; a backup must not re-open the adb surface.
+        val remoteOn = RemoteSettings.isEnabled(ServiceLocator.settings)
+        // CONFLICT_ABORT, not REPLACE: a duplicate key must fail the import. The throw rolls the
+        // whole transaction back, so a partial file can never leave the previous database wiped.
         db.runInTransaction {
             known.keys.forEach { sql.delete(it, null, null) }
             // Parents first, so the FK never sees a child before its parent; a table absent from
             // the backup inserts nothing.
             BackupCodec.insertOrder(known.keys).forEach { t ->
-                data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_REPLACE, values(r)) }
+                data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_ABORT, values(r)) }
             }
         }
+        if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false)
+        ServiceLocator.photoStore.sweep(restoredPhotoNames())
         announce()
     }
+
+    /** Restored rows still point at these files (CheckInEntity stores a bare name). */
+    private fun restoredPhotoNames(): Set<String> =
+        sql.query("SELECT photoPath FROM habit_checkin WHERE photoPath IS NOT NULL AND photoPath <> ''")
+            .use { c -> buildSet { while (c.moveToNext()) add(File(c.getString(0)).name) } }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         refuseInHardMode()
         db.clearAllTables()
+        ServiceLocator.photoStore.clear()
         announce()
     }
 
