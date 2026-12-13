@@ -203,6 +203,15 @@
   and section counts, and completing a task offers undo; four latent holes from the previous
   cycle's review are closed at their seams.
 
+### Cycle 25 fixes (2026-12-13)
+- Today and Tasks rows promise only what is still payable (no gross flash while the ledger
+  loads, no stale figure after a focus session), the hero numeral clears the landscape fold,
+  the reserve line says it is already in the balance above, and habit rows announce their
+  name as one TalkBack stop with double-tap protection on every confirm path.
+- The remote surface tells due truth (quota-met habits report done, not indefinitely owed),
+  cannot loosen the current segment out from under the gate, detects stale-copy writes as
+  conflicts, exposes queued weakenings before they land, and classifies the last loosening
+  settings as weakenings; arm failures log and the nag-history key has a single home.
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
