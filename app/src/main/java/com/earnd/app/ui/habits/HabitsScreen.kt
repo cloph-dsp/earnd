@@ -176,7 +176,8 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             }
             val list = rows
             if (list != null && list.isEmpty()) item {
-                Text(stringResource(R.string.habits_empty), style = MaterialTheme.typography.bodyMedium,
+                Text(stringResource(if (archived.isNotEmpty()) R.string.habits_empty_archived else R.string.habits_empty),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = p.muted, modifier = Modifier.padding(vertical = 16.dp))
             }
             if (reorder) {
@@ -189,6 +190,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             } else {
                 items(list.orEmpty(), key = { "h${it.first.habit.id}" }) { (d, due) ->
                     HabitOverviewRow(d, due, streaks[d.habit.id] ?: 0, actives[d.habit.id] ?: 0, host = snackbar, onOpen = { onOpenHabit(d.habit.id) },
+                        rewardPreview = HabitRules.nextRewardOfDay(d, settings, list.orEmpty().map { it.first }), checkInFlight = checkInFlight,
                         onCheck = { doCheck(d) }, onUndo = { doUndo(d) })
                     RowDivider()
                 }
@@ -207,22 +209,28 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     askAmount?.let { h ->
         AmountDialog(h, loggedAmount = com.earnd.app.domain.HabitProgress.quantity(todays.filter { it.habitId == h.id }), onDismiss = { askAmount = null }) { amount ->
             askAmount = null
-            launchUi(snackbar, checkInFailed) { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) }
+            checkInFlight = true
+            launchUi(snackbar, checkInFailed) {
+                try { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) } finally { checkInFlight = false }
+            }
         }
     }
     askDuration?.let { h ->
         DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
             askDuration = null
+            checkInFlight = true
             launchUi(snackbar, checkInFailed) {
-                val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward)
-                announce(r, h.reminderMessage)
+                try {
+                    val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward)
+                    announce(r, h.reminderMessage)
+                } finally { checkInFlight = false }
             }
         }
     }
 }
 
 @Composable
-private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays: Int, host: SnackbarHostState, onOpen: () -> Unit, onCheck: () -> Unit, onUndo: () -> Unit) {
+private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays: Int, host: SnackbarHostState, onOpen: () -> Unit, rewardPreview: Int, checkInFlight: Boolean, onCheck: () -> Unit, onUndo: () -> Unit) {
     val settings by androidx.compose.runtime.remember { com.earnd.app.ServiceLocator.settings.settings }
         .collectAsState(initial = com.earnd.app.data.Settings())
     val h = d.habit
@@ -234,6 +242,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
             checked = d.complete,
             onCheckedChange = { if (!d.complete) onCheck() else onUndo() },
             reward = true,
+            enabled = !checkInFlight,
             modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = h.name },
         ) else Spacer(Modifier.size(48.dp).offset(x = (-17).dp))
         Column(Modifier.weight(1f).offset(x = (-17).dp).padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
@@ -247,13 +256,16 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
                 else Column {
                     val schedule = HabitRules.scheduleSummary(h)
                     val focusOptions = com.earnd.app.domain.TimedHabit.options(h, settings)
+                    // Kind tags as meta suffixes. Photo only where doCheck actually routes to the camera.
+                    val bonusTag = if (h.bonus) stringResource(R.string.habits_bonus_tag) else null
+                    val photoTag = if (HabitRules.needsPhoto(h, settings) && focusOptions.isEmpty() && !h.stopwatch) stringResource(R.string.habits_row_photo) else null
                     Text(
                         when {
                             h.stopwatch -> stringResource(R.string.habits_row_stopwatch, schedule)
                             focusOptions.isNotEmpty() ->
                                 stringResource(R.string.habits_row_focus, schedule, focusOptions.joinToString("/") { "${it.minutes}" })
                             else -> schedule
-                        },
+                        } + listOfNotNull(bonusTag, photoTag).joinToString("") { " · $it" },
                         style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2,
                     )
                     if (!d.complete && d.comebackMissed > 0) com.earnd.app.ui.theme.Num(
@@ -269,9 +281,13 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
                 }, modifier = Modifier.padding(top = 4.dp))
             }
         }
+        // Complete but overflow still pays: the tick only undoes, so Add is the way to earn the rest (Today parity).
+        if (d.complete && rewardPreview > 0 && !com.earnd.app.domain.HabitProgress.isQuantity(h)) IconButton(onClick = onCheck, enabled = !checkInFlight) {
+            Icon(Icons.Outlined.Add, stringResource(R.string.home_check_in_again), tint = p.secondary)
+        }
         // Partway through a multi-check-in habit (6 of 10): the tick adds one, this takes the last one back.
         // Timed rows drop it (as on Today): the checkbox starts/adds, and detail keeps the take-back.
-        if (d.done > 0 && !d.complete && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = onUndo) {
+        if (d.done > 0 && !d.complete && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = onUndo, enabled = !checkInFlight) {
             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 64.dp)) {
@@ -284,6 +300,8 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
             }
             // The tick already says "done"; repeating it in amber made the status louder than the habit name.
             Num(today, color = if (due && !d.complete) p.secondary else p.muted, maxLines = 1)
+            // What the next tap pays (comeback excluded by the helper's contract; the snackbar carries the true total).
+            if (rewardPreview > 0) Num("+$rewardPreview", color = p.amber, maxLines = 1)
             val small = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp)
             if (streak > 0) Num(stringResource(R.string.habits_streak_short, streak), color = p.muted, style = small, maxLines = 1)
             else if (activeDays > 0) Num(stringResource(R.string.habits_active_short, activeDays), color = p.muted, style = small, maxLines = 1)

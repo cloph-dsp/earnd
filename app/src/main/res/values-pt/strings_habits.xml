@@ -16,12 +16,14 @@
     <!-- Habits list -->
     <string name="habits_reorder">Reordenar hábitos</string>
     <string name="habits_empty">Ainda sem hábitos. Adicionar um para começar a ganhar tempo de ecrã.</string>
+    <string name="habits_empty_archived">Sem hábitos ativos. Adicione um ou restaure um abaixo.</string>
     <string name="habits_move_up">Mover para cima</string>
     <string name="habits_move_down">Mover para baixo</string>
     <string name="habits_archived">Arquivados</string>
     <string name="habits_row_stopwatch">%1$s · cronómetro</string>
     <string name="habits_row_focus">%1$s · %2$s min de foco</string>
     <string name="habits_row_comeback">%1$s boas-vindas</string>
+    <string name="habits_row_photo">foto</string>
     <string name="habits_today_done">feito</string>
     <string name="habits_today_rest">descanso</string>
     <string name="habits_amount_logged">Registado até agora: %1$s de %2$s %3$s</string>

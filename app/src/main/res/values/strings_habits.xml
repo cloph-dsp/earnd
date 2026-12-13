@@ -16,12 +16,14 @@
     <!-- Habits list -->
     <string name="habits_reorder">Reorder habits</string>
     <string name="habits_empty">No habits yet. Add one to start earning screen time.</string>
+    <string name="habits_empty_archived">No active habits. Add one, or restore one below.</string>
     <string name="habits_move_up">Move up</string>
     <string name="habits_move_down">Move down</string>
     <string name="habits_archived">Archived</string>
     <string name="habits_row_stopwatch">%1$s · stopwatch</string>
     <string name="habits_row_focus">%1$s · %2$s min focus</string>
     <string name="habits_row_comeback">%1$s welcome back</string>
+    <string name="habits_row_photo">photo</string>
     <string name="habits_today_done">done</string>
     <string name="habits_today_rest">rest</string>
     <string name="habits_amount_logged">Logged so far: %1$s of %2$s %3$s</string>
