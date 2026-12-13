@@ -162,9 +162,10 @@ class BackupStore(private val db: EarndDatabase) {
     private suspend fun announce() {
         val restored = ServiceLocator.settings.rawGet("meter.carry")
         // Imported snapshot must not resume on this device; carry above is re-put below.
+        // Invalidate first so a racing persistLocked no-ops instead of re-writing a snapshot the delete misses.
+        ServiceLocator.meterEngine.invalidateCarry()
         runCatching { ServiceLocator.settings.rawDelete("meter.state") }
             .onFailure { android.util.Log.e("Earnd", "Restore: meter snapshot delete failed", it) }
-        ServiceLocator.meterEngine.invalidateCarry()
         if (restored != null) ServiceLocator.settings.rawPut("meter.carry", restored)
         runCatching {
             val today = ServiceLocator.clock.today()

@@ -110,6 +110,7 @@ class BackupCodecTest {
         "alarm_config" to setOf("ownerKind", "style", "nagMode"),
         "app_rule" to setOf("rule"),
         "focus_session" to setOf("state"),
+        "nag_state" to setOf("ownerKind"),
     )
 
     private fun guardData(tables: Map<String, List<Map<String, Any?>>>) = BackupData(7, 0L, tables)
@@ -141,7 +142,7 @@ class BackupCodecTest {
             "habit" to "scheduleKind", "habit" to "segment", "habit" to "checkInMode",
             "task" to "priority",
             "alarm_config" to "ownerKind", "alarm_config" to "style", "alarm_config" to "nagMode",
-            "app_rule" to "rule", "focus_session" to "state",
+            "app_rule" to "rule", "focus_session" to "state", "nag_state" to "ownerKind",
         )
         bogus.forEach { (table, column) ->
             val msg = BackupCodec.validate(
@@ -178,8 +179,14 @@ class BackupCodecTest {
                 "alarm_config" to listOf(mapOf("ownerKind" to "HABIT", "style" to "FULL_SCREEN", "nagMode" to "FIXED")),
                 "app_rule" to listOf(mapOf("rule" to "LEISURE")),
                 "focus_session" to listOf(mapOf("state" to "ACTIVE")),
+                "nag_state" to listOf(mapOf("ownerKind" to "TASK"), mapOf("ownerKind" to "HABIT")),
             ),
         )
         assertNull(BackupCodec.validate(allValid, 7, guardColumns))
+        // nag_state: null and missing ownerKind pass (older-schema rows).
+        assertNull(BackupCodec.validate(
+            guardData(mapOf("nag_state" to listOf(mapOf<String, Any?>("ownerKind" to null)))), 7, guardColumns))
+        assertNull(BackupCodec.validate(
+            guardData(mapOf("nag_state" to listOf(emptyMap<String, Any?>()))), 7, guardColumns))
     }
 }

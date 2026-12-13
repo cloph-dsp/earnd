@@ -58,6 +58,7 @@ object BackupCodec {
         ),
         "app_rule" to mapOf("rule" to AppRule.entries.map { it.name }.toSet()),
         "focus_session" to mapOf("state" to FocusState.entries.map { it.name }.toSet()),
+        "nag_state" to mapOf("ownerKind" to OwnerKind.entries.map { it.name }.toSet()),
     )
 
     /**

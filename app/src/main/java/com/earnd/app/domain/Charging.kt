@@ -137,6 +137,8 @@ class MeterEngine(
                     n[4]!!.coerceAtLeast(0), n[5]!!.coerceAtLeast(0),
                 )
             }
+            // A mostly-numeric 8+-field row must not fall through to the legacy reinterpretation.
+            if (n.count { it != null } >= 4) return null
         }
         if (p.size >= 5) {
             val n = p.takeLast(4).map { it.toLongOrNull() }

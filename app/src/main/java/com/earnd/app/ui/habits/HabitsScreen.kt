@@ -258,7 +258,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
                     val focusOptions = com.earnd.app.domain.TimedHabit.options(h, settings)
                     // Kind tags as meta suffixes. Photo only where doCheck actually routes to the camera.
                     val bonusTag = if (h.bonus) stringResource(R.string.habits_bonus_tag) else null
-                    val photoTag = if (HabitRules.needsPhoto(h, settings) && focusOptions.isEmpty() && !h.stopwatch) stringResource(R.string.habits_row_photo) else null
+                    val photoTag = if (HabitRules.needsPhoto(h, settings) && focusOptions.size <= 1 && !h.stopwatch) stringResource(R.string.habits_row_photo) else null
                     Text(
                         when {
                             h.stopwatch -> stringResource(R.string.habits_row_stopwatch, schedule)
@@ -292,7 +292,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
         }
         Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 64.dp)) {
             val today = when {
-                h.targetQuantity != null ->
+                h.targetQuantity != null && (due || d.complete || d.quantity > 0) ->
                     "${HabitRules.formatAmount(d.quantity)}/${HabitRules.formatAmount(h.targetQuantity)} ${h.unit.orEmpty()}".trim() + if (d.complete) " ✓" else ""
                 d.complete -> "${d.done}/${d.required} ✓"
                 !due -> stringResource(R.string.habits_today_rest)

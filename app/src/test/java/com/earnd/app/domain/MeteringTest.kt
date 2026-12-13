@@ -332,6 +332,24 @@ class MeteringTest {
         assertTrue(stored!!.startsWith("k|k|50|"))
     }
 
+    @Test fun corruptEightFieldDoesNotFallThroughToLegacy() = runTest {
+        // Rate corrupt (`x`) but last-4 numeric: legacy reinterpretation would resume and debit with its carry.
+        var stored: String? = "k|p|x|111|222|${clock.nowMs}|1500000|30000"
+        var debits = 0
+        val e = MeterEngine(
+            debit = { m, _, _, _ -> debits++; m }, loadCarry = { 777L },
+            elapsedNow = { clock.nowMs }, loadState = { stored }, saveState = { stored = it },
+        )
+        assertEquals(0, e.advance(clock.now()))
+        assertNull(e.current()) // no resume
+        assertEquals(0, debits)
+        assertEquals(0L, e.carryNow()) // snapshot carry not adopted via legacy
+        clock.nowMs += 120_000
+        assertEquals(0, e.advance(clock.now()))
+        assertNull(e.current())
+        assertEquals(0, debits)
+    }
+
     @Test fun pipeInKeyRoundTrips() = runTest {
         var stored: String? = null
         val raws = mutableListOf<Long>()
