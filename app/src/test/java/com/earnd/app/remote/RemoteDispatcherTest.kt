@@ -5,7 +5,10 @@ import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.AppRule
 import com.earnd.app.data.entity.AppRuleEntity
 import com.earnd.app.data.entity.CheckInEntity
+import com.earnd.app.data.entity.DaySegment
+import com.earnd.app.data.entity.NagMode
 import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
@@ -32,16 +35,26 @@ class RemoteDispatcherTest {
         val audit = mutableListOf<String>()
         private var seq = 100L
         val day: LocalDate = LocalDate.of(2026, 3, 10)
+        var nowMs = 1_000L
+        val weekComplete = mutableMapOf<Long, Int>()
+        var pendingAt: Long? = null
+        var pendingKeysList: List<String> = emptyList()
+        var chargingAppliesAt = 1_000L
+        var beforeSaveHabit: (() -> Unit)? = null
+        var beforeSaveTask: (() -> Unit)? = null
 
-        override fun now() = 1_000L
+        override fun now() = nowMs
         override fun today() = day
+        override suspend fun weekCompleteDaysBefore(h: HabitEntity) = weekComplete[h.id] ?: 0
         override suspend fun remoteEnabled() = enabled
         override suspend fun status() = mapOf<String, Any?>("balanceMinutes" to 12)
         override suspend fun habits(includeArchived: Boolean) = habits.values.filter { includeArchived || !it.archived }
         override suspend fun habit(id: Long) = habits[id]
         override suspend fun checkInsToday(habitId: Long) = checkIns.filter { it.habitId == habitId }
         override suspend fun streak(habitId: Long) = 3
-        override suspend fun saveHabit(h: HabitEntity): Long {
+        override suspend fun saveHabit(h: HabitEntity, expected: HabitEntity?): Long {
+            beforeSaveHabit?.invoke()
+            if (expected != null && habits[h.id] != expected) return -1L
             val id = if (h.id == 0L) ++seq else h.id
             habits[id] = h.copy(id = id); return id
         }
@@ -56,7 +69,9 @@ class RemoteDispatcherTest {
         override suspend fun openTasks() = tasks.values.filter { it.completedAt == null }
         override suspend fun task(id: Long) = tasks[id]
         override suspend fun subtasks(parentId: Long) = tasks.values.filter { it.parentId == parentId }
-        override suspend fun saveTask(t: TaskEntity): Long {
+        override suspend fun saveTask(t: TaskEntity, expected: TaskEntity?): Long {
+            beforeSaveTask?.invoke()
+            if (expected != null && tasks[t.id] != expected) return -1L
             val id = if (t.id == 0L) ++seq else t.id
             tasks[id] = t.copy(id = id); return id
         }
@@ -81,11 +96,17 @@ class RemoteDispatcherTest {
             if (settings != expected) return false
             settings = new; return true
         }
+        override suspend fun pendingWeakeningAt() = pendingAt
+        override suspend fun pendingKeys() = pendingKeysList
         override suspend fun appRules() = rules.values.toList()
         override suspend fun blockRule(key: String, label: String, isWebsite: Boolean) {
             rules[key] = AppRuleEntity(key, AppRule.LEISURE, isWebsite, label)
         }
-        override suspend fun setCharging(key: String, pct: Int?) { rules[key] = rules.getValue(key).copy(meterPct = pct) }
+        override suspend fun setCharging(key: String, pct: Int?): Long {
+            val at = chargingAppliesAt
+            if (at <= nowMs) rules[key] = rules.getValue(key).copy(meterPct = pct)
+            return at
+        }
         override suspend fun launchableApps() = listOf("YouTube" to "com.google.android.youtube")
         override suspend fun appendAudit(entryJson: String) { audit += entryJson }
         override suspend fun auditLog() = audit
@@ -150,9 +171,11 @@ class RemoteDispatcherTest {
         // Raising the reward or dropping photo proof is weakening; lowering is fine.
         assertTrue(d.handle("habits.update", mapOf("id" to "${h.id}", "minutes" to "16")).contains("forbidden_weaken"))
         assertTrue(d.handle("habits.update", mapOf("id" to "${h.id}", "photo" to "false")).contains("forbidden_weaken"))
-        assertTrue(d.handle("habits.update", mapOf("id" to "${h.id}", "minutes" to "5", "reminders" to "none", "nag" to "off")).startsWith("{\"ok\":true"))
+        assertTrue(d.handle("habits.update", mapOf("id" to "${h.id}", "minutes" to "5")).startsWith("{\"ok\":true"))
         assertEquals(5, b.habits.getValue(h.id).rewardMinutes)
-        assertEquals(null, b.alarms.getValue(OwnerKind.HABIT to h.id).habitReminderMinuteOfDay)
+        // Removing reminders / turning nagging off remotely is phone-only, and refuses the whole save.
+        assertTrue(d.handle("habits.update", mapOf("id" to "${h.id}", "reminders" to "none", "nag" to "off")).contains("forbidden_weaken"))
+        assertEquals(21 * 60, b.alarms.getValue(OwnerKind.HABIT to h.id).habitReminderMinuteOfDay)
     }
 
     @Test fun blockingCanOnlyGrow() = runTest {
@@ -535,5 +558,123 @@ class RemoteDispatcherTest {
         assertTrue("cancelled command must propagate CancellationException, got: $result", cancelled)
         assertEquals(null, result)
         assertEquals("no audit row for a cancelled command; audit=${b.audit}", auditsBefore, b.audit.size)
+    }
+
+    private fun atMinute(min: Int) {
+        b.nowMs = java.time.LocalDateTime.of(2026, 3, 10, 0, 0).plusMinutes(min.toLong())
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    @Test fun quotaMetTimesPerWeekHabitIsNotScheduledToday() = runTest {
+        val id = b.saveHabit(HabitEntity(name = "gym", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            scheduleKind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 1))
+        assertTrue(d.handle("habits.get", mapOf("id" to "$id")).contains("\"scheduledToday\":true"))
+        b.weekComplete[id] = 1
+        assertTrue(d.handle("habits.get", mapOf("id" to "$id")).contains("\"scheduledToday\":false"))
+        // Membership of habits.list is unchanged: still listed, just not due today.
+        assertTrue(d.handle("habits.list", emptyMap()).contains("\"scheduledToday\":false"))
+    }
+
+    @Test fun segmentMoveAwayFromCurrentIsRefused() = runTest {
+        b.settings = Settings(segmentMode = true)
+        atMinute(8 * 60) // MORNING (morning starts 05:00, afternoon 12:00)
+        val id = b.saveHabit(HabitEntity(name = "m", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            segment = DaySegment.MORNING))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "evening")).contains("forbidden_weaken"))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "none")).contains("forbidden_weaken"))
+        assertEquals(DaySegment.MORNING, b.habits.getValue(id).segment)
+    }
+
+    @Test fun segmentMoveAllowedWhenSegmentModeOff() = runTest {
+        atMinute(8 * 60)
+        val id = b.saveHabit(HabitEntity(name = "m", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            segment = DaySegment.MORNING))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "evening")).startsWith("{\"ok\":true"))
+        assertEquals(DaySegment.EVENING, b.habits.getValue(id).segment)
+    }
+
+    @Test fun segmentMoveFromNonCurrentSegmentAllowed() = runTest {
+        b.settings = Settings(segmentMode = true)
+        atMinute(8 * 60) // current MORNING; habit sits in EVENING
+        val id = b.saveHabit(HabitEntity(name = "e", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            segment = DaySegment.EVENING))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "none")).startsWith("{\"ok\":true"))
+        assertEquals(DaySegment.NONE, b.habits.getValue(id).segment)
+    }
+
+    @Test fun staleHabitSaveConflicts() = runTest {
+        val id = b.saveHabit(HabitEntity(name = "p", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, timesPerDay = 2))
+        b.beforeSaveHabit = { b.habits[id] = b.habits.getValue(id).copy(timesPerDay = 3) }
+        val out = d.handle("habits.update", mapOf("id" to "$id", "name" to "renamed"))
+        assertTrue(out, out.contains("\"error\":\"conflict\""))
+        assertEquals(3, b.habits.getValue(id).timesPerDay)
+        assertEquals("p", b.habits.getValue(id).name)
+    }
+
+    @Test fun staleTaskSaveConflicts() = runTest {
+        val id = b.saveTask(TaskEntity(title = "remote base", createdAt = 0))
+        b.beforeSaveTask = { b.tasks[id] = b.tasks.getValue(id).copy(title = "phone title") }
+        val out = d.handle("tasks.update", mapOf("id" to "$id", "title" to "stale title"))
+        assertTrue(out, out.contains("\"error\":\"conflict\""))
+        assertEquals("phone title", b.tasks.getValue(id).title)
+    }
+
+    @Test fun pendingWeakeningShownInSettingsGetAndStatus() = runTest {
+        val clean = d.handle("settings.get", emptyMap())
+        assertTrue(clean, clean.contains("\"pendingWeakeningAt\":null"))
+        assertTrue(clean, clean.contains("\"pendingKeys\":[]"))
+        b.pendingAt = 123_456L
+        b.pendingKeysList = listOf("hardMode", "unlockCapMin")
+        val get = d.handle("settings.get", emptyMap())
+        assertTrue(get, get.contains("\"pendingWeakeningAt\":123456"))
+        assertTrue(get, get.contains("\"pendingKeys\":[\"hardMode\",\"unlockCapMin\"]"))
+        val status = d.handle("status", emptyMap())
+        assertTrue(status, status.contains("\"pendingWeakeningAt\":123456"))
+        assertTrue(status, status.contains("\"pendingKeys\":[\"hardMode\",\"unlockCapMin\"]"))
+    }
+
+    private suspend fun habitWithAlarm(nag: NagMode = NagMode.PROGRESSIVE, atDue: Boolean = true,
+                               reminder: Int? = 21 * 60): Long {
+        val id = b.saveHabit(HabitEntity(name = "h", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        b.alarms[OwnerKind.HABIT to id] = AlarmConfigEntity(OwnerKind.HABIT, id, atDue = atDue,
+            habitReminderMinuteOfDay = reminder, nagMode = nag)
+        return id
+    }
+
+    @Test fun nagTurnedOffRemotelyIsRefused() = runTest {
+        val id = habitWithAlarm()
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "nag" to "off")).contains("forbidden_weaken"))
+        assertEquals(NagMode.PROGRESSIVE, b.alarms.getValue(OwnerKind.HABIT to id).nagMode)
+    }
+
+    @Test fun atDueTurnedOffRemotelyIsRefused() = runTest {
+        val id = habitWithAlarm()
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "at_due" to "false")).contains("forbidden_weaken"))
+        assertTrue(b.alarms.getValue(OwnerKind.HABIT to id).atDue)
+    }
+
+    @Test fun remindersRemovedRemotelyIsRefused() = runTest {
+        val id = habitWithAlarm()
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "reminders" to "none")).contains("forbidden_weaken"))
+        assertEquals(21 * 60, b.alarms.getValue(OwnerKind.HABIT to id).habitReminderMinuteOfDay)
+    }
+
+    @Test fun alarmOffToOffAllowedAndNagEveryIncreaseAllowed() = runTest {
+        val id = habitWithAlarm(nag = NagMode.OFF, atDue = false, reminder = null)
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "nag" to "off", "at_due" to "false", "reminders" to "none"))
+            .startsWith("{\"ok\":true"))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "nag_every" to "60", "snooze_max" to "5"))
+            .startsWith("{\"ok\":true"))
+        assertEquals(60, b.alarms.getValue(OwnerKind.HABIT to id).nagEveryMin)
+        assertEquals(5, b.alarms.getValue(OwnerKind.HABIT to id).snoozeMaxCount)
+    }
+
+    @Test fun queuedChargingReportsNotChangedWithAppliesAt() = runTest {
+        d.handle("rules.block_app", mapOf("pkg" to "com.aspiro.tidal", "label" to "TIDAL"))
+        b.rules["com.aspiro.tidal"] = b.rules.getValue("com.aspiro.tidal").copy(meterPct = 25)
+        b.chargingAppliesAt = b.nowMs + 600_000
+        val out = d.handle("rules.set_charging", mapOf("pkg" to "com.aspiro.tidal", "rate" to "50"))
+        assertTrue(out, out.contains("\"changed\":false"))
+        assertTrue(out, out.contains("\"appliesAt\":${b.nowMs + 600_000}"))
     }
 }

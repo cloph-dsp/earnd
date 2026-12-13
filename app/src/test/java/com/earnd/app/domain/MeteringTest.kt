@@ -70,6 +70,14 @@ class MeteringTest {
         assertEquals(30, MeterMath.carrySeconds(MeterMath.accrue(0, 60_000, 50).carry))
     }
 
+    @Test fun accrueClampsForgedCarry() {
+        // Negative carry must not defer debits; oversize carry must not mint units.
+        assertEquals(MeterMath.Step(1, 0), MeterMath.accrue(-6_000_000, 60_000, 100))
+        assertEquals(MeterMath.Step(1, 0), MeterMath.accrue(-1, 60_000, 100))
+        assertEquals(MeterMath.Step(0, 5_999_999), MeterMath.accrue(12_000_000, 0, 100))
+        assertEquals(MeterMath.Step(0, 5_999_999), MeterMath.accrue(Long.MAX_VALUE, 0, 100))
+    }
+
     @Test fun oneStepIsCappedAgainstLongGaps() {
         assertEquals(MeterMath.accrue(0, MeterMath.MAX_STEP_MS, 100), MeterMath.accrue(0, 3_600_000, 100))
         assertEquals(MeterMath.Step(0, 0), MeterMath.accrue(0, -5, 100))

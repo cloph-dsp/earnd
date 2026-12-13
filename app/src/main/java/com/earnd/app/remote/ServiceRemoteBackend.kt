@@ -50,7 +50,7 @@ class ServiceRemoteBackend(
         val s = settings.current()
         val bal = bank.balance(now)
         val session = bank.activeSession(now)
-        val habits = db.habitDao().active().filter { HabitSchedule.isScheduled(it, today) }
+        val habits = db.habitDao().active().filter { HabitSchedule.isDueOn(it, today, weekCompleteDaysBefore(it)) }
         val counts = db.checkInDao().forDay(today.toEpochDay()).groupBy { it.habitId }
         val buckets = db.taskDao().open().filter { it.parentId == null }
             .groupingBy { TaskService.bucketOf(it, today.toEpochDay()) }.eachCount()
@@ -95,7 +95,7 @@ class ServiceRemoteBackend(
     }
 
     override suspend fun streak(habitId: Long) = habitsSvc.streak(habitId, today())
-    override suspend fun saveHabit(h: HabitEntity) = habitsSvc.save(h)
+    override suspend fun saveHabit(h: HabitEntity, expected: HabitEntity?) = habitsSvc.save(h, expected)
     override suspend fun archiveHabit(id: Long) = habitsSvc.archive(id)
     override suspend fun checkIn(habitId: Long, quantity: Double?) = habitsSvc.checkIn(habitId, quantity, creditBank = false)
 
@@ -107,7 +107,7 @@ class ServiceRemoteBackend(
     override suspend fun openTasks() = db.taskDao().open()
     override suspend fun task(id: Long) = tasksSvc.get(id)
     override suspend fun subtasks(parentId: Long) = db.taskDao().subtasks(parentId)
-    override suspend fun saveTask(t: TaskEntity) = tasksSvc.save(t)
+    override suspend fun saveTask(t: TaskEntity, expected: TaskEntity?) = tasksSvc.save(t, expected = expected)
     override suspend fun completeTask(id: Long) = tasksSvc.complete(id, creditBank = false)
     override suspend fun uncompleteTask(id: Long) = tasksSvc.uncomplete(id)
     override suspend fun deleteTask(id: Long) = tasksSvc.delete(id)
@@ -124,13 +124,16 @@ class ServiceRemoteBackend(
         return applied
     }
 
+    override suspend fun pendingWeakeningAt(): Long? = settings.pendingWeakeningAt()
+    override suspend fun pendingKeys(): List<String> = settings.pendingWeakeningKeys()
+
     override suspend fun appRules() = db.appRuleDao().all()
     override suspend fun blockRule(key: String, label: String, isWebsite: Boolean) =
         PendingRuleChanges.addLeisure(key, label, isWebsite)
 
-    override suspend fun setCharging(key: String, pct: Int?) {
+    override suspend fun setCharging(key: String, pct: Int?): Long {
         val label = db.appRuleDao().get(key)?.label ?: key
-        PendingRuleChanges.setCharging(key, label, pct)
+        return PendingRuleChanges.setCharging(key, label, pct)
     }
 
     override suspend fun launchableApps(): List<Pair<String, String>> {

@@ -69,6 +69,38 @@ class SettingsWeakeningTest {
         assertFalse("DAILY", w(ResetPeriod.DAILY))
     }
 
+    @Test fun reminderSuppressionFieldsWeakenOnlyInLooseningDirection() {
+        fun w(o: Settings, n: Settings) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(o, n)
+        assertTrue("quietStart down widens", w(Settings(quietStartMin = 60), Settings(quietStartMin = 0)))
+        assertFalse("quietStart up narrows", w(Settings(quietStartMin = 0), Settings(quietStartMin = 60)))
+        assertTrue("quietEnd up widens", w(Settings(quietEndMin = 480), Settings(quietEndMin = 600)))
+        assertFalse("quietEnd down narrows", w(Settings(quietEndMin = 600), Settings(quietEndMin = 480)))
+        assertTrue("dayStartWeekday up", w(Settings(dayStartWeekdayMin = 480), Settings(dayStartWeekdayMin = 600)))
+        assertFalse("dayStartWeekday down", w(Settings(dayStartWeekdayMin = 600), Settings(dayStartWeekdayMin = 480)))
+        assertTrue("dayStartWeekend up", w(Settings(dayStartWeekendMin = 600), Settings(dayStartWeekendMin = 720)))
+        assertFalse("dayStartWeekend down", w(Settings(dayStartWeekendMin = 720), Settings(dayStartWeekendMin = 600)))
+        assertTrue("laterWeekendStart f->t", w(Settings(laterWeekendStart = false), Settings(laterWeekendStart = true)))
+        assertFalse("laterWeekendStart t->f", w(Settings(laterWeekendStart = true), Settings(laterWeekendStart = false)))
+        assertTrue("nagCapPerDay down", w(Settings(nagCapPerDay = 10), Settings(nagCapPerDay = 5)))
+        assertFalse("nagCapPerDay up", w(Settings(nagCapPerDay = 5), Settings(nagCapPerDay = 10)))
+        assertTrue("nagCapPerDay null->5 suppresses", w(Settings(), Settings(nagCapPerDay = 5)))
+        assertFalse("nagCapPerDay 5->null lifts cap", w(Settings(nagCapPerDay = 5), Settings()))
+        assertEquals(35, com.earnd.app.ui.settings.SettingsChanges.WEAKENING_LABELS.size)
+        for (k in listOf("quietStartMin", "quietEndMin", "dayStartWeekdayMin", "dayStartWeekendMin",
+            "laterWeekendStart", "nagCapPerDay")) {
+            assertTrue(k, k in com.earnd.app.ui.settings.SettingsChanges.WEAKENING_LABELS)
+        }
+    }
+
+    @Test fun rollingExpiryRaiseWhileDailyIsWeakening() {
+        fun w(o: Int, n: Int) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(resetPeriod = ResetPeriod.DAILY, rollingExpiryHours = o),
+            Settings(resetPeriod = ResetPeriod.DAILY, rollingExpiryHours = n))
+        assertTrue("24->36 while DAILY", w(24, 36))
+        assertFalse("36->24 while DAILY", w(36, 24))
+        assertFalse("24->24 while DAILY", w(24, 24))
+    }
+
     @Test fun passesOffIsNotWeakening() {
         assertFalse(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
             Settings(passes = true), Settings(passes = false)))

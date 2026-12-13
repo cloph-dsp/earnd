@@ -14,7 +14,7 @@ object SettingsChanges {
             (old.blockingEnabled && !new.blockingEnabled) ||
             (!old.allDoneUnlock && new.allDoneUnlock) ||
             (old.resetPeriod != ResetPeriod.ROLLING && new.resetPeriod == ResetPeriod.ROLLING) ||
-            (new.resetPeriod == ResetPeriod.ROLLING && new.rollingExpiryHours > old.rollingExpiryHours) ||
+            new.rollingExpiryHours > old.rollingExpiryHours ||
             (old.resetPeriod != ResetPeriod.WEEKLY && new.resetPeriod == ResetPeriod.WEEKLY) ||
             (old.resetPeriod == ResetPeriod.WEEKLY && new.resetPeriod == ResetPeriod.WEEKLY && old.weekStartsOn != new.weekStartsOn) ||
             new.weakenCooldownMin < old.weakenCooldownMin ||
@@ -34,7 +34,13 @@ object SettingsChanges {
             (old.wakeGate && !new.wakeGate) ||
             (new.offDayEpochDay != null && new.offDayEpochDay != old.offDayEpochDay) ||
             (new.offDayWeekdays - old.offDayWeekdays).isNotEmpty() ||
-            (old.segmentMode && !new.segmentMode)
+            (old.segmentMode && !new.segmentMode) ||
+            new.quietStartMin < old.quietStartMin ||
+            new.quietEndMin > old.quietEndMin ||
+            new.dayStartWeekdayMin > old.dayStartWeekdayMin ||
+            new.dayStartWeekendMin > old.dayStartWeekendMin ||
+            (!old.laterWeekendStart && new.laterWeekendStart) ||
+            (new.nagCapPerDay ?: Int.MAX_VALUE) < (old.nagCapPerDay ?: Int.MAX_VALUE)
 
     // Keep in sync with isWeakening — a weakening field without an entry counts but does not name.
     val WEAKENING_LABELS: Map<String, Int> = mapOf(
@@ -67,6 +73,12 @@ object SettingsChanges {
         "wakeGate" to R.string.settings_wake_gate,
         "offDayEpochDay" to R.string.settings_rem_off_day,
         "offDayWeekdays" to R.string.settings_rem_off_day_weekdays,
+        "quietStartMin" to R.string.settings_from,
+        "quietEndMin" to R.string.settings_until,
+        "dayStartWeekdayMin" to R.string.settings_sched_day_starts_weekdays,
+        "dayStartWeekendMin" to R.string.settings_sched_day_starts_weekends,
+        "laterWeekendStart" to R.string.settings_sched_later_weekend,
+        "nagCapPerDay" to R.string.settings_rem_cap_per_day,
     )
 
     /** Removing the session cap or raising it lets one unlock run longer. Compared on canonicals. */

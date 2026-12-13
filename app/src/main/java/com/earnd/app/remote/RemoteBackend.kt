@@ -25,7 +25,8 @@ interface RemoteBackend {
     /** Complete days of [h]'s week before today; only an "N times a week" habit needs it. */
     suspend fun weekCompleteDaysBefore(h: HabitEntity): Int = 0
     suspend fun streak(habitId: Long): Int
-    suspend fun saveHabit(h: HabitEntity): Long
+    /** Saves [h]; with [expected] the write only lands if the stored row still equals it. -1 on conflict. */
+    suspend fun saveHabit(h: HabitEntity, expected: HabitEntity? = null): Long
     suspend fun archiveHabit(id: Long)
     suspend fun checkIn(habitId: Long, quantity: Double?): CheckInEntity
     suspend fun undoCheckIn(checkInId: Long)
@@ -33,7 +34,8 @@ interface RemoteBackend {
     suspend fun openTasks(): List<TaskEntity>
     suspend fun task(id: Long): TaskEntity?
     suspend fun subtasks(parentId: Long): List<TaskEntity>
-    suspend fun saveTask(t: TaskEntity): Long
+    /** Saves [t]; with [expected] the write only lands if the stored row still equals it. -1 on conflict. */
+    suspend fun saveTask(t: TaskEntity, expected: TaskEntity? = null): Long
     suspend fun completeTask(id: Long): TaskEntity?
     suspend fun uncompleteTask(id: Long)
     suspend fun deleteTask(id: Long)
@@ -49,12 +51,20 @@ interface RemoteBackend {
     suspend fun settings(): Settings
     /** Replaces settings with [new] only if they still equal [expected]; false on a race. */
     suspend fun saveSettings(expected: Settings, new: Settings): Boolean
+    /** When a queued phone weakening applies, or null if none is queued. */
+    suspend fun pendingWeakeningAt(): Long? = null
+    /** Codec keys of a queued phone weakening (empty when none). */
+    suspend fun pendingKeys(): List<String> = emptyList()
 
     suspend fun appRules(): List<AppRuleEntity>
     /** Marks an app or website as blocked (leisure). Only ever strengthens blocking. */
     suspend fun blockRule(key: String, label: String, isWebsite: Boolean)
-    /** Sets a blocked app's charging ([pct] null = FULL). The dispatcher only calls this for non-loosening changes. */
-    suspend fun setCharging(key: String, pct: Int?)
+    /**
+     * Sets a blocked app's charging ([pct] null = FULL), judged on a fresh re-read.
+     * The dispatcher only calls this for non-loosening changes. Returns when the change
+     * applies: now, or a future instant when it queued instead.
+     */
+    suspend fun setCharging(key: String, pct: Int?): Long
     /** Launchable installed apps as (label, package), sorted by label. */
     suspend fun launchableApps(): List<Pair<String, String>>
 

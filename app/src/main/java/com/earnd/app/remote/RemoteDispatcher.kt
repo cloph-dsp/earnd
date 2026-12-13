@@ -24,6 +24,7 @@ import com.earnd.app.domain.Charging
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitSchedule
 import com.earnd.app.domain.Recurrence
+import com.earnd.app.domain.Segments
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.UnlockCap
@@ -99,7 +100,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
 
     private suspend fun run(cmd: String, a: RemoteArgs): Map<String, Any?> = when (cmd) {
         "help" -> ok("commands" to COMMANDS.sorted())
-        "status" -> ok("status" to backend.status())
+        "status" -> ok("status" to statusJson())
         "sounds.list" -> ok("sounds" to (listOf<Any?>(Json.obj("key" to "default", "title" to "Default", "uri" to null, "type" to "default")) +
             backend.sounds().map { Json.obj("key" to it.key, "title" to it.title, "uri" to it.uri, "type" to it.type) }))
         "audit.list" -> ok("entries" to backend.auditLog().takeLast(a.int("limit", 1..500) ?: 50).map(::RawJson))
@@ -118,8 +119,8 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         }
         "habits.unarchive" -> {
             val h = habitOr404(a.requireLong("id"))
-            if (h.archived) backend.saveHabit(h.copy(archived = false))
-            ok("id" to h.id)
+            if (h.archived && backend.saveHabit(h.copy(archived = false), h) == -1L) fail("conflict")
+            else ok("id" to h.id)
         }
         "habits.reorder" -> habitReorder(a)
         "habits.checkin" -> habitCheckIn(a)
@@ -143,6 +144,8 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         "settings.get" -> ok(
             "settings" to SettingsCodec.encode(backend.settings()).toSortedMap().mapValues { it.value.ifEmpty { null } },
             "tightenable" to TIGHTEN_KEYS.sorted(),
+            "pendingWeakeningAt" to backend.pendingWeakeningAt(),
+            "pendingKeys" to backend.pendingKeys(),
         )
         "settings.tighten" -> settingsTighten(a)
         "tasks.create" -> taskSave(a, null)
@@ -180,6 +183,12 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         else -> fail("unknown_command")
     }
 
+    private suspend fun statusJson(): Map<String, Any?> =
+        backend.status() + Json.obj(
+            "pendingWeakeningAt" to backend.pendingWeakeningAt(),
+            "pendingKeys" to backend.pendingKeys(),
+        )
+
     // ---- habits ----
 
     private suspend fun habitsList(a: RemoteArgs): Map<String, Any?> {
@@ -189,7 +198,6 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
     }
 
     private suspend fun habitJson(h: HabitEntity, detailed: Boolean): Map<String, Any?> {
-        val today = backend.today()
         val done = backend.checkInsToday(h.id)
         // Completion in units - the rule the phone and `status` already use.
         val units = HabitProgress.doneUnits(h, done)
@@ -197,7 +205,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             "id" to h.id,
             "name" to h.name,
             "archived" to h.archived,
-            "scheduledToday" to HabitSchedule.isScheduled(h, today),
+            "scheduledToday" to dueToday(h),
             "doneToday" to done.size,
             "timesPerDay" to h.timesPerDay,
             "complete" to (units >= HabitProgress.required(h)),
@@ -325,9 +333,18 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                     if (h.targetQuantity == null || h.targetQuantity < old) throw WeakenForbidden("the target can only be raised remotely while the habit is due")
                 }
                 if (!HabitSchedule.isScheduled(h, day)) throw WeakenForbidden("a habit that is due today cannot be rescheduled away from today remotely")
+                // Moving an owed habit out of the current segment would empty that segment's gate.
+                val minuteOfDay = java.time.LocalDateTime.ofInstant(
+                    java.time.Instant.ofEpochMilli(backend.now()), java.time.ZoneId.systemDefault(),
+                ).let { it.hour * 60 + it.minute }
+                if (s.segmentMode && Segments.current(minuteOfDay, s) == existing.segment && h.segment != existing.segment) {
+                    throw WeakenForbidden("a habit due in the current segment cannot be moved out of it remotely")
+                }
             }
         }
-        val id = backend.saveHabit(h)
+        checkAlarm(a, OwnerKind.HABIT, existing?.id ?: 0L, habit = true)
+        val id = backend.saveHabit(h, existing)
+        if (id == -1L) return fail("conflict")
         saveAlarm(a, OwnerKind.HABIT, id, habit = true)
         return ok("id" to id)
     }
@@ -416,7 +433,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         val ordered = reorder(all.sortedWith(compareBy({ it.sortOrder }, { it.id })).map { it.id }, ids)
         ordered.forEachIndexed { i, id ->
             val h = byId.getValue(id)
-            if (h.sortOrder != i) backend.saveHabit(h.copy(sortOrder = i))
+            if (h.sortOrder != i && backend.saveHabit(h.copy(sortOrder = i), h) == -1L) return fail("conflict")
         }
         return ok("order" to ordered)
     }
@@ -494,7 +511,9 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         if (existing != null && (t.rewardMinutes ?: 0) > (existing.rewardMinutes ?: 0)) {
             throw WeakenForbidden("task reward can only be lowered remotely")
         }
-        val id = backend.saveTask(t)
+        checkAlarm(a, OwnerKind.TASK, existing?.id ?: 0L, habit = false)
+        val id = backend.saveTask(t, existing)
+        if (id == -1L) return fail("conflict")
         saveAlarm(a, OwnerKind.TASK, id, habit = false)
         return ok("id" to id)
     }
@@ -503,12 +522,22 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
 
     // ---- alarms / reminders ----
 
+    // Refuses alarm loosening transitions before the owning entity is saved.
+    private suspend fun checkAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean) {
+        if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return
+        alarmAfter(a, kind, id, habit)
+    }
+
     /**
      * Applies alarm keys to the item's own config. For habits, `reminders=08:00,14:00,21:00` is
      * stored as a daily reminder at the latest time plus "minutes before" offsets for the others.
      */
     private suspend fun saveAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean) {
         if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return
+        backend.saveAlarmConfig(alarmAfter(a, kind, id, habit))
+    }
+
+    private suspend fun alarmAfter(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean): AlarmConfigEntity {
         val base = backend.alarmConfig(kind, id)
             // A fresh row is off: only an explicit at_due turns the alarm on.
             ?: AlarmConfigEntity(ownerKind = kind, ownerId = id, atDue = false,
@@ -538,7 +567,15 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                 c.copy(habitReminderMinuteOfDay = times.last(), offsetsBeforeMin = times.dropLast(1).map { times.last() - it }.joinToString(","))
             }
         }
-        backend.saveAlarmConfig(c.copy(ownerKind = kind, ownerId = id))
+        // Turning nagging, the due alarm or a habit's reminders off is phone-only; nag_every/snooze_max are not banned.
+        if (base.nagMode != NagMode.OFF && c.nagMode == NagMode.OFF) {
+            throw WeakenForbidden("nagging can only be turned off on the phone")
+        }
+        if (base.atDue && !c.atDue) throw WeakenForbidden("the due alarm can only be turned off on the phone")
+        if (habit && base.habitReminderMinuteOfDay != null && c.habitReminderMinuteOfDay == null) {
+            throw WeakenForbidden("reminders can only be removed on the phone")
+        }
+        return c.copy(ownerKind = kind, ownerId = id)
     }
 
     /** Validated stored uri for `sound=` (null = default); absent key also gives null. */
@@ -595,8 +632,13 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             throw WeakenForbidden("lowering a rate can only be done on the phone")
         }
         val curPct = Charging.effective(cur.meterPct)
-        if (curPct != rate.pct) backend.setCharging(pkg, rate.pct)
-        return ok("pkg" to pkg, "rate" to rateName(rate.pct), "changed" to (curPct != rate.pct))
+        if (curPct == rate.pct) return ok("pkg" to pkg, "rate" to rateName(rate.pct), "changed" to false)
+        // The backend re-reads before applying: the change may queue instead of landing now.
+        val appliesAt = backend.setCharging(pkg, rate.pct)
+        val queued = appliesAt > backend.now()
+        val m = ok("pkg" to pkg, "rate" to rateName(rate.pct), "changed" to !queued).toMutableMap()
+        if (queued) m["appliesAt"] = appliesAt
+        return m
     }
 
     private suspend fun blockSite(a: RemoteArgs): Map<String, Any?> {

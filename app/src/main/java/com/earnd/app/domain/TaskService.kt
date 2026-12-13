@@ -37,8 +37,13 @@ open class TaskService(
 
     suspend fun get(id: Long): TaskEntity? = tasks.get(id)
 
-    /** Inserts or updates. New top-level tasks without a reward get the default reward. */
-    suspend fun save(t: TaskEntity, applyDefaultReward: Boolean = true): Long = tx.run {
+    /**
+     * Inserts or updates. New top-level tasks without a reward get the default reward.
+     * When [expected] is given, the save only lands if the stored row still equals it
+     * (in-tx check); otherwise returns -1.
+     */
+    suspend fun save(t: TaskEntity, applyDefaultReward: Boolean = true, expected: TaskEntity? = null): Long = tx.run {
+        if (expected != null && tasks.get(t.id) != expected) return@run -1L
         var toSave = t
         if (t.repeats && t.repeatAnchorEpochDay == null && t.dueEpochDay != null) {
             toSave = toSave.copy(repeatAnchorEpochDay = t.dueEpochDay)

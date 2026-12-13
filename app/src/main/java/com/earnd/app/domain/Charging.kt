@@ -52,7 +52,8 @@ object MeterMath {
 
     /** Adds [elapsedMs] at [ratePct] to [carry]; returns whole minutes to debit and the new carry. */
     fun accrue(carry: Long, elapsedMs: Long, ratePct: Int): Step {
-        val total = carry + elapsedMs.coerceIn(0, MAX_STEP_MS) * ratePct.coerceIn(0, 100)
+        // A forged/restored carry outside one unit must not defer or mint debits.
+        val total = carry.coerceIn(0, UNIT - 1) + elapsedMs.coerceIn(0, MAX_STEP_MS) * ratePct.coerceIn(0, 100)
         return Step((total / UNIT).toInt(), total % UNIT)
     }
 

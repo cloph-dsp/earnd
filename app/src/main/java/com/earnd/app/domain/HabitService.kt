@@ -376,8 +376,12 @@ open class HabitService(
     suspend fun history(habitId: Long, fromDay: LocalDate, toDay: LocalDate): List<CheckInEntity> =
         checkIns.forHabitBetween(habitId, fromDay.toEpochDay(), toDay.toEpochDay())
 
-    /** Saves a habit; new habits go to the end of the list. */
-    suspend fun save(h: HabitEntity): Long = tx.run {
+    /**
+     * Saves a habit; new habits go to the end of the list. When [expected] is given, the save
+     * only lands if the stored row still equals it (in-tx check); otherwise returns -1.
+     */
+    suspend fun save(h: HabitEntity, expected: HabitEntity? = null): Long = tx.run {
+        if (expected != null && habits.get(h.id) != expected) return@run -1L
         val toSave = if (h.id == 0L && h.sortOrder == 0) h.copy(sortOrder = habits.nextSortOrder()) else h
         val id = habits.upsert(toSave)
         bus.emit(ChangeKind.HABITS)

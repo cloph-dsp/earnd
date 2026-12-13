@@ -37,6 +37,7 @@ import com.earnd.app.domain.ScreenOff
 import com.earnd.app.domain.meterActiveFor
 import com.earnd.app.domain.streakDelta
 import com.earnd.app.domain.WinInfo
+import com.earnd.app.ui.apps.PendingRuleChanges
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,6 +121,11 @@ class GuardAccessibilityService : AccessibilityService() {
             runCatching { root?.recycle() }
         }
         schedule(force = true)
+        // Queued rule loosenings must land even if the app is never opened; until applied the DB rules still enforce.
+        scope.launch {
+            runCatching { PendingRuleChanges.applyDue(ServiceLocator.clock.now()) }
+                .onFailure { Log.e("Earnd", "PendingRuleChanges.applyDue failed", it) }
+        }
         scope.launch {
             ServiceLocator.changeBus.events.collect { kind ->
                 if (kind == ChangeKind.BLOCKLIST) ServiceLocator.essentialApps.refresh()
