@@ -427,28 +427,32 @@ open class HabitService(
         else -> CheckInKind.TAP
     }
 
-    suspend fun archive(habitId: Long) {
+    suspend fun archive(habitId: Long) = tx.run {
         habits.archive(habitId)
         bus.emit(ChangeKind.HABITS)
     }
 
-    suspend fun unarchive(habitId: Long) {
+    suspend fun unarchive(habitId: Long) = tx.run {
         habits.unarchive(habitId)
         bus.emit(ChangeKind.HABITS)
     }
 
     /** Persists a manual order: [idsInOrder] gets sortOrder 0, 1, 2, ... */
-    suspend fun reorder(idsInOrder: List<Long>) {
+    suspend fun reorder(idsInOrder: List<Long>) = tx.run {
         habits.reorder(idsInOrder)
         bus.emit(ChangeKind.HABITS)
     }
 
     /** Deletes the habit; its check-ins cascade. Earned minutes are kept. */
     suspend fun delete(habitId: Long) {
-        val h = habits.get(habitId) ?: return
-        val photos = checkIns.photoPathsOf(habitId)
-        habits.delete(h)                 // FK cascade takes the rows (CheckInEntity.kt:11-14)
-        bus.emit(ChangeKind.HABITS)
+        // Photo files are deleted only after the tx commits: a rollback must not strand row-less files gone.
+        val photos = tx.run {
+            val h = habits.get(habitId) ?: return@run null
+            val paths = checkIns.photoPathsOf(habitId)
+            habits.delete(h)                 // FK cascade takes the rows (CheckInEntity.kt:11-14)
+            bus.emit(ChangeKind.HABITS)
+            paths
+        } ?: return
         photos.forEach { runCatching { photoDeleter?.invoke(it) } }
     }
 

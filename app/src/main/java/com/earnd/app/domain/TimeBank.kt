@@ -248,12 +248,12 @@ class TimeBank(
     }
 
     /** Net minutes credited to a source in the current period. */
-    suspend fun netFor(sourceKind: OwnerKind, sourceId: Long, now: Long = clock.now()): Int {
+    suspend fun netFor(sourceKind: OwnerKind, sourceId: Long, now: Long = clock.now()): Int = tx.run {
         val s = settings.current()
         val entries = ledger.forSource(sourceKind, sourceId)
-        if (s.resetPeriod == ResetPeriod.ROLLING) return rollingNet(entries).coerceAtLeast(0)
+        if (s.resetPeriod == ResetPeriod.ROLLING) return@run rollingNet(entries).coerceAtLeast(0)
         val key = periodKey(s, now)
-        return entries.filter { it.periodKey == key }.sumOf { it.minutes }
+        entries.filter { it.periodKey == key }.sumOf { it.minutes }
     }
 
     /** Rolling mode: earned minutes of a source minus what was undone; entries from older modes don't count. */
@@ -381,14 +381,14 @@ class TimeBank(
      * completed, so the session ends at `min(dayEnd, since + cap)`, never `now + cap`. Refused once the
      * window has closed, so a later tap cannot reopen a fresh cap.
      */
-    suspend fun startAllDoneUnlock(since: Long?): SpendResult {
+    suspend fun startAllDoneUnlock(since: Long?): SpendResult = tx.run {
+        val start = since ?: return@run SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
         val now = clock.now()
-        val start = since ?: return SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
         val cap = AllDoneWindow.capFor(settings.current())
         val end = clock.startOfDay(clock.localDate(now).plusDays(1))
-        if (!AllDoneWindow.open(start, now, cap, end)) return SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
+        if (!AllDoneWindow.open(start, now, cap, end)) return@run SpendResult.Refused(RefuseReason.WINDOW_CLOSED)
         val minutes = ((minOf(end, start + cap * MINUTE) - now + MINUTE - 1) / MINUTE).toInt()
-        return startSession(minutes, SessionReason.ALL_DONE)
+        startSessionLocked(minutes, SessionReason.ALL_DONE)
     }
 
     /** One short grace unlock per bedtime night. */
