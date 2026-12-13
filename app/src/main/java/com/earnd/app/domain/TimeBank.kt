@@ -3,9 +3,11 @@ package com.earnd.app.domain
 import com.earnd.app.data.Settings
 import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.dao.LedgerDao
+import com.earnd.app.data.dao.MeterUseDao
 import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.MeterUseEntity
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.data.entity.UnlockSessionEntity
@@ -68,6 +70,7 @@ class TimeBank(
     private val clock: Clock,
     private val bus: ChangeBus,
     private val tx: Transactor = MutexTransactor(),
+    private val meterDao: MeterUseDao? = null,
 ) {
     init {
         settings.periodChangeListener = { old, new -> onPeriodChanged(old, new) }
@@ -340,23 +343,24 @@ class TimeBank(
     /**
      * Debits up to [minutes] whole minutes for metered foreground use, FIFO like a spend. Takes what is there when the
      * balance is smaller (the shortfall is forgiven). Returns the minutes actually debited. Does not start a session.
+     * The meter record ([meterKey]/[meterRawMs]) and the meter carry ([meterCarry]) commit in this same transaction;
+     * [meterRawMs] is scaled by taken/[minutes] in the recorded row.
      */
-    suspend fun debitMetered(minutes: Int): Int = tx.run {
-        if (minutes <= 0) return@run 0
+    suspend fun debitMetered(minutes: Int, meterKey: String? = null, meterRawMs: Long = 0, meterCarry: Long? = null): Int = tx.run {
         val now = clock.now()
         val s = settings.current()
         val key = periodKey(s, now)
-        val taken: Int
-        if (s.resetPeriod == ResetPeriod.ROLLING) {
-            val l = lots(now)
-            taken = minOf(minutes, ExpiryLedger.balance(l, now))
-            if (taken <= 0) return@run 0
-            applyChanges(ExpiryLedger.spend(l, now, taken)!!)
-        } else {
-            taken = minOf(minutes, ledger.sum(key).coerceAtLeast(0))
-            if (taken <= 0) return@run 0
-        }
+        val rolling = s.resetPeriod == ResetPeriod.ROLLING
+        val l = if (rolling) lots(now) else emptyList()
+        val taken = if (rolling) minOf(minutes, ExpiryLedger.balance(l, now).coerceAtLeast(0))
+            else minOf(minutes, ledger.sum(key).coerceAtLeast(0))
+        if (meterCarry != null) settings.rawPut("meter.carry", meterCarry.toString()) // same-db DAO write joins the tx
+        if (taken <= 0) return@run 0 // carry still persisted: preserves today's zero-balance persistence
+        if (rolling) applyChanges(ExpiryLedger.spend(l, now, taken)!!)
         ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.METER, minutes = -taken, periodKey = key))
+        // D10: scale raw by taken/minutes so forgiven minutes are not recorded as metered time.
+        val recordedRaw = if (minutes > 0) meterRawMs * taken / minutes else meterRawMs
+        if (meterKey != null) meterDao?.insert(MeterUseEntity(at = now, appKey = meterKey, minutes = taken, rawMs = recordedRaw))
         bus.emit(ChangeKind.BALANCE)
         taken
     }

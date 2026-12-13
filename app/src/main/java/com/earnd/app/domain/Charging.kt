@@ -1,7 +1,6 @@
 package com.earnd.app.domain
 
 import android.os.SystemClock
-import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.i18n.Str
 import kotlinx.coroutines.sync.Mutex
@@ -95,19 +94,14 @@ fun streakDelta(elapsedNow: Long, active: MeterActive): Long = elapsedNow - acti
  * rate, then [switchTo] with what now counts (null: nothing).
  *
  * Every [now] argument is a monotonic elapsed timestamp: a wall-clock correction must never charge extra time.
- * The wall clock is used only for the ledger timestamp handed to [record].
+ * The debit transaction owns the timestamp, the meter record and the carry persistence (D9).
  */
 class MeterEngine(
-    /** Debits whole minutes from the bank; returns how many it could take. */
-    private val debit: suspend (minutes: Int) -> Int,
+    /** Debits whole minutes from the bank (with the meter record and carry in the same tx); returns how many it could take. */
+    private val debit: suspend (minutes: Int, key: String, rawMs: Long, carry: Long) -> Int,
     private val loadCarry: suspend () -> Long,
-    private val saveCarry: suspend (Long) -> Unit,
     /** Monotonic clock for intervals; injectable so JVM tests can fake elapsed time. */
     private val elapsedNow: () -> Long = { SystemClock.elapsedRealtime() },
-    /** Wall clock, only for the ledger timestamp. */
-    private val wallNow: () -> Long = { System.currentTimeMillis() },
-    /** Called with the rule key, wall time, whole minutes actually charged and the raw foreground ms of the same step; for the per-app summary. */
-    private val record: suspend (key: String, at: Long, minutes: Int, rawMs: Long) -> Unit = { _, _, _, _ -> },
 ) {
     private val mutex = Mutex()
     @Volatile private var lastAt: Long? = null
@@ -147,17 +141,14 @@ class MeterEngine(
         val step = MeterMath.accrue(c, now - from, r)
         // Beyond the cap the service wasn't verifying, so it isn't usage.
         val raw = rawPending + (now - from).coerceIn(0, MeterMath.MAX_STEP_MS)
-        // Debit first: lastAt, carry and rawPending commit only once it is done, so a cancellation cannot lose the interval.
-        val taken = if (step.units <= 0) 0 else debit(step.units)
+        // Debit first: lastAt, carry and rawPending commit only once the tx returns, so a throw/cancellation
+        // loses nothing and the next tick recomputes this interval. Called even at 0 units so the fractional
+        // carry persists inside the tx (D9 form skips it and would drop sub-minute carry until the next debit).
+        val taken = debit(step.units, a.key, raw, step.carry)
         lastAt = now
         carry = step.carry
-        if (step.carry != c) saveCarry(step.carry)
         rawPending = if (taken > 0) 0L else raw
-        if (taken > 0) {
-            balance = (balance - taken).coerceAtLeast(0)
-            runCatching { record(a.key, wallNow(), taken, raw) }
-                .onFailure { Log.e("Earnd", "Meter record failed", it) }
-        }
+        if (taken > 0) balance = (balance - taken).coerceAtLeast(0)
         return taken
     }
 

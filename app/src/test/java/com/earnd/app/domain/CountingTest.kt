@@ -239,7 +239,7 @@ class CountingTest {
     @Test fun engineRemainingAndCurrent() = runTest {
         var carry = 0L
         var debited = 0
-        val e = MeterEngine({ debited += it; it }, { carry }, { carry = it })
+        val e = MeterEngine({ m, _, _, c -> carry = c; debited += m; m }, { carry })
         e.syncBalance(10)
         assertNull(e.remainingMs(0))
         e.switchTo(MeterActive("k", "p", 50, 1_000), 1_000)

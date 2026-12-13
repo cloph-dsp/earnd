@@ -1,6 +1,7 @@
 package com.earnd.app
 
 import android.content.Context
+import android.util.Log
 import com.earnd.app.alarms.NagEngine
 import com.earnd.app.blocking.SystemEssentialApps
 import com.earnd.app.data.EarndDatabase
@@ -36,7 +37,7 @@ object ServiceLocator {
             override suspend fun <T> run(block: suspend () -> T): T = db.withTransaction { block() }
         })
     }
-    val timeBank: TimeBank by lazy { TimeBank(db.ledgerDao(), db.sessionDao(), settings, clock, changeBus, transactor) }
+    val timeBank: TimeBank by lazy { TimeBank(db.ledgerDao(), db.sessionDao(), settings, clock, changeBus, transactor, db.meterUseDao()) }
     val habitService: HabitService by lazy {
         HabitService(db.habitDao(), db.checkInDao(), timeBank, clock, changeBus, settings, transactor,
             photoDeleter = { n -> photoStore.delete(n) })
@@ -53,13 +54,14 @@ object ServiceLocator {
     /** Charges metered leisure apps for foreground time (see [MeterEngine]). */
     val meterEngine: MeterEngine by lazy {
         MeterEngine(
-            debit = { timeBank.debitMetered(it) },
-            loadCarry = { settings.rawGet("meter.carry")?.toLongOrNull() ?: 0L },
-            saveCarry = { settings.rawPut("meter.carry", it.toString()) },
-            record = { key, at, minutes, rawMs ->
-                db.meterUseDao().insert(com.earnd.app.data.entity.MeterUseEntity(at = at, appKey = key, minutes = minutes, rawMs = rawMs))
-                db.meterUseDao().prune(at - 90L * 24 * 60 * 60 * 1000)
+            debit = { m, k, r, c ->
+                val taken = timeBank.debitMetered(m, k, r, c)
+                // Prune stays outside the tx; fresh clock sample after commit is the F5 clamp locus.
+                if (taken > 0) runCatching { db.meterUseDao().prune(clock.now() - 90L * 24 * 60 * 60 * 1000) }
+                    .onFailure { Log.e("Earnd", "Meter prune failed", it) }
+                taken
             },
+            loadCarry = { settings.rawGet("meter.carry")?.toLongOrNull() ?: 0L },
         )
     }
     /** Counting grants: leisure targets the user confirmed at the gate (see [com.earnd.app.domain.Grants]). */

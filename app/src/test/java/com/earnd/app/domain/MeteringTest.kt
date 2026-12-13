@@ -31,7 +31,7 @@ class MeteringTest {
     )
     private val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
     private var carry = 0L
-    private val engine = MeterEngine({ bank.debitMetered(it) }, { carry }, { carry = it })
+    private val engine = MeterEngine({ m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) }, { carry })
 
     private fun act(pct: Int?) = pct?.let { MeterActive("k", "p", it, clock.now()) }
 
@@ -133,7 +133,7 @@ class MeteringTest {
         earn(10, 1)
         use(50, 60)
         assertEquals(30_000L * 100, carry)
-        val fresh = MeterEngine({ bank.debitMetered(it) }, { carry }, { carry = it })
+        val fresh = MeterEngine({ m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) }, { carry })
         fresh.switchTo(act(50), clock.now())
         clock.nowMs += 60_000
         assertEquals(1, fresh.advance(clock.now()))
@@ -178,7 +178,7 @@ class MeteringTest {
     @Test fun recordCarriesChargedMinutesAndRawScreenTime() = runTest {
         val minutes = mutableListOf<Int>()
         val raw = mutableListOf<Long>()
-        val e = MeterEngine({ it }, { 0L }, { }) { _, _, m, r -> minutes += m; raw += r }
+        val e = MeterEngine({ m, _, r, _ -> if (m > 0) { minutes += m; raw += r }; m }, { 0L })
         e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
         repeat(4) { // 4 x 30 s at 50% = 1 charged minute
             clock.nowMs += 30_000
@@ -188,26 +188,37 @@ class MeteringTest {
         assertEquals(listOf(120_000L), raw)
     }
 
-    @Test fun elapsedClockChargesElapsedDeltaAndRecordUsesWallTime() = runTest {
-        var elapsed = 10_000L
-        var wall = 1_700_000_000_000L
-        val recorded = mutableListOf<Long>()
-        // The clocks are injectable; record stays the trailing lambda.
-        val e = MeterEngine({ it }, { 0L }, { }, elapsedNow = { elapsed }, wallNow = { wall }) { _, at, _, _ -> recorded += at }
+    @Test fun engineRetriesDebitAndRecordAfterThrow() = runTest {
+        var failures = 1
+        val minutes = mutableListOf<Int>()
+        val raw = mutableListOf<Long>()
+        val e = MeterEngine({ m, _, r, _ ->
+            if (failures > 0) { failures--; throw IllegalStateException("tx failed") }
+            if (m > 0) { minutes += m; raw += r }
+            m
+        }, { 0L })
         e.syncBalance(10)
-        e.switchTo(MeterActive("k", "p", 100, elapsed), elapsed)
-        assertEquals(MeterMath.UNIT_MS * 10, e.remainingMs(elapsed))
-
-        elapsed += 30_000
-        wall += 3_600_000 // NTP correction forward: wall jumps an hour, the app was used 30 s
-        assertEquals(MeterMath.UNIT_MS * 10 - 30_000, e.remainingMs(elapsed))
-        assertEquals(0, e.advance(elapsed))
-        assertTrue(recorded.isEmpty())
-
-        elapsed += 30_000
-        assertEquals(1, e.advance(elapsed))
-        assertEquals(listOf(wall), recorded) // ledger gets wall time, never elapsed
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 60_000
+        var threw = false
+        try {
+            e.advance(clock.now())
+        } catch (ex: IllegalStateException) {
+            threw = true
+        }
+        assertTrue(threw)
+        // Rollback: nothing committed in memory, so the next tick recomputes the same interval.
+        assertEquals(10, e.knownBalance())
+        assertTrue(minutes.isEmpty())
+        clock.nowMs += 30_000
+        assertEquals(1, e.advance(clock.now()))
+        assertEquals(9, e.knownBalance())
+        assertEquals(listOf(1), minutes)
+        assertEquals(listOf(90_000L), raw)
     }
+
+    // Deleted with D9: the wall-at capture is gone — the record timestamp is TimeBank's clock
+    // inside debitMetered's tx, covered by MeterRecordTxTest.debitMeteredWritesLedgerMeterAndCarryTogether.
 
     /** The guard's two construction sites: status() reads since, the streak reads sinceElapsed. */
     @Test fun meterActiveForUsesBothClocksAndStreakIgnoresWall() {
@@ -227,7 +238,7 @@ class MeteringTest {
 
     @Test fun rawPendingBelongsToTheAppItWasSeenIn() = runTest {
         val raw = mutableListOf<Long>()
-        val e = MeterEngine({ it }, { 0L }, { }) { _, _, _, r -> raw += r }
+        val e = MeterEngine({ m, _, r, _ -> if (m > 0) raw += r; m }, { 0L })
         e.switchTo(MeterActive("k1", "a", 50, clock.now()), clock.now())
         repeat(2) { clock.nowMs += 30_000; e.advance(clock.now()) } // app a: 60 s raw, no debit yet
         e.switchTo(MeterActive("k2", "b", 50, clock.now()), clock.now())
@@ -238,7 +249,7 @@ class MeteringTest {
 
     @Test fun stopDropsPendingRaw() = runTest {
         val raw = mutableListOf<Long>()
-        val e = MeterEngine({ it }, { 0L }, { }) { _, _, _, r -> raw += r }
+        val e = MeterEngine({ m, _, r, _ -> if (m > 0) raw += r; m }, { 0L })
         e.switchTo(MeterActive("k", "a", 50, clock.now()), clock.now())
         repeat(2) { clock.nowMs += 30_000; e.advance(clock.now()) } // 60 s raw pending, nothing debited
         e.stop(clock.now())
@@ -248,7 +259,7 @@ class MeteringTest {
     }
 
     @Test fun aCallStartingKeepsTheTimeUsedBeforeIt() = runTest {
-        val e = MeterEngine({ it }, { 0L }, { })
+        val e = MeterEngine({ m, _, _, _ -> m }, { 0L })
         val active = MeterActive("k", "p", 100, clock.now())
         // The bug: deciding with the new state loses the interval since the last advance.
         e.switchTo(active, clock.now())
