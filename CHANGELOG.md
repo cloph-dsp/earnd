@@ -65,6 +65,24 @@
 - A held schema alignment (v17) is prepared in PLAN-CYCLE15 Lane 1b and lands with its device
   migration test on Tuesday; until then the restore fill above carries the protection.
 
+### Cycle 16 fixes (2026-12-13)
+- The settings store is locked: concurrent edits can no longer lose each other's keys, and a queued
+  hard-mode weakening can no longer be cancelled by a race. The weekly start day joining the
+  weakening gates means moving it no longer delays the weekly reset for free; adding a day off
+  joins the gates too (removing one stays instant).
+- Stats: an undone check-in no longer drags the habits total by its comeback bonus — the undo is
+  attributed to the bonus first, per check-in.
+- The photo check-in settles one at a time: a second capture during settle is discarded, and
+  back/cancel do nothing until the check-in lands.
+- A deleted task's leftover focus session pays nothing instead of writing an orphan reward.
+- The lock screen tells the truth: with the all-done unlock off, hard mode no longer promises an
+  opening; the earn hint names the shortfall; a used bedtime grace is not offered again; the
+  screen scrolls on short displays.
+- Backup restore no longer invents empty text for missing columns — a future column without a
+  default now fails loudly instead of crash-looping.
+- Widgets are readable on every habit color in the light theme; the PT borrow verb is one verb
+  everywhere.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
