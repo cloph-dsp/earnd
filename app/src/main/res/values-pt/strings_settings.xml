@@ -247,6 +247,7 @@
     <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar, e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Um terço dos minutos que iam expirar fica em reserva.</string>
     <string name="onboarding_permissions_title">Permissões</string>
     <string name="onboarding_permissions_later">Estas opções podem ser alteradas mais tarde nas Definições.</string>
+    <string name="onboarding_wake_optin">Opcional, nas Definições: pedir para começar o dia no primeiro desbloqueio.</string>
     <string name="onboarding_skip">Saltar</string>
     <string name="onboarding_next">Seguinte</string>
     <string name="onboarding_get_started">Começar</string>

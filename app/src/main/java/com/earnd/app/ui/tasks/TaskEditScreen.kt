@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import com.earnd.app.ui.theme.Button
 import com.earnd.app.ui.theme.Checkbox
@@ -137,7 +138,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(s.completedAt != null, { c -> launchUi { if (c) sl.taskService.complete(s.id) else sl.taskService.uncomplete(s.id) } })
                     TextButton(onClick = { onOpenTask(s.id) }, modifier = Modifier.weight(1f)) { Text(s.title, modifier = Modifier.fillMaxWidth()) }
-                    IconButton(onClick = { confirmSub = s.id }) { Icon(Icons.Outlined.Close, stringResource(R.string.tasks_remove)) }
+                    IconButton(onClick = { confirmSub = s.id }) { Icon(Icons.Outlined.Delete, stringResource(R.string.tasks_delete)) }
                 }
             }
             newSubtasks.forEachIndexed { i, s ->

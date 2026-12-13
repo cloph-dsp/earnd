@@ -144,8 +144,11 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit) {
             )
             val todayDay = remember { ServiceLocator.clock.today().toEpochDay() }
             val meta = buildList {
-                // A task due today sits under the "Today" heading, so repeating the date is noise.
-                t.dueEpochDay?.takeIf { it != todayDay }?.let { add(formatDay(it) + (t.dueMinuteOfDay?.let { m -> " " + formatMinuteOfDay(m) } ?: "")) }
+                // A task due today sits under the "Today" heading, so repeating the date is noise; the minute still shows.
+                t.dueEpochDay?.let { day ->
+                    val time = t.dueMinuteOfDay?.let { m -> " " + formatMinuteOfDay(m) } ?: ""
+                    if (day != todayDay) add(formatDay(day) + time) else if (time.isNotEmpty()) add(time.trim())
+                }
             }
             if (meta.isNotEmpty() || t.repeats || (t.priority == Priority.HIGH && !done)) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (meta.isNotEmpty()) Num(meta.joinToString("  "), color = if (done) Earnd.palette.muted else Earnd.palette.secondary)

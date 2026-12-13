@@ -245,6 +245,7 @@
     <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose open only while you have minutes to spend, and count minute-by-minute while open. When your habits are done they open for a while without spending. A third of the minutes that would expire is kept in reserve.</string>
     <string name="onboarding_permissions_title">Permissions</string>
     <string name="onboarding_permissions_later">You can change these later in Settings.</string>
+    <string name="onboarding_wake_optin">Optional, in Settings: ask to start the day on the first unlock.</string>
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_get_started">Get started</string>

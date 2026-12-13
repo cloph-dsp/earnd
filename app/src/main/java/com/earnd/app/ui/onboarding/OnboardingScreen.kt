@@ -76,6 +76,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
             } else if (shownStep == pages.size) {
                 Text(stringResource(R.string.onboarding_permissions_title), style = MaterialTheme.typography.headlineMedium)
                 Text(stringResource(R.string.onboarding_permissions_later), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
+                Text(stringResource(R.string.onboarding_wake_optin), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary)
                 PermissionCards()
                 Spacer(Modifier.height(16.dp))
                 KeepAliveGuide()
