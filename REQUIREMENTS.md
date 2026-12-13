@@ -41,39 +41,52 @@ tier.
   resolution, fractions carried over (persisted), debited through the time bank (FIFO / rolling expiry). When the
   balance reaches 0 while counting, the lock screen shows at once (an in-process timer is set for the predicted
   zero time, or the next lot expiry).
+- Idle metering: a metered app is charged only while it is being used. Any touch, scroll, text entry or focus
+  change inside it refreshes the activity stamp; after two minutes with none, counting pauses and the overlay
+  says so instead of showing a frozen countdown, so an app left open on a table costs nothing. Video players
+  (YouTube, YouTube Music, TikTok, Netflix, Prime Video, Disney+, Max, Twitch, VLC, Plex, MX Player, Google TV)
+  are exempt: a video that plays by itself is being watched. Bringing the app back to the foreground, or any
+  touch, resumes counting.
 - Gate: opening a leisure app/site without a counting grant shows a confirmation ("<App>, 23 min left, counts at
-  50 % while open") with "Open (start counting)", "Back to home", the same earn rows and a fixed-pass option.
-  Accepting grants that app/site; after leaving it the grant lasts 2 minutes (return within 2 min = no
-  re-confirm). Balance 0 shows the lock screen instead; in rolling mode the lock screen offers bank credit when
-  the bank is empty (see the credit line below).
+  50 % while open") with "Open (start counting)", "Back to home" and the same earn rows. A fixed-pass option
+  appears only when passes are enabled (off by default, §2 below). Accepting grants that app/site; after leaving
+  it the grant lasts 2 minutes (return within 2 min = no re-confirm). Balance 0 shows the lock screen instead.
 - Overlay while counting: a small draggable pill (about 26 dp, mono 11 sp, e.g. "23:41 \½" = real time left at the
   current rate, no app name; long-press shows the name) in an accessibility overlay window; amber, red in the last
   2 minutes, one short vibration at 1 minute left. Drag snaps to the nearest side edge; tap collapses to a ~12 dp
   dot / expands; position remembered per app. It only covers its own pixels and goes away when leaving the app or
   when the screen turns off.
-- Manual unlock sessions are an optional fixed "pass" (Today button, lock screen and gate): while a pass is active
-  nothing is metered. Hard mode disables metering (only all-done / segment unlocks, as before). Bedtime and focus
-  apply as for any leisure app. Settings > Blocking > apps list has a "Charging" selector per leisure app; the Today
-  card notes apps charged at other than 100 %. Lowering a rate is a weakening (puzzle and hard-mode cooldown on
-  the phone, refused remotely: `rules.set_charging` only goes stricter). Remote `status` reports
+- Fixed passes are opt-in and off by default. With passes off, a leisure app counts minute by minute while it is
+  used and the lock screen appears when the balance reaches zero; there is no purchase step. With passes on, the
+  Today card offers 5/10/15/30/60 min passes (bounded by balance) and the gate keeps its fixed-pass option. While
+  a pass is active nothing is metered. A started pass costs at least one minute: declining it is free, starting it
+  is not (a mistap that runs for seconds costs 1, not the whole pass). Turning the screen off or leaving the phone
+  idle ends a running pass and returns its unused minutes through the ordinary refund path, so a pass never burns
+  by the clock. Hard mode disables metering (only all-done / segment unlocks, as before). Bedtime and focus
+  apply as for any leisure app. Settings > Blocking > apps list has a "Charging" selector per leisure app; the
+  Today card notes apps charged at other than 100 %. Lowering a rate is a weakening (puzzle and hard-mode cooldown
+  on the phone, refused remotely: `rules.set_charging` only goes stricter). Remote `status` reports
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
-- Rolling expiry options: 12/15/24/36/48/72/168 h; `settings.tighten rollingExpiryHours=<lower>` works remotely.
-- Credit (rolling mode, `borrowCapMin`, default 15, `0` = off): the bank may advance unearned minutes when it
-  cannot cover a session, but the credit line never advances past the cap and the next earnings pay the debt
-  before anything banks. Undoing a check-in whose minutes were already spent can leave a debt larger than the
-  cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit is phone-only
-  (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records `borrowedMinutes`, so
-  ending it early repays credit before returning anything to a lot, minting a fresh lot when the spend itself was
-  made outside rolling. Leaving rolling keeps the debt visible and dormant (earnings there bank normally);
-  returning to rolling collects it from the carried minutes, except the share a running pass repays when it ends.
-  Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure counts advances only).
+- Rolling expiry is a continuous 1–336 h choice (slider, whole hours); `settings.tighten
+  rollingExpiryHours=<lower>` works remotely. There is no fixed menu of hours.
+- Credit (rolling mode, `borrowCapMin`, **default 0 = off**, any other value normalised to 15–45): the bank may
+  advance unearned minutes when it cannot cover a session, but the credit line never advances past the cap and the
+  next earnings pay the debt before anything banks. Undoing a check-in whose minutes were already spent can leave a
+  debt larger than the cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit
+  is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records
+  `borrowedMinutes`, so ending it early repays credit before returning anything to a lot, minting a fresh lot when
+  the spend itself was made outside rolling. Leaving rolling keeps the debt visible and dormant (earnings there
+  bank normally); returning to rolling collects it from the carried minutes, except the share a running pass
+  repays when it ends. Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure
+  counts the live debt).
   Reserve (rolling, `reserveMax`, default 15, `0` = off): when a lot expires with part of it unspent,
   one minute in three is kept in a `RESERVE` lot that never expires, the rest is really gone. The purse
-  never holds more than `reserveMax`, nor more than a third of the last seven days of earnings, and it is
-  spent after every other lot. Each day it loses `ceil(bag / daysLeftInWeek)`, so Sunday night empties it.
-  The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`); the Today card
-  shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
-  Credit waits for the day: with the wake gate on and the day not started, `open()` refuses with
+  never holds more than `reserveMax`, nor more than a third of the last seven days of net earnings (an undo
+  lowers the budget, not only the balance), and it is spent after every other lot. Each day it loses
+  `ceil(bag / daysLeftInWeek)` counted to the last day of the user's own week (`weekStartsOn`), so the week's
+  last night empties it. The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`);
+  the Today card shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
+  Credit and lending wait for the day: with the wake gate on and the day not started, `open()` refuses with
   `wake_gate_pending` and the balance reports no credit line. Banked minutes still spend normally.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit
   actually reaches +50 %). Off: check-ins beyond `timesPerDay` are
@@ -158,15 +171,18 @@ tier.
   45, 60), with the usual "minutes before" offsets subtracting from it. Those reminders are anchored to the
   stored start moment, so they survive reboots and only fire on a day that was actually started.
 - Tasks with explicit due times are untouched: they are commitments, not morning habits.
-- The gate is on by default, is skipped on vacation and off days, during a phone call, and while an Earnd
-  alarm rings; turning it off is a weakening in hard mode. A settings document written before the gate
-  existed restores with it off, so an upgrade never blocks on a question the user never chose. The Today
-  screen shows a "The day has not started" row with a Start action while it is pending, and credit waits
-  for the start (see §2).
+- The gate is **off until the user turns it on** (opt-in, and turning it off is a weakening in hard mode): a fresh
+  install never blocks on a question the user did not ask, and a settings document written before the gate existed
+  restores with it off. It is skipped on vacation and off days, during a phone call, and while an Earnd alarm
+  rings. The Today screen shows a "The day has not started" row with a Start action while it is pending, and
+  credit waits for the start (see §2).
 
 ## 6. Widgets
 - (The 1x1 lock widget was removed; the overlay and the Today card show the balance.)
-- 1x1 habit widget: one habit; tap checks in.
+- 1x1 habit widget: one habit, showing only whether it is due today. Tap opens the check-in flow (photo, focus
+  picker) for a due habit; a habit that is not due today (off-day, week not scheduled, quota already met shows
+  its count) renders a muted rest state ("-", no progress bar) and taps through to Today without earning anything.
+  A week strip of cells (4xN) follows the same rule per cell.
 - 4x2 tasks widget: pending tasks (overdue/today first) with a checkbox per task; tap opens the task;
   "+" adds.
 
@@ -203,9 +219,16 @@ Described in our own words; design independently.
   an hour-by-hour bar chart of phone use, plus earned vs spent minutes.
 - Habit detail: calendar/history of check-ins, current and best streak, last-7 scheduled completion,
   and a decaying strength score that never pays minutes.
+- Stats: a "when you started the day" line — the median start time over the last weeks and half the
+  interquartile spread, with the day count it was measured over. Fewer than five started days shows nothing.
+  It is a description, never a score or a target, and it is computed from the stored start-of-day moments.
 - "Blocking is off" safeguard: if the accessibility service gets disabled (or after an app update
   resets it), post a persistent notification that opens the right settings screen, and remind again
-  after ~30 minutes if still off.
+  after ~30 minutes if still off. A second row covers the subtler case — the service is listed as enabled but
+  is not running in this process (a stale binding): it says so and opens the Accessibility settings page
+  directly, because the app's own permissions page would show everything green.
+- Task focus pays a minute per focused minute and never completes the task (§4); archived habits still pay
+  a stopwatch session that was already running when they were archived.
 - Onboarding includes a short "how it works" explainer, and OEM battery guidance (detect common
   aggressive manufacturers — e.g. Xiaomi, Samsung, Nothing, OnePlus, Huawei — and show the specific
   steps to set battery to unrestricted).

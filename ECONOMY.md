@@ -19,16 +19,21 @@ app enforces today; every one names the code that holds it, so a change can be c
 - What this forbids: a short timer multiplied by a large reward, and any loop whose yield grows
   with repetition rather than effort.
 
-## 3. Credit is the only advance, and it is priced
-- The bank may advance unearned minutes up to `borrowCapMin`, never past it, and the next earnings
-  pay the debt before anything banks (`TimeBank.open/earn`).
-- Credit is refused in hard mode, and refused **before the day starts**: borrowing in bed is the
-  habit the wake gate exists to break (`TimeBank.gatePending`).
+## 3. Nothing is advanced for free, and nothing is invented
+- The apps' earning doors are bounded and the ledger only records what actually happened
+  (`HabitService`, `TaskService`, `TimeBank`). There is no "give me minutes" button that
+  writes a grant out of nothing.
+- Where the balance cannot cover a moment, the app answers with a bounded, announced
+  instrument and never with a silent one: the reserve (§7) for minutes that were already
+  earned, and — when the user asks for it, one ask a day, with the debt stated at the moment
+  of asking — a loan the next earnings repay first (`TimeBank.open(borrow = true)`). The
+  retired credit line borrowed *automatically* when a pass exceeded the balance, which is
+  why it was turned off by default: a loan nobody asked for is a minute nobody earned.
 - Debt is visible in every reset mode, not just rolling, and it survives leaving rolling so it
   cannot be forgotten by switching periods (`Balance.debt`).
-
-- Prefer the reserve (§7) to the loan: it costs no debt. With `reserveMax > 0` and `borrowCapMin = 0`
-  the purse replaces the credit line entirely.
+- What the app refuses: an unbounded advance, a repeatable one, an advance before the day has
+  started (`TimeBank.gatePending`), an advance in hard mode, and any advance whose cost is
+  not shown before it happens.
 
 ## 4. Punishment is announced when it happens
 - Undoing a check-in whose minutes were already spent does not mint a silent debt: the caller
@@ -48,10 +53,12 @@ app enforces today; every one names the code that holds it, so a change can be c
 ## 7. The reserve is earned, not granted
 - Minutes that would expire are not all lost: one in three is kept in `LedgerKind.RESERVE` lots that
   never expire (`TimeBank.sweepExpired`). The rest is really gone, and the ledger keeps the record.
-- It is capped twice: by `reserveMax` and by a third of the last seven days of earnings, so a dead
-  week pays no purse (`TimeBank.bagCapacity`). It is a return on a good week, not a morning gift.
-- It drains by itself: each day it loses `ceil(bag / daysLeftInWeek)`, reaching zero on Sunday night
-  (`TimeBank.drainBag`). Nothing is ever held long enough to become a standing balance.
+- It is capped twice: by `reserveMax` and by a third of the last seven days of *net* earnings, so a
+  dead week pays no purse and a week that was undone pays less (`TimeBank.bagCapacity`). It is a return
+  on a good week, not a morning gift.
+- It drains by itself: each day it loses `ceil(bag / daysLeftInWeek)` counted to the last day of the
+  user's own week (`weekStartsOn`), reaching zero that night (`TimeBank.drainBag`). Nothing is ever held
+  long enough to become a standing balance.
 - It is spent **last**, after every other lot (`TimeBank.lots`), and the lock screen says how many
   reserve minutes a pass will use (`blocking_using_reserve`).
 - Rolling only: the other reset modes have nothing that expires, so there is nothing to keep.
@@ -61,10 +68,24 @@ app enforces today; every one names the code that holds it, so a change can be c
   compliance follows perceived fairness of the procedure (Tyler). A purse that is explained, earned
   and bounded keeps the rule legitimate; a balance that dies by degrees is only felt as loss.
 
+## What one real ledger showed (2026-12-10, 40 days, 3447 rows)
+
+The app's own database, read offline: 13 tasks were created and completed within 15 minutes
+(median 0.2 min) and paid 265 of the 560 task minutes — 47 %. Their titles were the user's
+own bookkeeping words (`compensacao`, `adjust`, `mins`, `extra`, `minutos mal contados`), not
+pretend work. Earnings exceeded use on 17 of the 20 most recent days (median 110 earned
+against 76 metered), the unlock cap was 15 min, and minutes expired after 12 h.
+
+That is the case this economy is shaped for, and it says three things:
+- The fake task is a **top-up past the session cap**, not a shortage of minutes. A bigger
+  daily allowance would not have prevented it; a smaller cap makes it worse.
+- What fails is **timing**: earning in the morning and spending at night, with 12 h of
+  expiry between them, empties the balance exactly when it is wanted. The reserve (§7)
+  exists for that gap.
+- An honest door beats a fiction: the ask-a-loan shape (§3) would have covered 7 of those
+  days in one tap each, at a stated price, and left a true ledger.
+
 ## Open policy questions (not bugs, decide consciously)
-- **All-done cliff**: with the all-done unlock on and several habits flagged bonus, one core habit
-  closes the day. That is intentional configuration, but it is the strongest free unlock in the app;
-  if it becomes a loophole, cap the all-done session length instead of "rest of day".
 - **Same reward for different effort**: a one-tap habit and a 20-minute focus can both pay 5 min.
   The rate rules bound the abuse; they do not make the reward proportional. Raising `rewardMinutes`
   on the harder habit is the user's lever.
