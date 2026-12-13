@@ -119,6 +119,17 @@ class WidgetHabitRulesTest {
     }
 
     @Test
+    fun stripNameCharsBudgetsForFontScale() {
+        val normal = WidgetHabit.stripNameChars(304f, 2, compact = false)
+        val large = WidgetHabit.stripNameChars(304f, 2, compact = false, fontScale = 1.3f)
+        assertTrue("fontScale 1.3 gave $large, expected < $normal", large < normal)
+        assertEquals(normal, WidgetHabit.stripNameChars(304f, 2, compact = false, fontScale = 1f))
+        val compactNormal = WidgetHabit.stripNameChars(304f, 4, compact = true)
+        val compactLarge = WidgetHabit.stripNameChars(304f, 4, compact = true, fontScale = 1.3f)
+        assertTrue("compact fontScale 1.3 gave $compactLarge, expected <= $compactNormal", compactLarge <= compactNormal)
+    }
+
+    @Test
     fun stripNameCharsKeepsAFloorOfFour() {
         assertEquals(4, WidgetHabit.stripNameChars(40f, 4, compact = true))
     }

@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -104,7 +105,10 @@ class HabitsWidget : GlanceAppWidget() {
         val shown = if (overflow) states.take(capacity - 1) else states.take(capacity)
         val hidden = states.size - shown.size
         val compact = innerH.value / rows < TWO_LINE_H
-        val nameChars = WidgetHabit.stripNameChars(innerW.value, cols, compact)
+        val nameChars = WidgetHabit.stripNameChars(
+            innerW.value, cols, compact,
+            LocalContext.current.resources.configuration.fontScale,
+        )
 
         // Row-major slots; the "+N" cell, when needed, is last; trailing slots stay empty.
         val slots: List<Any?> = (shown + listOfNotNull(if (overflow) hidden else null))
@@ -133,7 +137,7 @@ class HabitsWidget : GlanceAppWidget() {
     @Composable
     private fun HabitCell(context: Context, modifier: GlanceModifier, s: WidgetHabit.State, compact: Boolean, nameChars: Int) {
         val rest = !s.due && s.done == 0
-        val countColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.primary
+        val countColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
         val nameColor = if (s.complete || rest) WidgetColors.muted else WidgetColors.onSurface
         val count = when {
             rest -> "-"

@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -107,7 +108,8 @@ class HabitWidget : GlanceAppWidget() {
             else -> 11
         }
         val nameLines = if (tall) 3 else 1
-        val perLine = ((size.width.value - pad * 2) / (nameSp * 0.6f)).toInt()
+        val perLine = ((size.width.value - pad * 2) /
+            (nameSp * 0.6f * LocalContext.current.resources.configuration.fontScale)).toInt()
         val rest = !state.due && state.done == 0
         val cell = base.background(if (state.complete) habitColor else WidgetColors.surface)
             .padding(pad.dp).clickable(tap)
