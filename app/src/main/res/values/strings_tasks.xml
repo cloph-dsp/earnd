@@ -110,7 +110,7 @@
     <string name="apps_tab_leisure">Leisure apps</string>
     <string name="apps_tab_websites">Websites</string>
     <string name="apps_tab_always_open">Always open</string>
-    <string name="apps_header_leisure">Leisure apps open while you have minutes. The percentage is how much of their screen time is charged.</string>
+    <string name="apps_header_leisure">Leisure apps open while you have minutes. The percentage is how much of their screen time is charged; 0% costs no minutes.</string>
     <string name="apps_header_always_open">Calls, messages, maps, settings and this app are always open. Add others here.</string>
     <string name="apps_leisure_tag">Leisure</string>
     <string name="apps_hard_mode_effect">Hard mode: this takes effect at %1$s.</string>
@@ -127,6 +127,14 @@
     <string name="apps_add_site">Add site</string>
     <string name="apps_no_sites">No sites yet.</string>
     <string name="apps_remove_site">Remove %1$s</string>
+    <string name="apps_counts_rate">Counting rate %1$d%%</string>
+    <string name="apps_allow_title">Make always open?</string>
+    <string name="apps_allow_body">\"%1$s\" is charged at %2$d%% as leisure. Always open removes the leisure rule and its rate — making it leisure again later starts at the default rate.</string>
+    <string name="apps_allow_confirm">Make always open</string>
+    <string name="apps_remove_rule">Remove rule</string>
+    <string name="apps_orphans_title">Rules for apps no longer installed (%1$d)</string>
+    <string name="apps_site_invalid">Enter a valid site, like example.com.</string>
+    <string name="apps_no_apps">No launchable apps found.</string>
     <string name="stats_meter_title">Minutes charged per app (7 days)</string>
     <string name="stats_meter_empty">Nothing counted yet.</string>
     <string name="tasks_due_pick">Pick a date</string>

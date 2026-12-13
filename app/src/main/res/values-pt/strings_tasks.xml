@@ -110,7 +110,7 @@
     <string name="apps_tab_leisure">Apps de lazer</string>
     <string name="apps_tab_websites">Sites</string>
     <string name="apps_tab_always_open">Sempre abertas</string>
-    <string name="apps_header_leisure">As apps de lazer ficam abertas enquanto houver minutos. A percentagem indica quanto do tempo de ecrã é contabilizado.</string>
+    <string name="apps_header_leisure">As aplicações de lazer abrem enquanto tiver minutos. A percentagem indica quanto do tempo de ecrã é contado; 0% não custa minutos.</string>
     <string name="apps_header_always_open">Chamadas, mensagens, mapas, definições e esta app ficam sempre abertas. Outras podem ser adicionadas aqui.</string>
     <string name="apps_leisure_tag">Lazer</string>
     <string name="apps_hard_mode_effect">Modo rígido: a alteração entra em vigor às %1$s.</string>
@@ -127,6 +127,14 @@
     <string name="apps_add_site">Adicionar site</string>
     <string name="apps_no_sites">Ainda sem sites.</string>
     <string name="apps_remove_site">Remover %1$s</string>
+    <string name="apps_counts_rate">Taxa de contagem %1$d%%</string>
+    <string name="apps_allow_title">Tornar sempre aberto?</string>
+    <string name="apps_allow_body">\"%1$s\" é contado a %2$d%% como lazer. Sempre aberto remove a regra de lazer e a sua taxa — voltar a lazer mais tarde começa na taxa predefinida.</string>
+    <string name="apps_allow_confirm">Tornar sempre aberto</string>
+    <string name="apps_remove_rule">Remover regra</string>
+    <string name="apps_orphans_title">Regras de aplicações já não instaladas (%1$d)</string>
+    <string name="apps_site_invalid">Introduza um site válido, como example.com.</string>
+    <string name="apps_no_apps">Nenhuma aplicação iniciável encontrada.</string>
     <string name="stats_meter_title">Minutos contabilizados por app (7 dias)</string>
     <string name="stats_meter_empty">Ainda nada contado.</string>
     <string name="tasks_due_pick">Escolher data</string>
