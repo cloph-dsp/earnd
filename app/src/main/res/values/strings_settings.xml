@@ -81,7 +81,7 @@
     <string name="settings_puzzle_arithmetic">Arithmetic</string>
     <string name="settings_puzzle_sentence">Type a sentence</string>
     <string name="settings_blocking_hard_mode">Hard mode</string>
-    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand; leisure opens only when everything is done (a bedtime grace window still applies). Loosening any setting waits for the cooldown."</string>
+    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand; leisure opens when the current job is done — everything due now, not just everything today (segment timing can open it earlier, and a bedtime grace window still applies). Loosening any setting waits for the cooldown."</string>
     <string name="settings_blocking_cooldown">Cooldown before loosening (minutes) (1–1440)</string>
 
     <!-- Time bank -->

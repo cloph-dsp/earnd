@@ -81,7 +81,7 @@
     <string name="settings_puzzle_arithmetic">Aritmética</string>
     <string name="settings_puzzle_sentence">Escrever uma frase</string>
     <string name="settings_blocking_hard_mode">Modo rígido</string>
-    <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer só abre quando tudo está feito (uma tolerância na hora de deitar ainda se aplica). Flexibilizar qualquer definição aguarda o período de espera.</string>
+    <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer abre quando o trabalho atual está feito — tudo o que é devido agora, não apenas tudo o que é devido hoje (a segmentação pode abri-lo mais cedo, e a tolerância na hora de deitar continua a aplicar-se). Flexibilizar qualquer definição aguarda o período de espera.</string>
     <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos) (1–1440)</string>
 
     <!-- Time bank -->

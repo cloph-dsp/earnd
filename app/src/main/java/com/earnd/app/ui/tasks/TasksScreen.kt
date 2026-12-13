@@ -74,6 +74,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.earnd.app.data.entity.FocusState
 import com.earnd.app.focus.FocusMath
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 /** Minutes completion will still pay: the gross reward minus what focus already paid, floored. */
@@ -113,6 +114,7 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
         runCatching { ServiceLocator.timeBank.netAllForTasks(visibleIds) }
             .onSuccess { value = it }
             .onFailure {
+                if (it is CancellationException) throw it
                 Log.e("Earnd", "Task nets load failed", it)
                 value = null
                 snackbar.showSnackbar(netsFailedMsg)

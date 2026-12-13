@@ -91,6 +91,7 @@ import com.earnd.app.ui.common.ChoiceChips
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.common.rememberPuzzleGate
+import com.earnd.app.focus.FocusMath
 import com.earnd.app.ui.settings.SettingsChanges
 import com.earnd.app.ui.habits.HabitLook
 import com.earnd.app.ui.habits.HabitActions
@@ -185,12 +186,15 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val subCounts by remember { sl.taskService.observeSubCounts() }.collectAsState(initial = emptyList())
     val subById = subCounts.associateBy { it.id }
     val focusOutcome by remember { sl.focus.outcome }.collectAsState(initial = null)
+    val focusSession by remember { sl.focus.observe() }.collectAsState(initial = null)
+    val focusRunning = FocusMath.isRunning(focusSession, sl.clock.now())
     val todayTaskIds = tasksToday.map { it.id }
     // Null until the ledger answers: null suppresses figures instead of flashing the gross reward.
     val todayNets by produceState<Map<Long, Int>?>(null, todayTaskIds, session, focusOutcome) {
         runCatching { sl.timeBank.netAllForTasks(todayTaskIds) }
             .onSuccess { value = it }
             .onFailure {
+                if (it is CancellationException) throw it
                 Log.e("Earnd", "Task nets load failed", it)
                 value = null
                 snackbar.showSnackbar(somethingFailed)
@@ -479,7 +483,11 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     // Bedtime blocks a chosen leisure app before the empty-day allow, so an
                     // unconditional "nothing is locked" would contradict the block.
                     Text(
-                        stringResource(if (inBedtime && hasLeisureRules) R.string.home_nothing_scheduled_bedtime else R.string.home_nothing_scheduled),
+                        stringResource(when {
+                            inBedtime && hasLeisureRules -> R.string.home_nothing_scheduled_bedtime
+                            focusRunning -> R.string.home_nothing_scheduled_focus
+                            else -> R.string.home_nothing_scheduled
+                        }),
                         style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary,
                         modifier = Modifier.padding(vertical = 20.dp),
                     )
