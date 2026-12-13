@@ -254,7 +254,7 @@ internal fun RemindersPage(cur: Settings, change: Change) {
         TimeField(stringResource(R.string.settings_at), cur.dailyReportMin, { v -> v?.let { m -> change { it.copy(dailyReportMin = m) } } })
     }
     SwitchRow(stringResource(R.string.settings_rem_winddown), cur.windDownEnabled, { v -> change { it.copy(windDownEnabled = v) } },
-        hint = stringResource(R.string.settings_rem_winddown_hint, WindDown.LEAD_MIN))
+        hint = stringResource(R.string.settings_rem_winddown_hint, WindDown.LEAD_MIN), enabled = cur.bedtimeEnabled)
     NumberField(stringResource(R.string.settings_rem_cap_per_day), cur.nagCapPerDay,
         { v -> change { it.copy(nagCapPerDay = v?.coerceIn(0, 20)) } }, Modifier.fillMaxWidth())
     Helper(stringResource(R.string.settings_rem_cap_per_day_hint))

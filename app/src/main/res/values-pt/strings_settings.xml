@@ -33,6 +33,7 @@
     <string name="settings_sum_min_per_habit">%1$d min por hábito</string>
     <string name="settings_sum_min_per_checkin">%1$d min por registo</string>
     <string name="settings_sum_credit">%1$d min de crédito</string>
+    <string name="settings_sum_reserve">reserva de %1$d min</string>
     <string name="settings_sum_day_starts">Início do dia %1$s</string>
     <string name="settings_sum_day_starts_weekend">Início do dia %1$s, fins de semana %2$s</string>
     <string name="settings_sum_bedtime">Hora de deitar %1$s-%2$s</string>
@@ -41,6 +42,8 @@
     <string name="settings_sum_nudge_off">Aviso da manhã desativado</string>
     <string name="settings_sum_report">Relatório %1$s</string>
     <string name="settings_sum_report_off">Relatório desativado</string>
+    <string name="settings_sum_winddown">Preparação %1$s</string>
+    <string name="settings_sum_winddown_off">Preparação desligada</string>
     <string name="settings_sum_theme_system">Tema do sistema</string>
     <string name="settings_sum_compact">compacta</string>
     <string name="settings_sum_comfortable">confortável</string>
@@ -87,13 +90,13 @@
     <string name="settings_bank_week_starts">Início da semana</string>
     <string name="settings_bank_unlocking_section">Desbloqueio</string>
     <string name="settings_bank_all_done_unlock">Abrir tudo quando os hábitos de hoje estiverem feitos</string>
-    <string name="settings_bank_credit_label">Crédito quando o banco está vazio</string>
+    <string name="settings_bank_credit_label">Crédito quando o banco fica curto</string>
     <string name="settings_bank_credit_off">Nenhum</string>
     <string name="settings_bank_credit_min">%1$d min</string>
     <string name="settings_bank_reserve_label">Reserva</string>
     <string name="settings_bank_reserve_off">Desligada</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada três, até este limite e um terço do que ganhaste na semana. Gastam-se por último e desaparecem no fim da tua semana.</string>
+    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada três, até este limite e um terço dos ganhos dos últimos 7 dias. Gastam-se por último e desaparecem no fim da tua semana.</string>
     <string name="settings_bank_credit_helper">Só no modo contínuo. O banco pode adiantar até estes minutos ainda não ganhos, nunca mais, e os próximos minutos ganhos pagam-no primeiro.</string>
     <string name="settings_bank_rewards_section">Recompensas predefinidas</string>
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>
@@ -149,7 +152,7 @@
     <string name="settings_rem_daily_report">Relatório diário</string>
     <string name="settings_rem_daily_report_hint">O que ficou feito, o que não ficou e os minutos de lazer usados.</string>
     <string name="settings_rem_winddown">Aviso de preparação</string>
-    <string name="settings_rem_winddown_hint">Um aviso %1$d min antes do bloqueio de deitar, nomeando um hábito ainda por fazer. Fica em silêncio nas tuas Horas de silêncio ou a menos de uma hora do relatório diário.</string>
+    <string name="settings_rem_winddown_hint">Um aviso %1$d min antes do bloqueio de deitar, nomeando um hábito ainda por fazer. Fica em silêncio nas tuas Horas de silêncio ou a menos de uma hora do relatório diário. Precisa do bloqueio de deitar ligado.</string>
     <string name="settings_rem_ringing_section">Toque do alarme</string>
     <string name="settings_rem_ring_for">Tocar durante</string>
     <string name="settings_rem_volume">Volume do alarme: %1$d%%</string>

@@ -16,7 +16,7 @@ class WindDownTest {
     }
 
     @Test fun shouldPostRespectsEnabledAndQuietWindow() {
-        val on = Settings(windDownEnabled = true)
+        val on = Settings(windDownEnabled = true, bedtimeEnabled = true)
         val at = WindDown.minuteOfDay(on) // 22:30, outside the default quiet window (00:00-08:00)
         assertEquals(22 * 60 + 30, at)
         assertTrue(WindDown.shouldPost(on, fri, at))
@@ -26,13 +26,25 @@ class WindDownTest {
 
     @Test fun shouldPostSwallowsNearTheDailyReport() {
         val at = 22 * 60 + 30
-        val on = Settings(windDownEnabled = true, dailyReportEnabled = true, dailyReportMin = 21 * 60)
+        val on = Settings(windDownEnabled = true, bedtimeEnabled = true, dailyReportEnabled = true, dailyReportMin = 21 * 60)
         assertTrue(WindDown.shouldPost(on, fri, at))
         assertFalse(WindDown.shouldPost(on.copy(dailyReportMin = 22 * 60 + 20), fri, at))
+    }
+
+    @Test fun shouldPostRequiresBedtimeLockAndNotVacation() {
+        val at = 22 * 60 + 30
+        assertFalse(WindDown.shouldPost(Settings(windDownEnabled = true), fri, at)) // lock off
+        val onVacation = Settings(
+            windDownEnabled = true, bedtimeEnabled = true,
+            vacationFromDay = fri.toEpochDay(), vacationToDay = fri.toEpochDay(),
+        )
+        assertFalse(WindDown.shouldPost(onVacation, fri, at))
     }
 
     @Test fun nearIsCircular() {
         assertTrue(WindDown.near(23 * 60 + 40, 30, 60))
         assertFalse(WindDown.near(21 * 60, 22 * 60 + 30, 60))
+        assertTrue(WindDown.near(0, 60, 60))   // exactly within counts as near -> swallowed
+        assertFalse(WindDown.near(0, 61, 60))
     }
 }

@@ -74,6 +74,7 @@ import com.earnd.app.data.entity.ThemeMode
 import com.earnd.app.data.entity.ListDensity
 import com.earnd.app.data.entity.PuzzleKind
 import com.earnd.app.domain.UnlockCap
+import com.earnd.app.notify.WindDown
 import com.earnd.app.ui.common.rememberPuzzleGate
 
 internal typealias Change = ((Settings) -> Settings) -> Unit
@@ -216,7 +217,8 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
             else R.string.settings_sum_min_per_habit,
             s.defaultHabitRewardMin,
         ) +
-        (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "")
+        (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "") +
+        (if (s.resetPeriod == ResetPeriod.ROLLING && s.reserveMax > 0) " · " + Str.get(R.string.settings_sum_reserve, s.reserveMax) else "")
     Page.SCHEDULE -> (
         if (s.laterWeekendStart) {
             Str.get(R.string.settings_sum_day_starts_weekend, formatMinuteOfDay(s.dayStartWeekdayMin), formatMinuteOfDay(s.dayStartWeekendMin))
@@ -238,7 +240,9 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         if (s.dailyReportEnabled) Str.get(R.string.settings_sum_report, formatMinuteOfDay(s.dailyReportMin))
         else Str.get(R.string.settings_sum_report_off)
         ) +
-        " · " + (s.nagCapPerDay?.let { Str.get(R.string.settings_sum_nag_cap, it) } ?: Str.get(R.string.settings_sum_nag_no_cap))
+        " · " + (s.nagCapPerDay?.let { Str.get(R.string.settings_sum_nag_cap, it) } ?: Str.get(R.string.settings_sum_nag_no_cap)) +
+        " · " + if (s.windDownEnabled && s.bedtimeEnabled) Str.get(R.string.settings_sum_winddown, formatMinuteOfDay(WindDown.minuteOfDay(s)))
+            else Str.get(R.string.settings_sum_winddown_off)
     Page.APPEARANCE -> listOf(
         Str.get(when (s.themeMode) {
             ThemeMode.SYSTEM -> R.string.settings_sum_theme_system

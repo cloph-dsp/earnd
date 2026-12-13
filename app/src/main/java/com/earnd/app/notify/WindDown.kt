@@ -13,12 +13,13 @@ object WindDown {
 
     /** Judged at delivery: quiet hours and the report time both move after the alarm is armed. */
     fun shouldPost(s: Settings, day: LocalDate, minuteNow: Int): Boolean =
-        s.windDownEnabled && !DayStart.quietWindow(s, day).contains(minuteNow) &&
+        s.windDownEnabled && s.bedtimeEnabled && !s.onVacation(day.toEpochDay()) &&
+            !DayStart.quietWindow(s, day).contains(minuteNow) &&
             !(s.dailyReportEnabled && near(minuteNow, s.dailyReportMin, REPORT_GAP_MIN))
 
     /** Circular distance: 23:40 is 50 min from 00:30, not 1390. */
     fun near(a: Int, b: Int, within: Int): Boolean {
         val d = Math.abs(a - b)
-        return minOf(d, 24 * 60 - d) < within
+        return minOf(d, 24 * 60 - d) <= within
     }
 }

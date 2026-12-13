@@ -16,7 +16,7 @@ class NotifyScheduler(private val context: Context, private val clock: Clock) {
     fun reschedule(p: NotifyPrefs, s: Settings = Settings()) {
         set(NotifyReceiver.ACTION_MORNING, REQ_MORNING, p.morningEnabled) { d -> DayStart.morningNudgeMin(s, d, p.morningMin) }
         set(NotifyReceiver.ACTION_REPORT, REQ_REPORT, p.reportEnabled) { p.reportMin }
-        set(NotifyReceiver.ACTION_WIND_DOWN, REQ_WIND_DOWN, s.windDownEnabled) { WindDown.minuteOfDay(s) }
+        set(NotifyReceiver.ACTION_WIND_DOWN, REQ_WIND_DOWN, s.windDownEnabled && s.bedtimeEnabled) { WindDown.minuteOfDay(s) }
     }
 
     private fun set(action: String, requestCode: Int, enabled: Boolean, minuteFor: (LocalDate) -> Int) {

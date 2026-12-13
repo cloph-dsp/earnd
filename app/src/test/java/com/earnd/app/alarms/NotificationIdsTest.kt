@@ -28,10 +28,11 @@ class NotificationIdsTest {
         assertEquals(4202, FocusNotifier.ID_DONE)
         assertEquals(4301, NotifyChannels.ID_MORNING)
         assertEquals(4302, NotifyChannels.ID_REPORT)
+        assertEquals(4303, NotifyChannels.ID_WIND_DOWN)
         val scalar = listOf(AlarmKeys.NOTIF_PENDING, AlarmKeys.NOTIF_RING, AlarmKeys.NOTIF_GUARD_OFF,
             AlarmKeys.NOTIF_MISSED, FocusNotifier.ID_ONGOING, FocusNotifier.ID_DONE,
-            NotifyChannels.ID_MORNING, NotifyChannels.ID_REPORT)
-        assertEquals(scalar.size, scalar.toSet().size)           // the 8 are pairwise distinct
+            NotifyChannels.ID_MORNING, NotifyChannels.ID_REPORT, NotifyChannels.ID_WIND_DOWN)
+        assertEquals(scalar.size, scalar.toSet().size)           // the 9 are pairwise distinct
         assertTrue(scalar.none { it == 0 })                      // 0 is the id slot of every tag notify/cancel
     }
 }
