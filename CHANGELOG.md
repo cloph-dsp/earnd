@@ -251,6 +251,21 @@
   the lock screen can no longer double-act, and rolling debt is shown on the
   lock screen with earn rows naming what pays it down. Re-tapping a pending
   app-rule removal no longer extends its own cooldown.
+
+### Cycle 29 fixes (2026-12-13)
+- The weekly detour around the daily debt refusal is closed (weekly debt can no
+  longer strand itself by flipping to daily), a broken meter can no longer be
+  tapped to spend, and restoring a backup settles the ledger as of the restore.
+  Quiet hours, weekend shifts and bedtime windows now classify by the minutes
+  actually gained or lost — wrapping quiet hours or sampling around bedtime
+  can no longer sneak past hard mode — reminder streams and the passes switch
+  classify like the blocking settings they are (42 labelled weakenings), and
+  the remote backdoor applies the same debt-flip refusal as the phone.
+- Setup stops overpromising: the opening text now mentions borrowed minutes,
+  names reserve limits honestly, permission buttons say when they merely open
+  settings, required permissions say so, progress announces its step, and the
+  wake gate scrolls, respects system bars, and no longer shows a start banner
+  on vacation or off days.
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
