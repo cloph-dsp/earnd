@@ -42,17 +42,26 @@ class RemoteDispatcherTest {
         var chargingAppliesAt = 1_000L
         var beforeSaveHabit: (() -> Unit)? = null
         var beforeSaveTask: (() -> Unit)? = null
+        var habitSaves = 0
+        var alarmReads = 0
+        var alarmWrites = 0
+        var afterHabitsList: (() -> Unit)? = null
 
         override fun now() = nowMs
         override fun today() = day
         override suspend fun weekCompleteDaysBefore(h: HabitEntity) = weekComplete[h.id] ?: 0
         override suspend fun remoteEnabled() = enabled
         override suspend fun status() = mapOf<String, Any?>("balanceMinutes" to 12)
-        override suspend fun habits(includeArchived: Boolean) = habits.values.filter { includeArchived || !it.archived }
+        override suspend fun habits(includeArchived: Boolean): List<HabitEntity> {
+            val list = habits.values.filter { includeArchived || !it.archived }
+            afterHabitsList?.invoke()
+            return list
+        }
         override suspend fun habit(id: Long) = habits[id]
         override suspend fun checkInsToday(habitId: Long) = checkIns.filter { it.habitId == habitId }
         override suspend fun streak(habitId: Long) = 3
         override suspend fun saveHabit(h: HabitEntity, expected: HabitEntity?): Long {
+            habitSaves++
             beforeSaveHabit?.invoke()
             if (expected != null && habits[h.id] != expected) return -1L
             val id = if (h.id == 0L) ++seq else h.id
@@ -87,8 +96,8 @@ class RemoteDispatcherTest {
         val alarms = mutableMapOf<Pair<OwnerKind, Long>, AlarmConfigEntity>()
         var settings = Settings()
         val rules = mutableMapOf<String, AppRuleEntity>()
-        override suspend fun alarmConfig(kind: OwnerKind, id: Long) = alarms[kind to id]
-        override suspend fun saveAlarmConfig(cfg: AlarmConfigEntity) { alarms[cfg.ownerKind to cfg.ownerId] = cfg }
+        override suspend fun alarmConfig(kind: OwnerKind, id: Long): AlarmConfigEntity? { alarmReads++; return alarms[kind to id] }
+        override suspend fun saveAlarmConfig(cfg: AlarmConfigEntity) { alarmWrites++; alarms[cfg.ownerKind to cfg.ownerId] = cfg }
         val soundList = listOf(com.earnd.app.alarms.SoundOption("custom:gong.mp3", "gong.mp3", "file:///m/gong.mp3", "custom"))
         override suspend fun sounds() = soundList
         override suspend fun settings() = settings
@@ -676,5 +685,67 @@ class RemoteDispatcherTest {
         val out = d.handle("rules.set_charging", mapOf("pkg" to "com.aspiro.tidal", "rate" to "50"))
         assertTrue(out, out.contains("\"changed\":false"))
         assertTrue(out, out.contains("\"appliesAt\":${b.nowMs + 600_000}"))
+    }
+
+    @Test fun noneSegmentHabitCanBeMovedPreMorningButMorningHabitCannotLeaveMorning() = runTest {
+        b.settings = Settings(segmentMode = true)
+        atMinute(2 * 60) // pre-morning: Segments.current is NONE
+        val id = b.saveHabit(HabitEntity(name = "n", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            segment = DaySegment.NONE))
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "morning")).startsWith("{\"ok\":true"))
+        assertEquals(DaySegment.MORNING, b.habits.getValue(id).segment)
+        atMinute(8 * 60) // MORNING now: leaving the current segment is still refused
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "segment" to "evening")).contains("forbidden_weaken"))
+        assertEquals(DaySegment.MORNING, b.habits.getValue(id).segment)
+    }
+
+    @Test fun reorderConflictOnRow2SavesNothing() = runTest {
+        val a = b.saveHabit(HabitEntity(name = "a", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, sortOrder = 0))
+        val c = b.saveHabit(HabitEntity(name = "c", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, sortOrder = 1))
+        val e = b.saveHabit(HabitEntity(name = "e", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, sortOrder = 2))
+        b.habitSaves = 0
+        // Row 2 changes on the phone after the reorder snapshot but before its save.
+        b.afterHabitsList = { b.afterHabitsList = null; b.habits[c] = b.habits.getValue(c).copy(name = "phone") }
+        val out = d.handle("habits.reorder", mapOf("ids" to "$e,$a,$c"))
+        assertTrue(out, out.contains("\"error\":\"conflict\""))
+        assertEquals(0, b.habitSaves)
+        assertEquals(listOf(a, c, e), b.habits.values.sortedBy { it.sortOrder }.map { it.id })
+    }
+
+    @Test fun createWithNagOffIsAllowedButTurningExistingNagOffIsNot() = runTest {
+        val habitReadsBefore = b.alarmReads
+        val hout = d.handle("habits.create", mapOf("name" to "h", "nag" to "off"))
+        assertTrue(hout, hout.startsWith("{\"ok\":true"))
+        val h = b.habits.values.single()
+        assertEquals(NagMode.OFF, b.alarms[OwnerKind.HABIT to h.id]?.nagMode)
+        assertEquals(1, b.alarmReads - habitReadsBefore)
+
+        val tout = d.handle("tasks.create", mapOf("title" to "t", "nag" to "off"))
+        assertTrue(tout, tout.startsWith("{\"ok\":true"))
+        val t = b.tasks.values.single()
+        assertEquals(NagMode.OFF, b.alarms[OwnerKind.TASK to t.id]?.nagMode)
+
+        val fixed = d.handle("tasks.create", mapOf("title" to "u", "nag" to "fixed"))
+        assertTrue(fixed, fixed.startsWith("{\"ok\":true"))
+        val u = b.tasks.values.single { it.title == "u" }
+        assertTrue(d.handle("tasks.update", mapOf("id" to "${u.id}", "nag" to "off")).contains("forbidden_weaken"))
+        assertEquals(NagMode.FIXED, b.alarms.getValue(OwnerKind.TASK to u.id).nagMode)
+    }
+
+    @Test fun alarmBaseIsReadExactlyOnceAndConflictWritesNoAlarm() = runTest {
+        val id = habitWithAlarm()
+        b.alarmReads = 0; b.alarmWrites = 0
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "nag_every" to "45")).startsWith("{\"ok\":true"))
+        assertEquals(1, b.alarmReads)
+        assertEquals(1, b.alarmWrites)
+        assertEquals(45, b.alarms.getValue(OwnerKind.HABIT to id).nagEveryMin)
+
+        b.alarmReads = 0; b.alarmWrites = 0
+        b.beforeSaveHabit = { b.habits[id] = b.habits.getValue(id).copy(name = "phone") }
+        val out = d.handle("habits.update", mapOf("id" to "$id", "name" to "stale", "nag" to "fixed"))
+        assertTrue(out, out.contains("\"error\":\"conflict\""))
+        assertEquals(1, b.alarmReads)
+        assertEquals(0, b.alarmWrites)
+        assertEquals(NagMode.PROGRESSIVE, b.alarms.getValue(OwnerKind.HABIT to id).nagMode)
     }
 }

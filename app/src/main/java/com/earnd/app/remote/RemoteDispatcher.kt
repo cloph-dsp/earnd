@@ -337,15 +337,15 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                 val minuteOfDay = java.time.LocalDateTime.ofInstant(
                     java.time.Instant.ofEpochMilli(backend.now()), java.time.ZoneId.systemDefault(),
                 ).let { it.hour * 60 + it.minute }
-                if (s.segmentMode && Segments.current(minuteOfDay, s) == existing.segment && h.segment != existing.segment) {
+                if (existing.segment != DaySegment.NONE && s.segmentMode && Segments.current(minuteOfDay, s) == existing.segment && h.segment != existing.segment) {
                     throw WeakenForbidden("a habit due in the current segment cannot be moved out of it remotely")
                 }
             }
         }
-        checkAlarm(a, OwnerKind.HABIT, existing?.id ?: 0L, habit = true)
+        val alarm = checkAlarm(a, OwnerKind.HABIT, existing?.id ?: 0L, habit = true, forbidWeaken = existing != null)
         val id = backend.saveHabit(h, existing)
         if (id == -1L) return fail("conflict")
-        saveAlarm(a, OwnerKind.HABIT, id, habit = true)
+        alarm?.let { backend.saveAlarmConfig(it.copy(ownerId = id)) }
         return ok("id" to id)
     }
 
@@ -431,6 +431,10 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         val byId = all.associateBy { it.id }
         ids.firstOrNull { it !in byId }?.let { throw NotFound("habit $it") }
         val ordered = reorder(all.sortedWith(compareBy({ it.sortOrder }, { it.id })).map { it.id }, ids)
+        // Pre-validate every snapshot before the first save, so a conflict cannot leave a partial reorder behind.
+        for (id in ordered) {
+            if (backend.habit(id) != byId.getValue(id)) return fail("conflict")
+        }
         ordered.forEachIndexed { i, id ->
             val h = byId.getValue(id)
             if (h.sortOrder != i && backend.saveHabit(h.copy(sortOrder = i), h) == -1L) return fail("conflict")
@@ -511,10 +515,10 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         if (existing != null && (t.rewardMinutes ?: 0) > (existing.rewardMinutes ?: 0)) {
             throw WeakenForbidden("task reward can only be lowered remotely")
         }
-        checkAlarm(a, OwnerKind.TASK, existing?.id ?: 0L, habit = false)
+        val alarm = checkAlarm(a, OwnerKind.TASK, existing?.id ?: 0L, habit = false, forbidWeaken = existing != null)
         val id = backend.saveTask(t, existing)
         if (id == -1L) return fail("conflict")
-        saveAlarm(a, OwnerKind.TASK, id, habit = false)
+        alarm?.let { backend.saveAlarmConfig(it.copy(ownerId = id)) }
         return ok("id" to id)
     }
 
@@ -522,22 +526,22 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
 
     // ---- alarms / reminders ----
 
-    // Refuses alarm loosening transitions before the owning entity is saved.
-    private suspend fun checkAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean) {
-        if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return
-        alarmAfter(a, kind, id, habit)
+    /**
+     * Computes the alarm config before the owning entity is saved, refusing loosening transitions
+     * unless [forbidWeaken] is false (a create has nothing to loosen). Returns null when no alarm
+     * keys were given. The caller writes the returned config once the entity save succeeds, so the
+     * base alarm is read exactly once per write.
+     */
+    private suspend fun checkAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean, forbidWeaken: Boolean): AlarmConfigEntity? {
+        if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return null
+        return alarmAfter(a, kind, id, habit, forbidWeaken)
     }
 
     /**
      * Applies alarm keys to the item's own config. For habits, `reminders=08:00,14:00,21:00` is
      * stored as a daily reminder at the latest time plus "minutes before" offsets for the others.
      */
-    private suspend fun saveAlarm(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean) {
-        if (ALARM_KEYS.none(a::has) && !(habit && a.has("reminders"))) return
-        backend.saveAlarmConfig(alarmAfter(a, kind, id, habit))
-    }
-
-    private suspend fun alarmAfter(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean): AlarmConfigEntity {
+    private suspend fun alarmAfter(a: RemoteArgs, kind: OwnerKind, id: Long, habit: Boolean, forbidWeaken: Boolean): AlarmConfigEntity {
         val base = backend.alarmConfig(kind, id)
             // A fresh row is off: only an explicit at_due turns the alarm on.
             ?: AlarmConfigEntity(ownerKind = kind, ownerId = id, atDue = false,
@@ -568,11 +572,11 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             }
         }
         // Turning nagging, the due alarm or a habit's reminders off is phone-only; nag_every/snooze_max are not banned.
-        if (base.nagMode != NagMode.OFF && c.nagMode == NagMode.OFF) {
+        if (forbidWeaken && base.nagMode != NagMode.OFF && c.nagMode == NagMode.OFF) {
             throw WeakenForbidden("nagging can only be turned off on the phone")
         }
-        if (base.atDue && !c.atDue) throw WeakenForbidden("the due alarm can only be turned off on the phone")
-        if (habit && base.habitReminderMinuteOfDay != null && c.habitReminderMinuteOfDay == null) {
+        if (forbidWeaken && base.atDue && !c.atDue) throw WeakenForbidden("the due alarm can only be turned off on the phone")
+        if (forbidWeaken && habit && base.habitReminderMinuteOfDay != null && c.habitReminderMinuteOfDay == null) {
             throw WeakenForbidden("reminders can only be removed on the phone")
         }
         return c.copy(ownerKind = kind, ownerId = id)
