@@ -193,7 +193,10 @@ class GuardAccessibilityService : AccessibilityService() {
             return
         }
         val pkgName = event.packageName?.toString()
-        if (event.eventType in TOUCH_EVENTS) {
+        // Typing in a field is a touch; a self-updating TextView and an auto-focused field are not.
+        val provesTouch = event.eventType in TOUCH_EVENTS ||
+            (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED && isTyping(event))
+        if (provesTouch) {
             val elapsed = elapsedNow()
             val counting = MeterIdle.counting(elapsed, lastTouch, MeterIdle.passive(foregroundPkg))
             val wasIdle = !counting
@@ -639,19 +642,30 @@ class GuardAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
+    /** Someone typed: the changed view is an editable field, not a read-only label refreshing itself. */
+    private fun isTyping(event: AccessibilityEvent): Boolean =
+        event.source?.let { src ->
+            val editable = runCatching { src.isEditable }.getOrDefault(false)
+            runCatching { src.recycle() }
+            editable
+        } == true
+
     private companion object {
         const val DEBOUNCE_MS = 250L
         const val SAME_KEY_MS = 1_500L
         const val URL_SCAN_MS = 700L
         const val TICK_MS = 30_000L
 
-    /** Accessibility events that prove a person touched the phone. */
+    /**
+     * Accessibility events that prove a person touched the phone. TEXT_CHANGED is handled at the
+     * call site because only an editable view proves typing; FOCUSED is programmatic-only.
+     * The mask in blocking_accessibility_service.xml must always list the same types: an
+     * unsubscribed type looks identical to a working rule.
+     */
     private val TOUCH_EVENTS = setOf(
         AccessibilityEvent.TYPE_VIEW_CLICKED,
         AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
         AccessibilityEvent.TYPE_VIEW_SCROLLED,
-        AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
-        AccessibilityEvent.TYPE_VIEW_FOCUSED,
         AccessibilityEvent.TYPE_TOUCH_INTERACTION_START,
         AccessibilityEvent.TYPE_TOUCH_INTERACTION_END,
         AccessibilityEvent.TYPE_GESTURE_DETECTION_START,
