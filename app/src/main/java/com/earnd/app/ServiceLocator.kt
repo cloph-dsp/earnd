@@ -38,7 +38,8 @@ object ServiceLocator {
     }
     val timeBank: TimeBank by lazy { TimeBank(db.ledgerDao(), db.sessionDao(), settings, clock, changeBus, transactor) }
     val habitService: HabitService by lazy {
-        HabitService(db.habitDao(), db.checkInDao(), timeBank, clock, changeBus, settings, transactor)
+        HabitService(db.habitDao(), db.checkInDao(), timeBank, clock, changeBus, settings, transactor,
+            photoDeleter = { n -> photoStore.delete(n) })
     }
     val taskService: TaskService by lazy { TaskService(db.taskDao(), timeBank, settings, clock, changeBus, transactor, alarms = db.alarmConfigDao()) }
     val photoStore: com.earnd.app.photo.PhotoStore by lazy { com.earnd.app.photo.PhotoStore(appContext) }

@@ -99,6 +99,7 @@ class FakeCheckInDao : CheckInDao {
     override suspend fun insert(c: CheckInEntity): Long = 1
     override suspend fun get(id: Long): CheckInEntity? = null
     override suspend fun deleteById(id: Long) {}
+    override suspend fun photoPathsOf(habitId: Long): List<String> = emptyList()
 }
 
 class FocusManagerTest {

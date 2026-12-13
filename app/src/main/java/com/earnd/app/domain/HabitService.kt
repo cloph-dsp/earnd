@@ -49,6 +49,8 @@ open class HabitService(
     private val settings: SettingsRepository? = null,
     /** Makes a check-in and its ledger entries one unit; share the bank's transactor in production. */
     private val tx: Transactor = MutexTransactor(),
+    /** Null until wired: a deleted habit's photo names go here after the rows are gone. */
+    private val photoDeleter: ((String) -> Unit)? = null,
     /** How often the observed streams re-check the date, so they roll over at midnight. */
     private val dayTickMs: Long = 30_000,
 ) {
@@ -444,8 +446,10 @@ open class HabitService(
     /** Deletes the habit; its check-ins cascade. Earned minutes are kept. */
     suspend fun delete(habitId: Long) {
         val h = habits.get(habitId) ?: return
-        habits.delete(h)
+        val photos = checkIns.photoPathsOf(habitId)
+        habits.delete(h)                 // FK cascade takes the rows (CheckInEntity.kt:11-14)
         bus.emit(ChangeKind.HABITS)
+        photos.forEach { photoDeleter?.invoke(it) }
     }
 
     private companion object {

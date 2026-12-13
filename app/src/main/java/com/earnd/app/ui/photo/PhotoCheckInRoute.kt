@@ -10,7 +10,10 @@ import com.earnd.app.ui.common.launchUi
 fun PhotoCheckInRoute(habitId: Long, onDone: () -> Unit) {
     PhotoCaptureScreen(
         onCaptured = { path ->
-            launchUi { ServiceLocator.habitService.checkIn(habitId, photoPath = path) }
+            launchUi {
+                runCatching { ServiceLocator.habitService.checkIn(habitId, photoPath = path) }
+                    .onFailure { ServiceLocator.photoStore.delete(path) }
+            }
             onDone()
         },
         onCancel = onDone,

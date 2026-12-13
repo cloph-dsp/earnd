@@ -45,6 +45,8 @@ private class FlowCheckInDao : CheckInDao {
     }
     override suspend fun get(id: Long) = rows.value.firstOrNull { it.id == id }
     override suspend fun deleteById(id: Long) { rows.value = rows.value.filterNot { it.id == id } }
+    override suspend fun photoPathsOf(habitId: Long): List<String> =
+        rows.value.filter { it.habitId == habitId }.mapNotNull { it.photoPath?.takeIf { p -> p.isNotEmpty() } }
 }
 
 private class FlowHabitDao : HabitDao {

@@ -128,6 +128,8 @@ class DomainConcurrencyTest {
         override suspend fun deleteById(id: Long) {
             synchronized(lock) { rows.removeAll { it.id == id } }
         }
+        override suspend fun photoPathsOf(habitId: Long): List<String> =
+            query { it.habitId == habitId }.mapNotNull { it.photoPath?.takeIf { p -> p.isNotEmpty() } }
 
         private suspend fun query(p: (CheckInEntity) -> Boolean): List<CheckInEntity> {
             yield()

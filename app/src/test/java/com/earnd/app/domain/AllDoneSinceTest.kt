@@ -43,6 +43,8 @@ class AllDoneSinceTest {
         }
         override suspend fun get(id: Long): CheckInEntity? = rows.firstOrNull { it.id == id }
         override suspend fun deleteById(id: Long) { rows.removeAll { it.id == id } }
+        override suspend fun photoPathsOf(habitId: Long): List<String> =
+            rows.filter { it.habitId == habitId }.mapNotNull { it.photoPath?.takeIf { p -> p.isNotEmpty() } }
     }
 
     private class InMemoryHabitDao : HabitDao {
