@@ -7,6 +7,7 @@ import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.domain.HabitProgress
+import com.earnd.app.domain.ALL_DONE_BONUS_MIN
 import com.earnd.app.domain.clampReward
 import com.earnd.app.i18n.Str
 
@@ -24,7 +25,8 @@ object HabitRules {
      * What the next check-in of [h] pays, given the day's [before] check-ins: the same rule
      * `HabitService.checkInWithBonus` uses, so a row never promises minutes the tap will not pay.
      * [dayCore] is the habits that close the day with their check-ins (HabitService.core); only
-     * ALL_DONE needs it. There the lump is paid once, by the tap that closes the whole day.
+     * ALL_DONE needs it. There the lump is paid once, by the tap that closes the whole day, and it
+     * is one flat [ALL_DONE_BONUS_MIN] however many habits the day holds.
      * [backfill] is a tap being added to a past day: that day's minutes were paid as it happened,
      * so once an earlier check-in on it earned anything the preview promises nothing.
      */
@@ -43,7 +45,7 @@ object HabitRules {
             // The lump is only paid when every other core habit is already complete.
             val others = dayCore.filter { it.first.id != h.id }
             if (others.any { !HabitProgress.isComplete(it.first, it.second) }) return 0
-            return others.sumOf { HabitProgress.dayValue(it.first, s) } + HabitProgress.dayValue(h, s)
+            return ALL_DONE_BONUS_MIN
         }
         return if (HabitProgress.isQuantity(h)) {
             if (HabitProgress.isComplete(h, before)) 0 else per
@@ -66,7 +68,7 @@ object HabitRules {
             // A quantity amount is chosen in a dialog, so any tap below target may close it.
             if (!HabitProgress.isQuantity(h) && day.done + 1 < day.required) return 0
             if (all.any { it.habit.id != h.id && !it.complete }) return 0
-            return all.sumOf { HabitProgress.dayValue(it.habit, s) }
+            return ALL_DONE_BONUS_MIN
         }
         if (HabitProgress.isQuantity(h)) return if (day.complete) 0 else per
         // Counted habits earn past the target too, up to the same +50% overflow cap

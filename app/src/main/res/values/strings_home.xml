@@ -98,8 +98,9 @@
     <string name="home_puzzle_sentence_6">I am loosening a rule I set for myself on a calmer day.</string>
     <string name="home_bank_debt">%1$d min owed; new check-ins pay it first</string>
     <string name="home_bank_debt_dormant">%1$d min owed; paid when the reset returns to rolling</string>
-    <string name="home_bank_reserve">%1$d min in reserve (already in balance above) — salvaged from expired lots</string>
+    <string name="home_bank_reserve">%1$d min in reserve (already in balance above) — salvaged from minutes that were about to expire</string>
     <string name="home_bank_reserve_zero">Reserve empty — it only salvages minutes from a week with earnings.</string>
+    <string name="home_bank_carry_notice">%1$d min kept for 7 days; %2$d min expired with the old balance.</string>
     <string name="health_missing_title">Something is switched off</string>
     <string name="health_missing_tap">Tap to review the permissions.</string>
     <string name="health_alarm_muted_title">Alarm volume is at zero</string>

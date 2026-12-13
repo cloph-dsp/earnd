@@ -172,13 +172,34 @@ class StatsHelpersTest {
         assertEquals(0, expiredUnused(listOf(earnedBeforeWeek.copy(remaining = 0)), days, now, ::dayOf))
     }
 
-    @Test fun statsSinceCoversTheWidestStoredExpiry() {
+    @Test fun statsSinceCoversTheWidestStoredLifetime() {
         val start = 1_000_000_000L
-        // A lot earned under any accepted lifetime must still be fetched: the widest one is the bound.
+        // A stored rolling document may still hold 14-day lots, so the fetch reaches the old window
+        // however short the live setting is now.
         listOf(1, 24, 336).forEach { h ->
-            assertEquals(start - 336 * 3_600_000L, statsSince(start, Settings(rollingExpiryHours = h)))
+            assertEquals(start - Settings.STATS_ROLLING_LOOKBACK_HOURS * 3_600_000L, statsSince(start, Settings(rollingExpiryHours = h)))
         }
-        assertEquals(start, statsSince(start, Settings(resetPeriod = ResetPeriod.WEEKLY)))
+        // Every other mode keeps one spare day: a lot earned yesterday dies at today's midnight, inside the week.
+        listOf(ResetPeriod.DAILY, ResetPeriod.WEEKLY).forEach { p ->
+            assertEquals(start - 24 * 3_600_000L, statsSince(start, Settings(resetPeriod = p)))
+        }
+        assertEquals(336, Settings.STATS_ROLLING_LOOKBACK_HOURS)
+    }
+
+    @Test fun expiredUnusedIgnoresTheReserveItSalvaged() {
+        val now = at(LocalDateTime.of(2026, 1, 11, 20, 0))
+        // One expired base lot: 30 minutes left, 10 of which the purse kept. Counting the RESERVE
+        // lot as well would bill one expiry twice, so the row is excluded.
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 10, 8, 0)), LedgerKind.EARN_HABIT, 30,
+                expiresAt = at(LocalDateTime.of(2026, 1, 11, 0, 0)), remaining = 30),
+            row(at(LocalDateTime.of(2026, 1, 11, 0, 0)), LedgerKind.RESERVE, 10,
+                expiresAt = at(LocalDateTime.of(2026, 1, 18, 0, 0)), remaining = 10),
+        )
+        assertEquals(30, expiredUnused(rows, days, now, ::dayOf))
+        // A reserve lot that does expire inside the week still says nothing about wasted minutes.
+        val expiredReserve = rows.last().copy(expiresAt = at(LocalDateTime.of(2026, 1, 11, 12, 0)))
+        assertEquals(30, expiredUnused(rows.dropLast(1) + expiredReserve, days, now, ::dayOf))
     }
 
     @Test fun paidByWeekNetsTaskUndo() {

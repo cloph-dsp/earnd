@@ -103,7 +103,7 @@
     <string name="settings_flip_debt_blocked">Ainda não dá para mudar para diária: restam %1$d min de dívida. Muda para contínua e ganha lá para a limpares.</string>
     <string name="settings_bank_expire_after">Os minutos expiram após: %1$d h</string>
     <string name="settings_bank_expire_label">Os minutos expiram após</string>
-    <string name="settings_bank_rolling_helper">Cada entrada ganha expira após este tempo. O gasto usa primeiro os minutos mais antigos.</string>
+    <string name="settings_bank_rolling_helper">Os minutos morrem à meia-noite, e nunca mais tarde do que as horas acima contadas do momento em que os ganhaste. O gasto usa primeiro os mais antigos.</string>
     <string name="settings_bank_week_starts">Início da semana</string>
     <string name="settings_bank_unlocking_section">Desbloqueio</string>
     <string name="settings_bank_all_done_unlock">Abrir tudo quando os hábitos de hoje estiverem feitos</string>
@@ -113,7 +113,7 @@
     <string name="settings_bank_reserve_label">Reserva</string>
     <string name="settings_bank_reserve_off">Desligada</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada três, até este limite e um terço dos ganhos dos últimos 7 dias. Gastam-se por último e desaparecem no fim da tua semana.</string>
+    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada três, até este limite e um terço dos ganhos dos últimos 7 dias. Cada minuto guardado vive 7 dias desde que foi guardado, e gasta-se por último.</string>
     <string name="settings_bank_credit_helper">Só no modo contínuo. O banco pode adiantar até estes minutos ainda não ganhos, nunca mais, e os próximos minutos ganhos pagam-no primeiro.</string>
     <string name="settings_bank_rewards_section">Recompensas predefinidas</string>
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>
@@ -131,8 +131,9 @@
     <string name="settings_spec_focus">Foco: as tarefas ganham no máximo 1 minuto por minuto de foco; os hábitos pagam a taxa que têm configurada.</string>
     <string name="settings_spec_stopwatch">Hábitos com cronómetro ganham 0,5 minutos por minuto por predefinição; um hábito pode definir a sua própria taxa.</string>
     <string name="settings_spec_overflow">Registos extra além da meta do dia podem ganhar um excesso até +50%% da recompensa do dia, se o hábito o permitir.</string>
-    <string name="settings_spec_expiry">Os minutos ganhos expiram após %1$d h (modo contínuo).</string>
-    <string name="settings_spec_reserve">Reserva: 1 em cada 3 minutos que expirariam ficam guardados, até %1$d min e um terço dos ganhos dos últimos 7 dias; esgota no fim da tua semana.</string>
+    <string name="settings_spec_expiry">Os minutos ganhos expiram à meia-noite seguinte, no máximo %1$d h depois de os ganhares.</string>
+    <string name="settings_spec_lump">Bónus de tudo feito: concluir todos os hábitos paga +10 min certos, que expiram 6 h depois de os ganhares ou à meia-noite, o que vier primeiro.</string>
+    <string name="settings_spec_reserve">Reserva: 1 em cada 3 minutos que iam expirar fica guardado, até %1$d min e um terço dos ganhos dos últimos 7 dias; os minutos guardados vivem 7 dias desde que foram guardados, e gastam-se por último.</string>
     <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e, com a pergunta de começar o dia ligada, até começares o dia (exceto num dia de folga ou em férias).</string>
     <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
     <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
@@ -269,7 +270,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>
-    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar — ou minutos emprestados, quando o saldo não chega — e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Com o serviço de bloqueio ativo, o Earnd faz isto cumprir; até lá, é apenas uma promessa. Até um terço dos minutos que iam expirar fica em reserva (15 min por omissão; no máximo um terço dos ganhos dos últimos 7 dias, gasto por último e acabado no fim da tua semana).</string>
+    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar — ou minutos emprestados, quando o saldo não chega — e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Com o serviço de bloqueio ativo, o Earnd faz isto cumprir; até lá, é apenas uma promessa. Até um terço dos minutos que iam expirar fica em reserva (20 min por omissão; no máximo um terço dos ganhos dos últimos 7 dias, guardados 7 dias e gastos por último).</string>
     <string name="onboarding_perm_open_settings">Abrir definições</string>
     <string name="onboarding_perm_required">%1$s (necessário para bloquear)</string>
     <string name="onboarding_step_of">Passo %1$d de %2$d</string>

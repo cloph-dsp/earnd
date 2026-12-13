@@ -66,10 +66,8 @@ data class BankState(
     val debtDormant: Boolean = false,
     /** Rolling mode: minutes the bank can still advance. */
     val creditMin: Int = 0,
-    /** Rolling mode: minutes kept back from expiry, spent after everything else. */
+    /** Minutes kept back from expiry, in every reset mode; spent after everything else. */
     val reserveMin: Int = 0,
-    /** Rolling mode has a reserve at all; the other reset modes have nothing that expires to keep. */
-    val rolling: Boolean = false,
     /** Minutes earned in the last 7 days (same query as the purse); null until read. */
     val earned7: Int? = null,
     /** True until the balance has been read; the card shows a dash instead of a misleading 0. */
@@ -80,9 +78,9 @@ data class BankState(
     val hasPendingWork: Boolean = true,
 )
 
-/** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. */
-fun reserveZeroVisible(rolling: Boolean, reserveMin: Int, earned7: Int): Boolean =
-    rolling && reserveMin == 0 && earned7 <= 0
+/** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. Every reset mode has a purse now. */
+fun reserveZeroVisible(reserveMin: Int, earned7: Int): Boolean =
+    reserveMin == 0 && earned7 <= 0
 
 /** Which rows the closed-window card shows, so the truth table is testable without Compose. */
 internal data class BankCardMode(val line: Boolean, val button: Boolean, val spend: Boolean)
@@ -175,7 +173,7 @@ fun TimeBankCard(
                     )
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
-                if (!state.loading && state.earned7?.let { reserveZeroVisible(state.rolling, state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
+                if (!state.loading && state.earned7?.let { reserveZeroVisible(state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen)
                 if (mode.line) {
                     // Past the cap the window is gone: the line stays, the button does not.

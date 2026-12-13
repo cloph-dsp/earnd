@@ -4,6 +4,7 @@ import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.RewardMode
+import com.earnd.app.domain.ALL_DONE_BONUS_MIN
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.ui.habits.HabitRules
 import org.junit.Assert.assertEquals
@@ -46,7 +47,9 @@ class NextRewardTest {
     @Test fun allDoneClosingTapShowsTheDayLump() {
         val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
         val h = habit(timesPerDay = 3)
-        assertEquals(15, HabitRules.nextReward(h, listOf(checkIn(0), checkIn(0)), s))
+        // The lump is flat: three check-ins of a 5-min habit still pay one ten-minute bonus.
+        assertEquals(10, HabitRules.nextReward(h, listOf(checkIn(0), checkIn(0)), s))
+        assertEquals(ALL_DONE_BONUS_MIN, HabitRules.nextReward(h, listOf(checkIn(0), checkIn(0)), s))
     }
 
     @Test fun allDoneClosingHabitAlonePaysZeroWhileOthersPending() {
@@ -184,8 +187,8 @@ class NextRewardTest {
         val otherDone = day(habit(id = 2), done = 1)
         val otherPending = day(habit(id = 2), done = 0)
         assertEquals(0, HabitRules.focusRewardOfDay(mine, s, listOf(mine, otherPending), rewardOverride = 30))
-        // Lump is override-independent (3*5 + 1*5).
-        assertEquals(20, HabitRules.focusRewardOfDay(mine, s, listOf(mine, otherDone), rewardOverride = 30))
+        // The lump is one flat bonus whatever the habits are worth, and the session override does not move it.
+        assertEquals(10, HabitRules.focusRewardOfDay(mine, s, listOf(mine, otherDone), rewardOverride = 30))
     }
 
     @Test fun focusQuantityPaysZeroInBothModes() {

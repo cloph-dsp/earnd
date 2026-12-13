@@ -67,13 +67,36 @@ class SettingsCodecTest {
     fun borrowCapRoundTripsDefaultsAndClamps() {
         assertEquals("30", SettingsCodec.encode(Settings(borrowCapMin = 30))["borrowCapMin"])
         assertEquals(30, SettingsCodec.decode(mapOf("borrowCapMin" to "30")).borrowCapMin)
-        assertEquals(15, SettingsCodec.decode(emptyMap()).borrowCapMin)
+        // An advance is a loan: a fresh install has none until the user asks for one.
+        assertEquals(0, SettingsCodec.decode(emptyMap()).borrowCapMin)
         // A legacy document written before borrowing existed has no key: credit stays off until opted in.
         assertEquals(0, SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING")).borrowCapMin)
         assertEquals(15, SettingsCodec.decode(mapOf("borrowCapMin" to "15", "resetPeriod" to "ROLLING")).borrowCapMin)
         assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "0")).borrowCapMin)
         assertEquals(120, SettingsCodec.decode(mapOf("borrowCapMin" to "500")).borrowCapMin)
         assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "-4")).borrowCapMin)
+    }
+
+    @Test
+    fun reserveKeepsAStoredValueInsideItsBand() {
+        // A phone already at 15 or 30 keeps that number: the band is 0..30 and nothing is rewritten.
+        assertEquals(15, SettingsCodec.decode(mapOf("reserveMax" to "15")).reserveMax)
+        assertEquals(30, SettingsCodec.decode(mapOf("reserveMax" to "30")).reserveMax)
+        assertEquals(30, SettingsCodec.decode(mapOf("reserveMax" to "99")).reserveMax)
+        assertEquals(0, SettingsCodec.decode(mapOf("reserveMax" to "-5")).reserveMax)
+        // The purse keeps minutes rather than granting them, so it defaults on at 20.
+        assertEquals(20, SettingsCodec.decode(emptyMap()).reserveMax)
+        assertEquals("20", SettingsCodec.encode(Settings())["reserveMax"])
+    }
+
+    @Test
+    fun rollingExpiryClampsAStoredFourteenDayWindow() {
+        // Minutes die at midnight now: the widest accepted lifetime is one day, so a stored 336 lands on 24.
+        assertEquals(24, Settings.MAX_ROLLING_EXPIRY_HOURS)
+        assertEquals(24, SettingsCodec.decode(mapOf("rollingExpiryHours" to "336")).rollingExpiryHours)
+        assertEquals(1, SettingsCodec.decode(mapOf("rollingExpiryHours" to "0")).rollingExpiryHours)
+        assertEquals(6, SettingsCodec.decode(mapOf("rollingExpiryHours" to "6")).rollingExpiryHours)
+        assertEquals(24, SettingsCodec.decode(emptyMap()).rollingExpiryHours)
     }
 
     @Test

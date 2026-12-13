@@ -261,7 +261,7 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean?): String = when (p)
             s.defaultHabitRewardMin,
         ) +
         (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "") +
-        (if (s.resetPeriod == ResetPeriod.ROLLING && s.reserveMax > 0) " · " + Str.get(R.string.settings_sum_reserve, s.reserveMax) else "") +
+        (if (s.reserveMax > 0) " · " + Str.get(R.string.settings_sum_reserve, s.reserveMax) else "") +
         (if (s.resetPeriod == ResetPeriod.WEEKLY) " · " + s.weekStartsOn.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) else "")
     Page.SCHEDULE -> (
         if (s.laterWeekendStart) {

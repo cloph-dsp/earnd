@@ -21,24 +21,21 @@ class SpecRowsTest {
         return Str.get(id, *args)
     }
 
-    @Test fun creditRowFollowsTheProductDefault() {
-        // Borrowing is on by default, so a fresh install carries the credit row as its ninth line.
+    @Test fun defaultsCarryNineRowsWithoutACreditLine() {
+        // Credit is off until asked for, so a fresh install has no advance to describe.
         val defaults = specRows(Settings()).map { it.first }
         assertEquals(9, defaults.size)
-        assertTrue(defaults.contains(R.string.settings_spec_credit))
-        // Turned off, the row disappears rather than describing "up to 0 min".
-        val off = specRows(Settings(borrowCapMin = 0)).map { it.first }
-        assertEquals(8, off.size)
-        assertTrue(!off.contains(R.string.settings_spec_credit))
-        assertTrue(off.contains(R.string.settings_spec_reserve))
-        // An explicit positive cap shows the row too.
+        assertTrue(!defaults.contains(R.string.settings_spec_credit))
+        assertTrue(defaults.contains(R.string.settings_spec_reserve))
+        assertTrue(defaults.contains(R.string.settings_spec_lump))
+        // Asking for credit adds the row back.
         assertTrue(specRows(Settings(borrowCapMin = 60)).map { it.first }.contains(R.string.settings_spec_credit))
     }
 
     @Test fun reserveRowDisappearsWhenReserveIsOff() {
         val off = specRows(Settings(reserveMax = 0, borrowCapMin = 0)).map { it.first }
         assertTrue(!off.contains(R.string.settings_spec_reserve))
-        assertEquals(7, off.size)
+        assertEquals(8, off.size)
     }
 
     @Test fun creditAndReserveGatesAreIndependent() {
@@ -49,8 +46,8 @@ class SpecRowsTest {
 
     @Test fun expiryRowFollowsLiveSetting() {
         assertTrue(rendered(Settings(), R.string.settings_spec_expiry).contains("24 h"))
-        val changed = rendered(Settings(rollingExpiryHours = 48), R.string.settings_spec_expiry)
-        assertTrue(changed.contains("48 h"))
+        val changed = rendered(Settings(rollingExpiryHours = 12), R.string.settings_spec_expiry)
+        assertTrue(changed.contains("12 h"))
         assertTrue(!changed.contains("24 h"))
     }
 
@@ -60,17 +57,34 @@ class SpecRowsTest {
         assertTrue(rendered(s, R.string.settings_spec_credit).contains("60 min"))
     }
 
-    @Test fun rollingOnlyRowsAppearOnlyInRollingMode() {
-        val rolling = specRows(Settings(resetPeriod = ResetPeriod.ROLLING, borrowCapMin = 60)).map { it.first }
-        val daily = specRows(Settings(resetPeriod = ResetPeriod.DAILY, borrowCapMin = 60)).map { it.first }
-        listOf(R.string.settings_spec_expiry, R.string.settings_spec_reserve, R.string.settings_spec_credit).forEach {
-            assertTrue(rolling.contains(it))
-            assertTrue(!daily.contains(it))
+    @Test fun expiryAndReserveDescribeTheBankInEveryMode() {
+        // Minutes die at midnight whatever the reset mode, so these are not rolling-only rows.
+        val daily = specRows(Settings(resetPeriod = ResetPeriod.DAILY, reserveMax = 20)).map { it.first }
+        val weekly = specRows(Settings(resetPeriod = ResetPeriod.WEEKLY, reserveMax = 20)).map { it.first }
+        val rolling = specRows(Settings(resetPeriod = ResetPeriod.ROLLING, reserveMax = 20, borrowCapMin = 60)).map { it.first }
+        listOf(daily, weekly, rolling).forEach { rows ->
+            assertTrue(rows.contains(R.string.settings_spec_expiry))
+            assertTrue(rows.contains(R.string.settings_spec_reserve))
         }
+        // Credit is still the rolling-only advance: no other mode lends unearned minutes.
+        assertTrue(rolling.contains(R.string.settings_spec_credit))
+        assertTrue(!daily.contains(R.string.settings_spec_credit))
+        assertTrue(!weekly.contains(R.string.settings_spec_credit))
         listOf(
             R.string.settings_spec_focus, R.string.settings_spec_stopwatch, R.string.settings_spec_overflow,
-            R.string.settings_spec_comeback_on, R.string.settings_spec_alldone_on, R.string.settings_spec_debt,
+            R.string.settings_spec_lump, R.string.settings_spec_comeback_on, R.string.settings_spec_alldone_on,
+            R.string.settings_spec_debt,
         ).forEach { assertTrue(daily.contains(it)) }
+    }
+
+    @Test fun lumpRowIsUnconditionalAndStatesTheFlatTenMinutes() {
+        // Every mode pays the lump now, and it does not follow any setting: the row never hides.
+        listOf(ResetPeriod.DAILY, ResetPeriod.WEEKLY, ResetPeriod.ROLLING).forEach { p ->
+            val text = rendered(Settings(resetPeriod = p, reserveMax = 0), R.string.settings_spec_lump)
+            assertTrue(text, text.contains("+10 min"))
+            assertTrue(text, text.contains("6 h"))
+            assertTrue(text, text.contains("midnight"))
+        }
     }
 
     @Test fun comebackAndAllDoneRowsSwitchOnLiveSettings() {
@@ -84,5 +98,7 @@ class SpecRowsTest {
         assertTrue(rendered(off, R.string.settings_spec_comeback_off).contains("off:"))
         assertTrue(rendered(on, R.string.settings_spec_alldone_on).contains("on:"))
         assertTrue(rendered(off, R.string.settings_spec_alldone_off).contains("off:"))
+        // The all-done row states the window it opens, not the lump: the two are separate figures.
+        assertTrue(!rendered(on, R.string.settings_spec_alldone_on).contains("+10"))
     }
 }

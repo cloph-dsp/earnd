@@ -103,7 +103,7 @@
     <string name="settings_flip_debt_blocked">Can\'t switch to daily yet: %1$d min of debt remains. Switch to rolling and earn there to clear it.</string>
     <string name="settings_bank_expire_after">Minutes expire after: %1$d h</string>
     <string name="settings_bank_expire_label">Minutes expire after</string>
-    <string name="settings_bank_rolling_helper">Each earned entry expires this long after you earned it. Spending uses the oldest minutes first.</string>
+    <string name="settings_bank_rolling_helper">Minutes die at the next midnight, and never later than the hours above after you earned them. Spending uses the oldest minutes first.</string>
     <string name="settings_bank_week_starts">Week starts on</string>
     <string name="settings_bank_unlocking_section">Unlocking</string>
     <string name="settings_bank_all_done_unlock">"Open everything when today's habits are done"</string>
@@ -113,7 +113,7 @@
     <string name="settings_bank_reserve_label">Reserve</string>
     <string name="settings_bank_reserve_off">Off</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here, one in three, up to this limit and a third of the last 7 days\' earnings. Spent last, and gone by the end of your week.</string>
+    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here instead, one in three, up to this limit and a third of the last 7 days\' earnings. Each kept minute lives 7 days from when it was saved, and is spent last.</string>
     <string name="settings_bank_credit_helper">Rolling mode only. The bank may advance up to this many unearned minutes, never more, and the next minutes you earn pay it back first.</string>
     <string name="settings_bank_rewards_section">Reward defaults</string>
     <string name="settings_bank_habit_paid">Habit minutes are paid</string>
@@ -131,8 +131,9 @@
     <string name="settings_spec_focus">Focus: tasks earn at most 1 minute per minute focused; habits pay their own configured rate.</string>
     <string name="settings_spec_stopwatch">Stopwatch habits earn 0.5 minutes per minute by default; a habit may set its own rate.</string>
     <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50%% of the day\'s reward, if the habit allows it.</string>
-    <string name="settings_spec_expiry">Earned minutes expire after %1$d h (rolling mode).</string>
-    <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by the end of your week.</string>
+    <string name="settings_spec_expiry">Earned minutes expire at the next midnight, at most %1$d h after you earned them.</string>
+    <string name="settings_spec_lump">All-done bonus: finishing every habit pays a flat +10 min, which expires 6 h after earning or at midnight, whichever comes first.</string>
+    <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept instead, up to %1$d min and a third of the last 7 days\' earnings; kept minutes live 7 days from when they were saved, and are spent last.</string>
     <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode, and with the day gate on, until you start the day (not on a day off or on vacation).</string>
     <string name="settings_spec_comeback_on">Comeback bonus on: after a gap, the first earning check-in earns an extra bonus no larger than the habit\'s base reward.</string>
     <string name="settings_spec_comeback_off">Comeback bonus off: returning after a gap earns no extra bonus.</string>
@@ -267,7 +268,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>
-    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose open only while you have minutes to spend — or minutes you borrow, when the bank falls short — and count minute-by-minute while open. When your habits are done they open for a while without spending. With the blocking service on, Earnd enforces this; until then, it is only a promise. Up to a third of the minutes that would expire is kept in reserve (15 min by default; at most a third of the last 7 days\' earnings, spent last and gone by the end of your week).</string>
+    <string name="onboarding_p1_body">Earn minutes with habits and tasks. The leisure apps you choose open only while you have minutes to spend — or minutes you borrow, when the bank falls short — and count minute-by-minute while open. When your habits are done they open for a while without spending. With the blocking service on, Earnd enforces this; until then, it is only a promise. Up to a third of the minutes that would expire is kept in reserve instead (20 min by default; at most a third of the last 7 days\' earnings, kept 7 days and spent last).</string>
     <string name="onboarding_perm_open_settings">Open settings</string>
     <string name="onboarding_perm_required">%1$s (needed for blocking)</string>
     <string name="onboarding_step_of">Step %1$d of %2$d</string>

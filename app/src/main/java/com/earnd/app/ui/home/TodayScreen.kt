@@ -116,6 +116,21 @@ import java.time.LocalDate
 
 private val SEGMENT_ORDER = listOf(DaySegment.MORNING, DaySegment.AFTERNOON, DaySegment.EVENING, DaySegment.NONE)
 
+/**
+ * "salvage:excess" as the one-off day-bound transition leaves it (TimeBank). Null when absent or
+ * unreadable, and null when nothing was kept: the notice then has nothing to say.
+ */
+internal fun dayBoundNotice(raw: String?): Pair<Int, Int>? {
+    val parts = raw?.split(':') ?: return null
+    if (parts.size != 2) return null
+    val kept = parts[0].toIntOrNull() ?: return null
+    val expired = parts[1].toIntOrNull() ?: return null
+    return if (kept <= 0) null else kept to expired.coerceAtLeast(0)
+}
+
+/** Written once by the day-bound transition; read and deleted before it is shown. */
+private const val EARN_BOUND_NOTICE_KEY = "bank.earnDayBound.notice"
+
 @Composable
 fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoCheckIn: (Long) -> Unit, onOpenTask: (Long) -> Unit = {}, onOpenPermissions: () -> Unit = {}, onOpenApps: () -> Unit = {}) {
     val sl = ServiceLocator
@@ -209,12 +224,23 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
-        rolling = settings.resetPeriod == ResetPeriod.ROLLING, earned7 = earned7,
+        earned7 = earned7,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen,
         hasPendingWork = hasPendingWork)
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
+    // The one-off day-bound transition keeps what the purse can hold from an old week and says how
+    // much: read and delete in the same pass, so it is shown once and never again on a later launch.
+    LaunchedEffect(Unit) {
+        val raw = sl.settings.rawGet(EARN_BOUND_NOTICE_KEY) ?: return@LaunchedEffect
+        sl.settings.rawDelete(EARN_BOUND_NOTICE_KEY)
+        dayBoundNotice(raw)?.let { (kept, expired) ->
+            try { snackbar.showSnackbar(context.getString(R.string.home_bank_carry_notice, kept, expired)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Throwable) { Log.e("Earnd", "Carry notice failed", e) }
+        }
+    }
     // Every successful check-in announces what it actually paid. A tap that paid 0 still says
     // "Checked in." — the tick may be scrolled away, and silence reads as a failed tap. A habit
     // cue takes precedence, and it is never doubled with the plain confirmation.

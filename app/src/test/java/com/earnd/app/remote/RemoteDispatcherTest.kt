@@ -208,8 +208,11 @@ class RemoteDispatcherTest {
 
     @Test fun settingsCanOnlyTighten() = runTest {
         assertTrue(d.handle("settings.get", emptyMap()).contains("\"unlockCapMin\":null"))
-        // Borrowing is on by default at 15; a remote raise would hand out a bigger line than the phone allows.
-        assertTrue(d.handle("settings.get", emptyMap()).contains("\"borrowCapMin\":\"15\""))
+        // A fresh install has no credit line: an advance is a loan, so it is opt-in.
+        assertTrue(d.handle("settings.get", emptyMap()).contains("\"borrowCapMin\":\"0\""))
+        assertTrue(d.handle("settings.get", emptyMap()).contains("\"reserveMax\":\"20\""))
+        // A phone that opted in at 15: a remote raise would hand out a bigger line than the phone allows.
+        b.settings = b.settings.copy(borrowCapMin = 15)
         assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "60")).contains("forbidden_weaken"))
         assertEquals(15, b.settings.borrowCapMin)
         // Lowering it is a tightening, and once lowered it cannot go back up.
@@ -545,11 +548,22 @@ class RemoteDispatcherTest {
 
     @Test fun rollingExpiryRangeReadsTheSharedConstant() = runTest {
         // The slider, the codec and this remote check share one bound: a constant bump must not drift.
-        assertEquals(336, Settings.MAX_ROLLING_EXPIRY_HOURS)
+        assertEquals(24, Settings.MAX_ROLLING_EXPIRY_HOURS)
         b.settings = Settings(rollingExpiryHours = Settings.MAX_ROLLING_EXPIRY_HOURS)
         val out = d.handle("settings.tighten", mapOf("rollingExpiryHours" to "${Settings.MAX_ROLLING_EXPIRY_HOURS}"))
         assertFalse(out, out.contains("must be"))
         assertTrue(out, out.contains("\"changed\":false"))
+    }
+
+    @Test fun storedReserveSurvivesARemoteRaiseAttempt() = runTest {
+        // A phone already at 30 keeps 30: the remote clamp is 0..30 and cannot hand out more.
+        b.settings = Settings(reserveMax = 30)
+        assertTrue(d.handle("settings.get", emptyMap()).contains("\"reserveMax\":\"30\""))
+        assertTrue(d.handle("settings.tighten", mapOf("reserveMax" to "15")).contains("\"changed\":true"))
+        assertEquals(15, b.settings.reserveMax)
+        assertTrue(d.handle("settings.tighten", mapOf("reserveMax" to "30")).contains("forbidden_weaken"))
+        assertEquals(15, b.settings.reserveMax)
+        assertTrue(d.handle("settings.tighten", mapOf("reserveMax" to "31")).contains("bad_args"))
     }
 
     @Test fun overTargetRewardOffRemotelyOnlyOnPhone() = runTest {

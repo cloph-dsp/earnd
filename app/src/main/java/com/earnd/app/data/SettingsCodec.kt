@@ -110,8 +110,8 @@ internal object SettingsCodec {
             windDownEnabled = bool("windDownEnabled", d.windDownEnabled),
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
             unlockCapMin = UnlockCap.canonical(optInt("unlockCapMin", d.unlockCapMin)),
-            // Fresh installs default on; a legacy document predating the key stays off until opted in.
-            borrowCapMin = int("borrowCapMin", if (m.isEmpty()) d.borrowCapMin else 0).coerceIn(0, 120),
+            // Fresh installs default off; a legacy document predating the key stays off until opted in.
+            borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),
             // The purse keeps minutes rather than granting them, so it defaults on for existing installs.
             reserveMax = int("reserveMax", d.reserveMax).coerceIn(0, 30),
             removalPuzzle = m["removalPuzzle"]?.let { v -> PuzzleKind.entries.find { it.name == v } } ?: d.removalPuzzle,

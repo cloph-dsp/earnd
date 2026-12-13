@@ -94,12 +94,16 @@ internal fun shareWeekText(
 ).joinToString("\n")
 
 /**
- * Earliest row the week needs: a rolling lot earned before it can still expire inside it.
- * Uses the widest expiry the codec accepts, not the current setting, so a lot earned under a
- * longer lifetime is still fetched.
+ * Earliest row the week needs. A lot can expire inside the week, so the window widens by the
+ * longest lifetime a stored row may still carry: the old 14-day rolling window, which a document
+ * written before minutes died at midnight still holds. Every other mode keeps one spare day, the
+ * longest a lot can outlive the midnight it was earned on.
  */
 internal fun statsSince(weekStartMs: Long, s: Settings): Long =
-    weekStartMs - if (s.resetPeriod == ResetPeriod.ROLLING) Settings.MAX_ROLLING_EXPIRY_HOURS * 3_600_000L else 0L
+    weekStartMs - when (s.resetPeriod) {
+        ResetPeriod.ROLLING -> Settings.STATS_ROLLING_LOOKBACK_HOURS * 3_600_000L
+        else -> 24 * 3_600_000L
+    }
 
 /** Earned minutes per day (habits, tasks, comeback, net of undo); a day never goes negative. */
 internal fun earnedByDay(
@@ -134,14 +138,17 @@ internal fun spentNet(
     }.sumOf { it.minutes }).coerceAtLeast(0)
 }
 
-/** Minutes left on lots that expired inside the week: they may have been earned before it. */
+/**
+ * Minutes left on lots that expired inside the week: they may have been earned before it. Reserve
+ * rows are the salvage of those same minutes, so counting them here would bill one expiry twice.
+ */
 internal fun expiredUnused(
     rows: List<LedgerEntryEntity>, days: List<LocalDate>, nowMs: Long, dayOf: (Long) -> LocalDate,
 ): Int {
     val week = days.map { it.toEpochDay() }.toSet()
     return rows.filter { e ->
         val exp = e.expiresAt ?: return@filter false
-        e.remaining > 0 && exp <= nowMs && dayOf(exp).toEpochDay() in week
+        e.kind != LedgerKind.RESERVE && e.remaining > 0 && exp <= nowMs && dayOf(exp).toEpochDay() in week
     }.sumOf { it.remaining }
 }
 

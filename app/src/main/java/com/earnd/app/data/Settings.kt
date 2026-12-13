@@ -58,17 +58,16 @@ data class Settings(
      * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never
      * exceeds this, and new earnings pay it first. 0 turns borrowing off.
      *
-     * Fresh installs default on at 15: the advance is announced (lock screen "open N min", Home debt)
-     * and bounded by this cap, the shortfall and the wake gate, so it is never a silent loan. A legacy
-     * document predating the key decodes off (0) until the user opts in — unlike [reserveMax], which
-     * keeps minutes and so defaults on for existing installs.
+     * Fresh installs default off: an advance is a loan, so it is opt-in — unlike [reserveMax], which
+     * keeps minutes rather than granting them. A legacy document predating the key decodes off too.
      */
-    val borrowCapMin: Int = 15,
+    val borrowCapMin: Int = 0,
     /**
-     * Rolling mode: minutes that would expire are kept (1 in 3) up to this, never more than a third of
-     * the last week's earnings, and they drain to zero by Sunday. The emergency purse behind the gate.
+     * Every mode: minutes that would expire are kept instead (1 in 3), up to this many, never more
+     * than a third of the last week's earnings. A saved lot lives 7 days from the moment it was
+     * saved, and those minutes are spent after every other minute in the bank.
      */
-    val reserveMax: Int = 15,
+    val reserveMax: Int = 20,
     val removalPuzzle: PuzzleKind = PuzzleKind.NONE,
     val listDensity: ListDensity = ListDensity.COMFORTABLE,
     val dateFormat: DateFormatPref = DateFormatPref.DMY,
@@ -110,7 +109,12 @@ data class Settings(
     }
 
     companion object {
-        /** Widest rolling expiry the codec accepts; a reader needing the worst case reads this. */
-        const val MAX_ROLLING_EXPIRY_HOURS: Int = 24 * 14
+        /** Widest expiry the codec accepts: minutes die at the next midnight, never later than this. */
+        const val MAX_ROLLING_EXPIRY_HOURS: Int = 24
+        /**
+         * How far back the stats week reads a rolling document: a lot stored under the old 14-day
+         * window can still expire inside the week, so the fetch has to reach it.
+         */
+        const val STATS_ROLLING_LOOKBACK_HOURS: Int = 24 * 14
     }
 }

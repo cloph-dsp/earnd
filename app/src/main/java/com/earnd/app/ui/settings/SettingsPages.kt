@@ -121,6 +121,14 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
         ChoiceChips(listOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), cur.weekStartsOn,
             { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()).replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } }) { v -> change { it.copy(weekStartsOn = v) } }
     }
+    // The reserve salvages minutes that expire in every mode, so it sits with the reset above, not
+    // behind rolling: the purse is the bank's own level, and only credit is a rolling-only advance.
+    Label(stringResource(R.string.settings_bank_reserve_label))
+    ChoiceChips(chipValues(listOf(0, 5, 10, 20, 30), cur.reserveMax), cur.reserveMax, {
+        if (it == 0) Str.get(R.string.settings_bank_reserve_off)
+        else Str.get(R.string.settings_bank_reserve_min, it)
+    }) { v -> change { it.copy(reserveMax = v) } }
+    if (cur.reserveMax > 0) Helper(stringResource(R.string.settings_bank_reserve_helper))
 
     SectionTitle(stringResource(R.string.settings_bank_unlocking_section))
     SwitchRow(stringResource(R.string.settings_bank_all_done_unlock), cur.allDoneUnlock, { v -> change { it.copy(allDoneUnlock = v) } })
@@ -130,13 +138,6 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
             if (it == 0) Str.get(R.string.settings_bank_credit_off) else Str.get(R.string.settings_bank_credit_min, it)
         }) { v -> change { it.copy(borrowCapMin = v) } }
         Helper(stringResource(R.string.settings_bank_credit_helper))
-
-        Label(stringResource(R.string.settings_bank_reserve_label))
-        ChoiceChips(chipValues(listOf(0, 5, 15, 30), cur.reserveMax), cur.reserveMax, {
-            if (it == 0) Str.get(R.string.settings_bank_reserve_off)
-            else Str.get(R.string.settings_bank_reserve_min, it)
-        }) { v -> change { it.copy(reserveMax = v) } }
-        if (cur.reserveMax > 0) Helper(stringResource(R.string.settings_bank_reserve_helper))
     }
 
     SectionTitle(stringResource(R.string.settings_bank_rewards_section))
@@ -178,14 +179,14 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
     add(R.string.settings_spec_focus to emptyArray<Any>())
     add(R.string.settings_spec_stopwatch to emptyArray<Any>())
     add(R.string.settings_spec_overflow to emptyArray<Any>())
-    // Expiry, reserve and credit only exist in rolling mode: no other mode sets lot expiry or sweeps the purse.
-    if (s.resetPeriod == ResetPeriod.ROLLING) {
-        add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
-        // Both are on by default (15 min each); with one turned off the paragraph would describe
-        // "up to 0 min", so it follows the control that turns it on.
-        if (s.reserveMax > 0) add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
-        if (s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
-    }
+    // Every mode pays the lump now, and it is the same ten minutes whatever the habits are worth.
+    add(R.string.settings_spec_lump to emptyArray<Any>())
+    // Minutes die at midnight in every mode, so expiry and reserve are facts of the bank, not of rolling.
+    add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
+    // With the reserve off the paragraph would describe "up to 0 min", so it follows the control.
+    if (s.reserveMax > 0) add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
+    // Credit is still an advance, and only rolling has a bank that can run short of unearned minutes.
+    if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())
     add((if (s.allDoneUnlock && s.blockingEnabled) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
         (if (s.allDoneUnlock && s.blockingEnabled) arrayOf<Any>(s.unlockCapMin ?: AllDoneWindow.DEFAULT_CAP_MIN) else emptyArray<Any>()))
@@ -390,4 +391,4 @@ private fun EarndSliderThumb() {
 }
 
 private const val MIN_EXPIRY_H = 6
-private const val MAX_EXPIRY_H = Settings.MAX_ROLLING_EXPIRY_HOURS   // 336, the codec's cap
+private const val MAX_EXPIRY_H = Settings.MAX_ROLLING_EXPIRY_HOURS   // 24: a lot dies at the next midnight anyway
