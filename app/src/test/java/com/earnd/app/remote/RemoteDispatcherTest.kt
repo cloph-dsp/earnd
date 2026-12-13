@@ -163,14 +163,14 @@ class RemoteDispatcherTest {
 
     @Test fun settingsCanOnlyTighten() = runTest {
         assertTrue(d.handle("settings.get", emptyMap()).contains("\"unlockCapMin\":null"))
-        // Credit is off by default: any raise would hand out a line the user never asked for.
-        assertTrue(d.handle("settings.get", emptyMap()).contains("\"borrowCapMin\":\"0\""))
+        // Borrowing is on by default at 15; a remote raise would hand out a bigger line than the phone allows.
+        assertTrue(d.handle("settings.get", emptyMap()).contains("\"borrowCapMin\":\"15\""))
         assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "60")).contains("forbidden_weaken"))
-        assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "5")).contains("forbidden_weaken"))
-        assertEquals(0, b.settings.borrowCapMin)
-        // With a line already open, only lower it.
-        b.settings = b.settings.copy(borrowCapMin = 15)
+        assertEquals(15, b.settings.borrowCapMin)
+        // Lowering it is a tightening, and once lowered it cannot go back up.
         assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "5")).contains("\"changed\":true"))
+        assertEquals(5, b.settings.borrowCapMin)
+        assertTrue(d.handle("settings.tighten", mapOf("borrowCapMin" to "15")).contains("forbidden_weaken"))
         assertEquals(5, b.settings.borrowCapMin)
         assertTrue(d.handle("settings.tighten", mapOf("unlockCapMin" to "30", "hardMode" to "on")).contains("\"changed\":true"))
         assertEquals(30, b.settings.unlockCapMin)

@@ -56,9 +56,11 @@ data class Settings(
     /**
      * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never
      * exceeds this, and new earnings pay it first. 0 turns borrowing off.
+     *
+     * On at 15 by default: the advance is announced (lock screen "open N min", Home debt) and bounded
+     * by this cap, the shortfall and the wake gate, so it is never a silent loan.
      */
-    /** Credit beyond the bank. Off by default: the reserve is the one purse, and it owes nothing. */
-    val borrowCapMin: Int = 0,
+    val borrowCapMin: Int = 15,
     /**
      * Rolling mode: minutes that would expire are kept (1 in 3) up to this, never more than a third of
      * the last week's earnings, and they drain to zero by Sunday. The emergency purse behind the gate.

@@ -19,15 +19,20 @@ class SpecRowsTest {
         return Str.get(id, *args)
     }
 
-    @Test fun defaultRowsOmitCredit() {
-        val rows = specRows(Settings()).map { it.first }
-        assertEquals(8, rows.size)
-        assertTrue(!rows.contains(R.string.settings_spec_credit))
-        assertTrue(rows.contains(R.string.settings_spec_reserve))
+    @Test fun creditRowFollowsTheProductDefault() {
+        // Borrowing is on by default, so a fresh install carries the credit row as its ninth line.
+        val defaults = specRows(Settings()).map { it.first }
+        assertEquals(9, defaults.size)
+        assertTrue(defaults.contains(R.string.settings_spec_credit))
+        // Turned off, the row disappears rather than describing "up to 0 min".
+        val off = specRows(Settings(borrowCapMin = 0)).map { it.first }
+        assertEquals(8, off.size)
+        assertTrue(!off.contains(R.string.settings_spec_credit))
+        assertTrue(off.contains(R.string.settings_spec_reserve))
     }
 
     @Test fun reserveRowDisappearsWhenReserveIsOff() {
-        val off = specRows(Settings(reserveMax = 0)).map { it.first }
+        val off = specRows(Settings(reserveMax = 0, borrowCapMin = 0)).map { it.first }
         assertTrue(!off.contains(R.string.settings_spec_reserve))
         assertEquals(7, off.size)
     }

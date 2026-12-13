@@ -17,17 +17,20 @@ import java.time.LocalDateTime
 class CreditTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
 
-    private fun env(): Pair<TimeBank, SettingsRepository> {
+    private fun env(): Pair<TimeBank, SettingsRepository> = ledgerEnv().let { it.first to it.second }
+
+    private fun ledgerEnv(): Triple<TimeBank, SettingsRepository, FakeLedgerDao> {
+        val ledger = FakeLedgerDao()
         // A normal day: the gate has been answered, so the credit line is open.
         val dao = FakeSettingDao().apply {
-            // Credit is off by default now; these tests are about the credit line, so they opt in.
+            // Borrowing is on by default at 15; these tests are about the credit line, so they pin it.
             rows.value = mapOf(
                 "s.wakeStartDay" to WakeDay.key(clock, clock.now()).toString(),
                 "s.borrowCapMin" to "15",
             )
         }
         val settings = SettingsRepository(dao, clock)
-        return TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus()) to settings
+        return Triple(TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus()), settings, ledger)
     }
 
     private fun unstartedEnv(): Pair<TimeBank, SettingsRepository> {
@@ -50,6 +53,25 @@ class CreditTest {
         assertEquals(10, bank.balance().debt)
         assertEquals(5, bank.balance().credit)
         assertEquals(10L, bank.sessionMinutes())
+    }
+
+    @Test fun aChipSizedSpendNeverBorrows() = kotlinx.coroutines.runBlocking {
+        val (bank, _, ledger) = ledgerEnv()
+        bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(5) is SpendResult.Started)
+        assertEquals(0, bank.balance().debt)
+        assertEquals(0, bank.balance().minutes)
+        // The chips are sized by the bank alone: a pass it pays for in full leaves no liability row.
+        assertTrue(ledger.rows.value.none { it.kind == LedgerKind.BORROW })
+    }
+
+    @Test fun aCappedPassBorrowsOnlyTheShortfall() = kotlinx.coroutines.runBlocking {
+        val (bank, _, ledger) = ledgerEnv()
+        bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(15) is SpendResult.Started)
+        assertEquals(15L, bank.sessionMinutes())
+        assertEquals(10, bank.balance().debt)
+        assertEquals(listOf(-10), ledger.rows.value.filter { it.kind == LedgerKind.BORROW }.map { it.minutes })
     }
 
     @Test fun earningsPayTheCreditBeforeAnythingBanks() = kotlinx.coroutines.runBlocking {

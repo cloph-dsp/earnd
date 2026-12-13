@@ -50,7 +50,9 @@ class SettingsCodecTest {
     fun borrowCapRoundTripsDefaultsAndClamps() {
         assertEquals("30", SettingsCodec.encode(Settings(borrowCapMin = 30))["borrowCapMin"])
         assertEquals(30, SettingsCodec.decode(mapOf("borrowCapMin" to "30")).borrowCapMin)
-        assertEquals(0, SettingsCodec.decode(emptyMap()).borrowCapMin)
+        assertEquals(15, SettingsCodec.decode(emptyMap()).borrowCapMin)
+        // A document written before borrowing existed has no key: it follows the default, like an empty one.
+        assertEquals(15, SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING")).borrowCapMin)
         assertEquals(120, SettingsCodec.decode(mapOf("borrowCapMin" to "500")).borrowCapMin)
         assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "-4")).borrowCapMin)
     }
