@@ -237,6 +237,20 @@
   cells announce their state as one stop, and history figures join the spoken row.
   The test fakes now mirror their SQL ordering, locales restore after every class,
   and the remote service gates are pinned against the real services.
+
+### Cycle 28 fixes (2026-12-13)
+- Flipping to daily mode no longer forgives leftover debt: the flip is refused
+  with an explanation until the debt is earned back, earnings from before a flip
+  can no longer be clawed back after it, refunds live as long as the longest lot
+  they came from, an untouched reserve drains through every missed day, undoing
+  an earn no longer charges the reserve twice, a refused spend no longer kills a
+  running pass, and orphaned sessions all close with their refunds.
+- The focus dial now follows real elapsed time instead of the wall clock (a
+  clock jump can no longer freeze it at zero or inflate the preview), a broken
+  meter shows "counting is broken" instead of a balance figure, double-taps on
+  the lock screen can no longer double-act, and rolling debt is shown on the
+  lock screen with earn rows naming what pays it down. Re-tapping a pending
+  app-rule removal no longer extends its own cooldown.
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
