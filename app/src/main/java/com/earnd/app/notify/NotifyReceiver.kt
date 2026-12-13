@@ -81,7 +81,10 @@ class NotifyReceiver : BroadcastReceiver() {
         val today = clock.today()
         if (!WindDown.shouldPost(s, today, clock.minuteOfDay(clock.now()))) return
         val summary = ServiceLocator.habitService.daySummary(today)
-        val open = summary.firstOrNull { !it.complete } ?: return       // all done: silence, not a "well done"
+        // Bonus habits are extras, as in todayLines: naming one would nag for a habit the day does not need.
+        val lump = s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE
+        val open = summary.filter { lump || !it.habit.bonus }.firstOrNull { !it.complete }
+            ?: return       // all core habits done: silence, not a "well done"
         post(context, NotifyChannels.WIND_DOWN, NotifyChannels.ID_WIND_DOWN,
             NotifyText.windDown(WindDown.LEAD_MIN, open.habit.name, HabitRules.nextRewardOfDay(open, s, summary)))
     }
