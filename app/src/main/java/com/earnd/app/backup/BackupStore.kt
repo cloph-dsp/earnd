@@ -96,7 +96,8 @@ class BackupStore(private val db: EarndDatabase) {
         val required = requiredDefaults()
         // CONFLICT_ABORT, not REPLACE: a duplicate key must fail the import. The throw rolls the
         // whole transaction back, so a partial file can never leave the previous database wiped.
-        db.runInTransaction {
+        ServiceLocator.transactor.run {
+            refuseInHardMode()
             known.keys.forEach { sql.delete(it, null, null) }
             // Parents first, so the FK never sees a child before its parent; a table absent from
             // the backup inserts nothing.
@@ -117,8 +118,10 @@ class BackupStore(private val db: EarndDatabase) {
             .use { c -> buildSet { while (c.moveToNext()) add(File(c.getString(0)).name) } }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        refuseInHardMode()
-        db.clearAllTables()
+        ServiceLocator.transactor.run {
+            refuseInHardMode()
+            db.clearAllTables()
+        }
         runCatching { ServiceLocator.photoStore.clear() }
             .onFailure { android.util.Log.e("Earnd", "Clear: photo wipe failed", it) }
         announce()
