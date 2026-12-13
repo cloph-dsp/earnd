@@ -115,7 +115,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             strengthScore = ScoreMath.strength(hh, today, counts, skip)
             last7Pair = ScoreMath.last7(hh, today, counts, skip)
         }
-        cueSpread = Regularity.summary(year.associate { it.epochDay to it.at }, sl.clock.zone(), today)
+        cueSpread = Regularity.summary(year.groupBy { it.epochDay }.mapValues { (_, cs) -> cs.minOf { it.at } }, sl.clock.zone(), today)
     }
     val h = habit
     EditScaffold(h?.name ?: "", onBack = onBack, actions = {
@@ -153,12 +153,10 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         }
         h.reminderMessage?.takeIf { it.isNotBlank() }?.let { cue ->
             Text(cue, style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 8.dp))
-            cueSpread?.let { s ->
-                Text(
-                    stringResource(R.string.habits_cue_consistency, formatMinuteOfDay(s.medianMinuteOfDay), s.spreadMin),
-                    style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 4.dp),
-                )
-            }
+        }
+        cueSpread?.takeIf { it.spreadMin > 0 }?.let { s ->
+            Text(stringResource(R.string.habits_cue_consistency, formatMinuteOfDay(s.medianMinuteOfDay), s.spreadMin),
+                style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 4.dp))
         }
         Text(
             stringResource(R.string.habits_strength_note),
