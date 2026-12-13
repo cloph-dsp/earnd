@@ -28,11 +28,12 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.backup.BackupData
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.common.rememberPuzzleGate
-import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.OutlinedButton
 import java.time.LocalDate
 
 private const val CLEAR_WORD = "DELETE"
+
+private fun Throwable.said() = message ?: javaClass.simpleName
 
 /** Export to / import from a JSON file, and wiping everything. */
 @Composable
@@ -47,14 +48,14 @@ fun BackupSection(snackbar: SnackbarHostState) {
         if (uri != null) launchUi {
             runCatching { store.export(context, uri) }
                 .onSuccess { say(context.resources.getQuantityString(R.plurals.backup_exported, it, it)) }
-                .onFailure { say(context.getString(R.string.backup_export_failed, it.message)) }
+                .onFailure { say(context.getString(R.string.backup_export_failed, it.said())) }
         }
     }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) launchUi {
             runCatching { store.read(context, uri) }
                 .onSuccess { toImport = it }
-                .onFailure { say(context.getString(R.string.backup_cant_import, it.message)) }
+                .onFailure { say(context.getString(R.string.backup_cant_import, it.said())) }
         }
     }
 
@@ -81,10 +82,10 @@ fun BackupSection(snackbar: SnackbarHostState) {
                         launchUi {
                             runCatching { store.restore(data) }
                                 .onSuccess { say(context.getString(R.string.backup_imported)) }
-                                .onFailure { say(context.getString(R.string.backup_import_failed, it.message)) }
+                                .onFailure { say(context.getString(R.string.backup_import_failed, it.said())) }
                         }
                     }
-                }) { Text(stringResource(R.string.backup_replace_confirm), color = Earnd.palette.red) }
+                }) { Text(stringResource(R.string.backup_replace_confirm)) }
             },
             dismissButton = { TextButton(onClick = { toImport = null }) { Text(stringResource(R.string.settings_cancel)) } },
         )
@@ -103,7 +104,7 @@ fun ClearDataSection(snackbar: SnackbarHostState) {
         stringResource(R.string.backup_clear_blurb),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    TextButton(onClick = { gate { askClear = true } }) { Text(stringResource(R.string.backup_clear_button), color = Earnd.palette.red) }
+    TextButton(onClick = { gate { askClear = true } }) { Text(stringResource(R.string.backup_clear_button)) }
 
     if (askClear) {
         var typed by remember { mutableStateOf("") }
@@ -122,9 +123,9 @@ fun ClearDataSection(snackbar: SnackbarHostState) {
                     launchUi {
                         runCatching { store.clearAll() }
                             .onSuccess { say(context.getString(R.string.backup_cleared)) }
-                            .onFailure { say(context.getString(R.string.backup_clear_failed, it.message)) }
+                            .onFailure { say(context.getString(R.string.backup_clear_failed, it.said())) }
                     }
-                }) { Text(stringResource(R.string.backup_clear_confirm), color = Earnd.palette.red) }
+                }) { Text(stringResource(R.string.backup_clear_confirm)) }
             },
             dismissButton = { TextButton(onClick = { askClear = false }) { Text(stringResource(R.string.settings_cancel)) } },
         )

@@ -64,6 +64,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     var task by remember { mutableStateOf<TaskEntity?>(null) }
     var alarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var confirmSub by remember { mutableStateOf<Long?>(null) }
     val newSubtasks = remember { mutableStateListOf<String>() }
     LaunchedEffect(taskId) {
         task = (if (taskId > 0) sl.taskService.get(taskId) else null) ?: TaskEntity(
@@ -136,7 +137,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(s.completedAt != null, { c -> launchUi { if (c) sl.taskService.complete(s.id) else sl.taskService.uncomplete(s.id) } })
                     TextButton(onClick = { onOpenTask(s.id) }, modifier = Modifier.weight(1f)) { Text(s.title, modifier = Modifier.fillMaxWidth()) }
-                    IconButton(onClick = { launchUi { sl.taskService.delete(s.id) } }) { Icon(Icons.Outlined.Close, stringResource(R.string.tasks_remove)) }
+                    IconButton(onClick = { confirmSub = s.id }) { Icon(Icons.Outlined.Close, stringResource(R.string.tasks_remove)) }
                 }
             }
             newSubtasks.forEachIndexed { i, s ->
@@ -158,8 +159,8 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
         }
 
         if (!isNew) {
-            // Outlined, never red: the confirm dialog already guards the act, and red
-            // stays for locked state and the one primary action.
+            // Neutral, never red: the dialog guards the act. Red is locked state, debt and permission failures;
+            // the one primary action on a screen is amberFill (DESIGN.md:21).
             Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.tasks_delete)) }
                 if (t.repeats && !isSub && t.completedAt == null) {
@@ -180,6 +181,20 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
                 }) { Text(stringResource(R.string.tasks_delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.tasks_keep)) } },
+        )
+    }
+    confirmSub?.let { id ->
+        AlertDialog(
+            onDismissRequest = { confirmSub = null },
+            title = { Text(stringResource(R.string.tasks_delete_title)) },
+            text = { Text(stringResource(R.string.tasks_delete_body_sub)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmSub = null
+                    launchUi { AlarmConfigs.clear(OwnerKind.TASK, id); sl.taskService.delete(id) }
+                }) { Text(stringResource(R.string.tasks_delete)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmSub = null }) { Text(stringResource(R.string.tasks_keep)) } },
         )
     }
 }
