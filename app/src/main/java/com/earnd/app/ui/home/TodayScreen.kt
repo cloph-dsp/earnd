@@ -61,7 +61,11 @@ import com.earnd.app.domain.AllDoneWindow
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.ui.common.formatElapsed
 import com.earnd.app.ui.common.formatMinuteOfDay
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.earnd.app.ui.tasks.TaskRow
+import com.earnd.app.ui.tasks.remainingPayable
 import com.earnd.app.ui.theme.Checkbox
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
@@ -178,6 +182,20 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val overdue by remember { sl.taskService.observeBucket(TaskBucket.OVERDUE) }.collectAsState(initial = emptyList())
     val dueToday by remember { sl.taskService.observeBucket(TaskBucket.TODAY) }.collectAsState(initial = emptyList())
     val tasksToday = if (backfillDay != null) emptyList() else overdue + dueToday
+    val subCounts by remember { sl.taskService.observeSubCounts() }.collectAsState(initial = emptyList())
+    val subById = subCounts.associateBy { it.id }
+    val focusOutcome by remember { sl.focus.outcome }.collectAsState(initial = null)
+    val todayTaskIds = tasksToday.map { it.id }
+    // Null until the ledger answers: null suppresses figures instead of flashing the gross reward.
+    val todayNets by produceState<Map<Long, Int>?>(null, todayTaskIds, session, focusOutcome) {
+        runCatching { sl.timeBank.netAllForTasks(todayTaskIds) }
+            .onSuccess { value = it }
+            .onFailure {
+                Log.e("Earnd", "Task nets load failed", it)
+                value = null
+                snackbar.showSnackbar(somethingFailed)
+            }
+    }
     // "Check in a habit or finish a task" is only true while one of them is left to do.
     // Backfill mode edits the past; the card's promise is about today, so it reads today's habits.
     val hasPendingWork = habits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
@@ -234,7 +252,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val habitRow: @Composable (HabitDay) -> Unit = { hd ->
         val last = checkIns.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }
         HabitRow(
-            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), corePairs, settings, backfill = backfillDay != null,
+            hd, last, doneOf(hd), byHabit[hd.habit.id].orEmpty(), corePairs, settings, backfill = backfillDay != null, checkInFlight = checkInFlight,
             onOpen = { onOpenHabit(hd.habit.id) },
             onCheck = { doCheck(hd) },
             onStart = {
@@ -275,7 +293,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             val doneCount = doneHabits.size + doneTasks.size
 
             item {
-                val p = Earnd.palette
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Wordmark()
                     Spacer(Modifier.width(10.dp))
@@ -309,11 +326,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     label = { yesterday -> if (yesterday) yesterdayLabel else todayLabel },
                     onSelect = { yesterday -> shownDay = if (yesterday) todayDay - 1 else todayDay },
                 )
-                val stamps = listOfNotNull(
-                    lastAt?.let { stringResource(R.string.home_since_check_in, formatElapsed(nowMs - it)) },
-                    WakeDay.startedAt(settings, sl.clock, nowMs)?.let { stringResource(R.string.home_awake_for, formatElapsed(nowMs - it)) },
-                )
-                if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = p.muted)
             }
             if (backfillDay != null) {
                 item(key = "backfill") {
@@ -328,27 +340,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             color = Earnd.palette.muted,
                             modifier = Modifier.weight(1f),
                         )
-                    }
-                }
-            }
-            if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
-                item(key = "wake") {
-                    RowDivider()
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.home_wake_pending),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Earnd.palette.amber,
-                            modifier = Modifier.weight(1f),
-                        )
-                        QuietButton(onClick = {
-                            launchUi(snackbar, somethingFailed) { sl.settings.update { WakeDay.start(it, sl.clock) } }
-                        }) {
-                            Text(stringResource(R.string.home_wake_start))
-                        }
                     }
                 }
             }
@@ -375,6 +366,34 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     }, modifier = Modifier.heightIn(min = 48.dp)) { Text(pluralStringResource(R.plurals.home_bedtime_grace, settings.bedtimeGraceMin, settings.bedtimeGraceMin)) }
                 }
                 HealthBanner(onOpenPermissions, settings.blockingEnabled)
+            }
+            if (backfillDay == null && settings.wakeGate && !WakeDay.started(settings, sl.clock, nowMs)) {
+                item(key = "wake") {
+                    RowDivider()
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(R.string.home_wake_pending),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Earnd.palette.amber,
+                            modifier = Modifier.weight(1f),
+                        )
+                        QuietButton(onClick = {
+                            launchUi(snackbar, somethingFailed) { sl.settings.update { WakeDay.start(it, sl.clock) } }
+                        }) {
+                            Text(stringResource(R.string.home_wake_start))
+                        }
+                    }
+                }
+            }
+            item(key = "stamps") {
+                val stamps = listOfNotNull(
+                    lastAt?.let { stringResource(R.string.home_since_check_in, formatElapsed(nowMs - it)) },
+                    WakeDay.startedAt(settings, sl.clock, nowMs)?.let { stringResource(R.string.home_awake_for, formatElapsed(nowMs - it)) },
+                )
+                if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = Earnd.palette.muted)
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
             if (settings.blockingEnabled && !hasLeisureRules) {
@@ -406,6 +425,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     }
+                                    if (nextHabit.comebackMissed > 0) Num(stringResource(R.string.home_comeback_label, com.earnd.app.domain.Comeback.label(nextHabit.comebackMissed)), color = p.muted)
                                     if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
                                 }
                                 Spacer(Modifier.width(12.dp))
@@ -415,16 +435,29 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                     h.targetQuantity != null -> stringResource(R.string.home_action_add)
                                     else -> stringResource(R.string.home_action_check_in)
                                 }
-                                com.earnd.app.ui.theme.QuietButton(onClick = { doCheck(nextHabit) }, Modifier.heightIn(min = 52.dp)) { Text(label) }
+                                com.earnd.app.ui.theme.QuietButton(onClick = { doCheck(nextHabit) }, Modifier.heightIn(min = 52.dp), enabled = !checkInFlight) { Text(label) }
                             }
                         } else if (nextTask != null) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).clickable { onOpenTask(nextTask.id) }.padding(vertical = 8.dp)) {
                                     Text(nextTask.title, style = MaterialTheme.typography.bodyLarge, color = p.text)
-                                    Num(stringResource(R.string.home_task), color = p.secondary)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Num(stringResource(R.string.home_task), color = p.secondary)
+                                        val nextNet = todayNets?.let { it[nextTask.id] ?: 0 }
+                                        val remaining = nextNet?.let { remainingPayable(nextTask.rewardMinutes, it) } ?: 0
+                                        if (remaining > 0) Num("+$remaining", Modifier.padding(start = 8.dp), color = p.amber)
+                                    }
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                com.earnd.app.ui.theme.QuietButton(onClick = { launchUi(snackbar, somethingFailed) { sl.taskService.complete(nextTask.id) } }, Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.common_done)) }
+                                com.earnd.app.ui.theme.QuietButton(onClick = {
+                                    launchUi({
+                                        sl.taskService.complete(nextTask.id)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (snackbar.showSnackbar(context.getString(R.string.tasks_done_snackbar), context.getString(R.string.common_undo)) == SnackbarResult.ActionPerformed) {
+                                            sl.taskService.uncomplete(nextTask.id)
+                                        }
+                                    }) { snackbar.showSnackbar(somethingFailed) }
+                                }, Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.common_done)) }
                             }
                         }
                     }
@@ -475,7 +508,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             }
             if (restTasks.isNotEmpty()) {
                 item(key = "tasks-today") { SectionTitle(stringResource(R.string.home_tasks_today)) }
-                items(restTasks, key = { "t${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
+                items(restTasks, key = { "t${it.id}" }) { t ->
+                    val sc = subById[t.id]
+                    TaskRow(t, onOpenTask, snackbar, netPaid = todayNets?.let { it[t.id] ?: 0 }, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
+                }
             }
             if (doneCount > 0) {
                 item(key = "done-toggle") {
@@ -490,7 +526,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 }
                 if (doneOpen) {
                     items(doneHabits, key = { "d${it.habit.id}" }) { habitRow(it) }
-                    items(doneTasks, key = { "dt${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
+                    items(doneTasks, key = { "dt${it.id}" }) { t ->
+                        val sc = subById[t.id]
+                        TaskRow(t, onOpenTask, snackbar, netPaid = todayNets?.let { it[t.id] ?: 0 }, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
+                    }
                 }
             }
             item { Box(Modifier.size(24.dp)) }
@@ -499,15 +538,21 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
             askAmount = null
-            launchUi(snackbar, checkInFailed) { sl.habitService.checkIn(h.id, quantity = amount, onDay = backfillDay) }
+            checkInFlight = true
+            launchUi(snackbar, checkInFailed) {
+                try { sl.habitService.checkIn(h.id, quantity = amount, onDay = backfillDay) } finally { checkInFlight = false }
+            }
         }
     }
     askDuration?.let { h ->
         com.earnd.app.ui.habits.DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
             askDuration = null
+            checkInFlight = true
             launchUi(snackbar, checkInFailed) {
-                val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward, onDay = backfillDay)
-                announce(r, h.reminderMessage)
+                try {
+                    val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward, onDay = backfillDay)
+                    announce(r, h.reminderMessage)
+                } finally { checkInFlight = false }
             }
         }
     }
@@ -525,7 +570,7 @@ fun refuseText(reason: String): String = when (reason) {
 }
 
 @Composable
-private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, core: List<Pair<HabitEntity, List<CheckInEntity>>>, settings: Settings, backfill: Boolean, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
+private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, todays: List<CheckInEntity>, core: List<Pair<HabitEntity, List<CheckInEntity>>>, settings: Settings, backfill: Boolean, checkInFlight: Boolean, onOpen: () -> Unit, onCheck: () -> Unit, onStart: () -> Unit, onUndo: (CheckInEntity) -> Unit) {
     val h = hd.habit
     val p = Earnd.palette
     val compact = settings.listDensity == ListDensity.COMPACT
@@ -537,42 +582,50 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
             checked = complete,
             onCheckedChange = { if (!complete) onCheck() else last?.let(onUndo) },
             reward = true,
-            modifier = Modifier.offset(x = (-17).dp),
+            enabled = !checkInFlight,
+            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = h.name },
         )
         Column(Modifier.weight(1f).offset(x = (-17).dp).padding(vertical = if (compact) 2.dp else 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    h.name, Modifier.weight(1f, fill = false),
-                    style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
-                    color = if (complete) p.muted else p.text,
-                    textDecoration = if (complete) TextDecoration.LineThrough else null,
-                )
-            }
-            val comebackText = if (!complete && hd.comebackMissed > 0) {
-                stringResource(R.string.home_comeback_label, com.earnd.app.domain.Comeback.label(hd.comebackMissed))
-            } else null
-            val parts = buildList {
-                if (hd.required > 1 || hd.done > hd.required) add("${hd.done}/${hd.required}" + if (complete) " ✓" else "")
-                if (h.bonus) add(stringResource(R.string.habits_bonus_tag))
-                if (comebackText != null) add(comebackText)
-                if (h.targetQuantity != null) {
-                    add("${fmtQty(HabitRules.quantityDone(todays))}/${fmtQty(h.targetQuantity)} ${h.unit.orEmpty()}".trim())
+            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
+            Column(Modifier.semantics(mergeDescendants = true) {}) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        h.name, Modifier.weight(1f, fill = false),
+                        style = if (compact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                        color = if (complete) p.muted else p.text,
+                        textDecoration = if (complete) TextDecoration.LineThrough else null,
+                        maxLines = 2,
+                    )
                 }
+                val comebackText = if (!complete && hd.comebackMissed > 0) {
+                    stringResource(R.string.home_comeback_label, com.earnd.app.domain.Comeback.label(hd.comebackMissed))
+                } else null
+                val parts = buildList {
+                    if (hd.required > 1 || hd.done > hd.required) add("${hd.done}/${hd.required}" + if (complete) " ✓" else "")
+                    if (h.bonus) add(stringResource(R.string.habits_bonus_tag))
+                    if (comebackText != null) add(comebackText)
+                    if (h.targetQuantity != null) {
+                        add("${fmtQty(HabitRules.quantityDone(todays))}/${fmtQty(h.targetQuantity)} ${h.unit.orEmpty()}".trim())
+                    }
+                }
+                val focusing = com.earnd.app.focus.focusLabel(h.id)
+                if (focusing != null) Num(focusing, color = p.amber)
+                else if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary, maxLines = 2)
             }
-            val focusing = com.earnd.app.focus.focusLabel(h.id)
-            if (focusing != null) Num(focusing, color = p.amber)
-            else if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary)
+            // Start sits under meta on its own line: inline it starved the name column at 360dp/1.3.
+            if (!complete && com.earnd.app.domain.TimedHabit.isTimed(h)) {
+                com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onStart, Modifier.padding(top = 4.dp))
+            }
         }
         when {
             complete && !com.earnd.app.domain.HabitProgress.isQuantity(h) ->
-                IconButton(onClick = onCheck) { Icon(Icons.Outlined.Add, stringResource(R.string.home_check_in_again), tint = p.secondary) }
+                IconButton(onClick = onCheck, enabled = !checkInFlight) { Icon(Icons.Outlined.Add, stringResource(R.string.home_check_in_again), tint = p.secondary) }
             complete -> Unit
-            com.earnd.app.domain.TimedHabit.isTimed(h) -> com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onStart)
             else -> Unit
         }
         // Partway through a multi-check-in habit: the tick adds one, this takes the last one back.
         // Timed rows drop it: the checkbox starts/adds, and detail keeps the take-back.
-        if (!complete && last != null && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = { onUndo(last) }) {
+        if (!complete && last != null && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = { onUndo(last) }, enabled = !checkInFlight) {
             Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
         val rewardMin = HabitRules.nextReward(h, todays, settings, core, backfill = backfill)

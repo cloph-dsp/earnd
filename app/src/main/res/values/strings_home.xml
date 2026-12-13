@@ -63,7 +63,7 @@
     <string name="home_done_count">Done (%1$d)</string>
     <string name="home_collapse_done">Collapse done</string>
     <string name="home_expand_done">Expand done</string>
-    <string name="home_comeback_label">%1$s welcome back</string>
+    <string name="home_comeback_label">%1$s welcome back · +bonus on check-in</string>
     <string name="home_check_in_again">Check in again</string>
     <string name="home_duration_prompt">How long did you do it?</string>
     <string name="home_amount_prompt">How much? (%1$s)</string>
@@ -94,7 +94,7 @@
     <string name="home_puzzle_sentence_6">I am loosening a rule I set for myself on a calmer day.</string>
     <string name="home_bank_debt">%1$d min owed; new check-ins pay it first</string>
     <string name="home_bank_debt_dormant">%1$d min owed; paid when the reset returns to rolling</string>
-    <string name="home_bank_reserve">%1$d min in reserve — salvaged from expired lots</string>
+    <string name="home_bank_reserve">%1$d min in reserve (already in balance above) — salvaged from expired lots</string>
     <string name="home_bank_reserve_zero">Reserve empty — it only salvages minutes from a week with earnings.</string>
     <string name="health_missing_title">Something is switched off</string>
     <string name="health_missing_tap">Tap to review the permissions.</string>

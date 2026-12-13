@@ -65,7 +65,7 @@
     <string name="home_done_count">Feitos (%1$d)</string>
     <string name="home_collapse_done">Recolher feitos</string>
     <string name="home_expand_done">Expandir feitos</string>
-    <string name="home_comeback_label">%1$s boas-vindas</string>
+    <string name="home_comeback_label">%1$s boas-vindas · +bónus ao registar</string>
     <string name="home_check_in_again">Registar novamente</string>
     <string name="home_duration_prompt">Quanto tempo fizeste?</string>
     <string name="home_amount_prompt">Quanto? (%1$s)</string>
@@ -96,7 +96,7 @@
     <string name="home_puzzle_sentence_6">Estou a flexibilizar uma regra que defini num dia mais calmo.</string>
     <string name="home_bank_debt">%1$d min em dívida; os próximos registos pagam primeiro</string>
     <string name="home_bank_debt_dormant">%1$d min em dívida; é paga quando voltares ao modo Contínua</string>
-    <string name="home_bank_reserve">%1$d min na reserva — minutos teus salvados de lotes expirados</string>
+    <string name="home_bank_reserve">%1$d min na reserva (já no saldo acima) — minutos teus salvados de lotes expirados</string>
     <string name="home_bank_reserve_zero">Reserva vazia — só salva minutos de uma semana com ganhos.</string>
     <string name="health_missing_title">Há algo desligado</string>
     <string name="health_missing_tap">Toca para rever as permissões.</string>
