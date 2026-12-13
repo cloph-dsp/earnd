@@ -288,13 +288,10 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         // The day's ceiling as it now stands, so a habit is priced honestly before it is saved.
         // A stopwatch has no finite ceiling (sessions are uncapped-count), so the line hides there.
         if (!h.stopwatch) {
-            val ceiling = if (h.focusMinutes != null) {
-                val per = maxOf(
-                    com.earnd.app.domain.HabitProgress.rewardMinutes(h, settings),
-                    com.earnd.app.domain.TimedHabit.options(h, settings).maxOfOrNull { it.reward } ?: 0,
-                )
-                com.earnd.app.domain.HabitProgress.dayCeiling(h, settings, per)
-            } else com.earnd.app.domain.HabitProgress.dayCeiling(h, settings)
+            val opts = com.earnd.app.domain.TimedHabit.options(h, settings)
+            val ceiling = if (opts.isNotEmpty())
+                com.earnd.app.domain.HabitProgress.dayCeiling(h, settings, maxOf(com.earnd.app.domain.HabitProgress.rewardMinutes(h, settings), opts.maxOfOrNull { it.reward } ?: 0))
+            else com.earnd.app.domain.HabitProgress.dayCeiling(h, settings)
             Text(stringResource(R.string.habits_reward_day_max, ceiling),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp))

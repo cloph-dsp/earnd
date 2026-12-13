@@ -85,6 +85,16 @@ class CountingTest {
         assertEquals(60, HabitProgress.dayCeiling(h, Settings(), perCheckIn = 20))
     }
 
+    @Test fun dayCeilingQuantityWithExplicitPerIsPer() {
+        val h = tapHabit(target = 2.0, over = true, reward = 5)
+        assertEquals(20, HabitProgress.dayCeiling(h, Settings(), perCheckIn = 20))
+    }
+
+    @Test fun dayCeilingOverTargetOffWithExplicitPer() {
+        val h = tapHabit(times = 3, reward = 7, over = false)
+        assertEquals(30, HabitProgress.dayCeiling(h, Settings(), perCheckIn = 10))
+    }
+
     // ---- zero prediction ----
 
     @Test fun zeroPredictionScalesWithRate() {
