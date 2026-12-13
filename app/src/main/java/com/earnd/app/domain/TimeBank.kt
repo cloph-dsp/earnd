@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.combine
 import java.time.DayOfWeek
+import java.time.LocalDate
 
 /**
  * [resetsAt] is the next daily/weekly reset, null in rolling mode. In rolling mode [nextExpiryAt] and
@@ -43,6 +44,12 @@ data class Balance(
 sealed interface SpendResult {
     data class Started(val session: UnlockSessionEntity) : SpendResult
     data class Refused(val reason: String) : SpendResult
+}
+
+/** Verdict of [TimeBank.flipCheck]: flipping to DAILY is refused while debt would survive it. */
+sealed interface FlipResult {
+    data object Ok : FlipResult
+    data class RefusedResidualDebt(val residualMinutes: Int) : FlipResult
 }
 
 /** Refusal reasons returned in [SpendResult.Refused]. */
@@ -173,10 +180,18 @@ class TimeBank(
         val stored = settings.rawGet(BAG_DAY_KEY)?.toLongOrNull()
         if (stored != null && today <= stored) return // exile/oscillation: never re-drain, never move the key backward
         settings.rawPut(BAG_DAY_KEY, today.toString())
-        val current = bag()
+        var current = bag()
         if (current <= 0) return
-        val daysLeft = Periods.daysLeftInWeek(clock.localDate(now), weekStartsOn)
-        trimBag(current - (current + daysLeft - 1) / daysLeft)
+        // F4: an unopened stretch drains for every missed day, each at that day's days-left,
+        // so a bag never survives its week's last day just because nobody looked that day.
+        // shortcut: drain cap 366 days, raise if a bag ever legitimately spans longer.
+        val from = if (stored == null) today else maxOf(stored + 1, today - 365)
+        for (day in from..today) {
+            if (current <= 0) break
+            val daysLeft = Periods.daysLeftInWeek(LocalDate.ofEpochDay(day), weekStartsOn)
+            current -= (current + daysLeft - 1) / daysLeft
+        }
+        trimBag(current)
     }
 
     private suspend fun trimBag(target: Int) {
@@ -226,9 +241,13 @@ class TimeBank(
         val now = clock.now()
         val s = settings.current()
         val key = clampedKey(s, now)
+        // F2: sources from before the last mode flip were settled at that flip (carried or
+        // zeroed then); retracting them now would steal current-mode minutes or claw settled
+        // ones. The lump retracts through this same path, so it is gated identically.
+        val flipAt = settings.rawGet(LAST_FLIP_KEY)?.toLongOrNull() ?: 0L
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             sweep(now, s)
-            val entries = ledger.forSource(sourceKind, sourceId)
+            val entries = ledger.forSource(sourceKind, sourceId).filter { flipAt == 0L || it.at >= flipAt }
             val net = rollingNet(entries)
             if (net <= 0) return@run 0
             val sourceLots = entries.filter { it.expiresAt != null }.map { it.toLot() }
@@ -241,15 +260,17 @@ class TimeBank(
             // Undoing an already-swept (expired) earn claws back its bag share now, not at the
             // next sweep's cap trim: the sweep credited before this undo, and the cap alone
             // leaves the phantom third in place whenever other earnings keep the cap up.
-            // shortcut: upper-bound attribution (may double-count minutes the undo also drained
-            // from reserve lots); the purse is a fungible bonus, not principal.
+            // F5: whatever the undo itself already drained from the reserve lots is not clawed
+            // a second time here.
             val expiredMine = sourceLots.filter { it.expiresAt <= now }.sumOf { it.remaining }
-            if (expiredMine > 0) trimBag((bag() - minOf(bag(), expiredMine / BAG_DIVISOR)).coerceAtLeast(0))
+            val trim = (expiredMine / BAG_DIVISOR - undone.reserveTaken).coerceAtLeast(0)
+            if (trim > 0) trimBag((bag() - minOf(bag(), trim)).coerceAtLeast(0))
             bus.emit(ChangeKind.BALANCE)
             // Minutes already spent cannot be un-spent: they come back as debt, and the caller says so.
             return@run undone.uncovered
         }
-        val net = ledger.forSource(sourceKind, sourceId).filter { it.periodKey == key }.sumOf { it.minutes }
+        val net = ledger.forSource(sourceKind, sourceId)
+            .filter { it.periodKey == key && (flipAt == 0L || it.at >= flipAt) }.sumOf { it.minutes }
         if (net == 0) return@run 0
         ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.UNDO, minutes = -net,
             sourceKind = sourceKind, sourceId = sourceId, periodKey = key))
@@ -290,18 +311,20 @@ class TimeBank(
         if (minutes <= 0) return@run SpendResult.Refused(RefuseReason.INVALID)
         val now = clock.now()
         val key = clampedKey(s, now)
-        // End a running pass first: its refund must not land against this spend's SPEND row.
-        // shortcut: a refused spend has already ended that pass; no production caller uses spend(), upgrade if one appears.
-        endSessionLocked(now)
+        // F6: refuse before ending a running pass (mirrors open()): a tap that cannot go
+        // through destroys nothing. Its refund is sized against the pre-end balance, so a
+        // spend only the refund could cover is refused conservatively.
         if (s.resetPeriod == ResetPeriod.ROLLING) {
             sweep(now, s)
             val plan = ExpiryLedger.spend(lots(now), now, minutes) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
+            endSessionLocked(now)
             applyChanges(plan)
-            // expiresAt on a SPEND row remembers the first (earliest-expiring) lot touched, for refunds.
+            // F3: expiresAt on a SPEND row remembers the last lot touched, for refunds.
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key,
-                expiresAt = plan.firstExpiresAt?.takeIf { it != Long.MAX_VALUE }))
+                expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
         } else {
             if (ledger.sum(key) < minutes) return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
+            endSessionLocked(now)
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key))
         }
         bus.emit(ChangeKind.BALANCE)
@@ -339,9 +362,9 @@ class TimeBank(
             if (rolling) {
                 val plan = ExpiryLedger.spend(lots(now), now, fromBank) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
                 applyChanges(plan)
-                // expiresAt on a SPEND row remembers the first (earliest-expiring) lot touched, for refunds.
+                // F3: expiresAt on a SPEND row remembers the last lot touched, for refunds.
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank,
-                    periodKey = key, expiresAt = plan.firstExpiresAt?.takeIf { it != Long.MAX_VALUE }))
+                    periodKey = key, expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
             } else {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank, periodKey = key))
             }
@@ -423,7 +446,9 @@ class TimeBank(
     suspend fun endSession(now: Long = clock.now()): Unit = tx.run { endSessionLocked(now) }
 
     private suspend fun endSessionLocked(now: Long) {
-        val active = sessions.active() ?: return
+        // F7: close every active, not just the newest — an orphaned second session (crash or
+        // cancel boundary, crafted restore) would otherwise stay open and never refund.
+        for (active in sessions.activeSessions()) {
         val endedAt = minOf(now, active.plannedEndAt)
         sessions.update(active.copy(endedAt = endedAt))
         if (active.reason == SessionReason.SPEND && now < active.plannedEndAt) {
@@ -456,6 +481,7 @@ class TimeBank(
                     periodKey = clampedKey(s, now)))
                 bus.emit(ChangeKind.BALANCE)
             }
+        }
         }
         bus.emit(ChangeKind.SESSION)
     }
@@ -521,6 +547,28 @@ class TimeBank(
     }
 
     /**
+     * F1(a): would flipping from rolling to [target] strand debt that [collectDebt] at the flip
+     * cannot cover from the carried balance? Refusal is DAILY-only (Cycle 28 ruling); other
+     * targets keep today's collect-and-carry. This mirrors [collectDebt]'s arithmetic without
+     * writing: the carried live balance, the running pass's spared borrowed share included.
+     * SettingsScreen asks before committing the new settings, because by the time
+     * [onPeriodChanged] runs the settings row has already flipped and cannot be refused.
+     * shortcut: check and commit are separate calls; a debt landing in between (a concurrent
+     * earn/undo) slips through and goes dormant exactly as before.
+     */
+    suspend fun flipCheck(target: ResetPeriod, now: Long = clock.now()): FlipResult = tx.run {
+        val s = settings.current()
+        if (s.resetPeriod != ResetPeriod.ROLLING || target != ResetPeriod.DAILY) return@run FlipResult.Ok
+        val owed = debt()
+        if (owed <= 0) return@run FlipResult.Ok
+        val running = sessions.active()?.takeIf { it.reason == SessionReason.SPEND && now < it.plannedEndAt }
+        val pending = running?.borrowedMinutes ?: 0
+        val collectable = minOf(ExpiryLedger.balance(lots(now), now).coerceAtLeast(0), (owed - pending).coerceAtLeast(0))
+        val residual = (owed - pending).coerceAtLeast(0) - collectable
+        if (residual > 0) FlipResult.RefusedResidualDebt(residual) else FlipResult.Ok
+    }
+
+    /**
      * The reset period or week start changed. Period keys of the two settings overlap (a weekly
      * key is the daily key of its first day), so the old period is closed with a RESET entry and
      * its balance carried into the new period with an ADJUST entry, after clearing anything the
@@ -536,8 +584,9 @@ class TimeBank(
             val live = if (oldRolling) lots(now) else emptyList()
             val carried = if (oldRolling) ExpiryLedger.balance(live, now) else ledger.sum(oldKey)
             var carry = carried
-            // Debt is collected from carry at either switch; spending in DAILY does not repay it,
-            // so the residual stays dormant there exactly as before (not a closure of that escape).
+            // Debt is collected from carry at either switch. A residual entering DAILY is refused
+            // before the settings commit (flipCheck, F1a); one arriving any other way (restore,
+            // direct write) still goes dormant here, paid when rolling returns.
             if (newRolling) carry -= collectDebt(carry, newKey, now, recordRepay = true)
             else if (oldRolling) carry -= collectDebt(carry, newKey, now, recordRepay = false)
             if (oldRolling) live.forEach { ledger.setRemaining(it.id, 0) }
@@ -568,6 +617,8 @@ class TimeBank(
         }
         settings.rawPut(LAST_PERIOD_KEY, newKey.toString())
         if (oldKey != newKey) settings.rawPut(CLAMP_PERIOD_KEY, newKey.toString())
+        // F2: every mode flip stamps the attribution boundary that reverse() gates on.
+        if (old.resetPeriod != new.resetPeriod) settings.rawPut(LAST_FLIP_KEY, now.toString())
         bus.emit(ChangeKind.BALANCE)
         bus.emit(ChangeKind.SETTINGS)
     }
@@ -603,6 +654,7 @@ class TimeBank(
         private const val LAST_PERIOD_KEY = "bank.lastPeriodKey"
         private const val CLAMP_PERIOD_KEY = "bank.clampPeriodKey"
         private const val DEBT_KEY = "bank.debt"
+        private const val LAST_FLIP_KEY = "bank.lastFlipAtMillis"
         private const val BAG_CARRY_KEY = "bank.bagCarry"
         private const val BAG_DAY_KEY = "bank.bagDay"
         private const val BAG_SWEPT_KEY = "bank.bagSwept"

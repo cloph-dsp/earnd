@@ -13,6 +13,10 @@ interface SessionDao {
     @Query("SELECT * FROM unlock_session WHERE endedAt IS NULL ORDER BY startedAt DESC LIMIT 1")
     suspend fun active(): UnlockSessionEntity?
 
+    /** Every not-ended session, oldest first (F7: orphaned actives close alongside the newest). */
+    @Query("SELECT * FROM unlock_session WHERE endedAt IS NULL ORDER BY startedAt ASC, id ASC")
+    suspend fun activeSessions(): List<UnlockSessionEntity>
+
     @Query("SELECT * FROM unlock_session WHERE reason = :reason ORDER BY startedAt DESC LIMIT 1")
     suspend fun lastWithReason(reason: String): UnlockSessionEntity?
 

@@ -17,7 +17,7 @@ data class NextExpiry(val at: Long, val minutes: Int)
 
 /** New unspent amounts for lots, by id, plus the earliest expiry drawn and the last lot touched's expiry. */
 data class LotChanges(val remaining: Map<Long, Int>, val lastExpiresAt: Long? = null, val uncovered: Int = 0,
-                      val firstExpiresAt: Long? = null)
+                      val firstExpiresAt: Long? = null, val reserveTaken: Int = 0)
 
 /**
  * Pure rolling-expiry arithmetic. A lot counts while `expiresAt > now`; spending consumes the oldest
@@ -72,14 +72,16 @@ object ExpiryLedger {
         val changes = LinkedHashMap<Long, Int>()
         mine.filter { it.remaining > 0 }.forEach { changes[it.id] = 0 }
         var deficit = (net - unspentAll).coerceAtLeast(0)
+        var reserveTaken = 0
         for (lot in live(lots, now)) {
             if (deficit == 0) break
             if (lot.id in changes) continue
             val take = minOf(deficit, lot.remaining)
             changes[lot.id] = lot.remaining - take
             deficit -= take
+            if (lot.expiresAt == Long.MAX_VALUE) reserveTaken += take
         }
-        return LotChanges(changes, uncovered = deficit)
+        return LotChanges(changes, uncovered = deficit, reserveTaken = reserveTaken)
     }
 
     /** Where unused minutes of an ended session go back: nowhere if their lot has already expired. */

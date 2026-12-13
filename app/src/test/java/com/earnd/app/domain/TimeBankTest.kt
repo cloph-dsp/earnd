@@ -259,7 +259,7 @@ class TimeBankTest {
         assertEquals(59, bank.balance().minutes)
     }
 
-    @Test fun refundExpiresAtEarliestTouchedLot() = runTest {
+    @Test fun refundExpiresAtLastTouchedLot() = runTest {
         // reserveMax 0 keeps the expiry-purse sweep out of the balance this test prices.
         settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // A: expires T0+24h
@@ -269,7 +269,128 @@ class TimeBankTest {
         clock.advanceMin(1)
         bank.endSession() // refund 39
         clock.set(LocalDateTime.of(2026, 3, 5, 10, 30)) // T0+24h30m: A's expiry passed, B's not
-        assertEquals(20, bank.balance().minutes) // B's remainder only; the refund took A's expiry
+        // F3: the refund lot takes the last touched lot's expiry (B), so it is still alive here.
+        assertEquals(59, bank.balance().minutes) // B remainder 20 + refund 39
+        clock.set(LocalDateTime.of(2026, 3, 5, 11, 30)) // T0+25h30m: B's expiry passed too
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    @Test fun drainBagAppliesMissedDays() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12) }
+        bank.earn(18, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.advanceMin(13 * 60) // Wed 23:00: expiry fills the bag, bagDay = Wednesday
+        assertEquals(6, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 6, 9, 0)) // Friday, no activity Thursday
+        // F4: Thursday (4 days left: ceil(6/4)=2) and Friday (3 left: ceil(4/3)=2) both drain.
+        assertEquals(2, bank.balance().reserve)
+        assertEquals(LocalDate.of(2026, 3, 6).toEpochDay().toString(), settings.rawGet("bank.bagDay"))
+    }
+
+    @Test fun refusedSpendDoesNotEndRunningPass() = runTest {
+        bank.earn(20, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        clock.advanceMin(1)
+        // F6: a refused spend must not end (and partially refund) the running pass first.
+        assertEquals(SpendResult.Refused(RefuseReason.NOT_ENOUGH), bank.spend(30))
+        assertTrue(sessions.active() != null)
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun endSessionClosesAllActiveSessions() = runTest {
+        bank.earn(60, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(30) is SpendResult.Started)
+        // F7: an orphaned second active (crash/cancel boundary, crafted restore) must also close.
+        sessions.insert(com.earnd.app.data.entity.UnlockSessionEntity(
+            startedAt = clock.now(), plannedEndAt = clock.now() + 20 * 60_000L, reason = SessionReason.SPEND))
+        bank.endSession()
+        assertEquals(2, sessions.rows.value.size)
+        assertTrue(sessions.rows.value.all { it.endedAt != null })
+        // Both refunded: 30 planned (1 used, 29 back) + 20 planned (1 used, 19 back) on top of the 30 left.
+        assertEquals(78, bank.balance().minutes)
+    }
+
+    @Test fun undoAfterSweepSpentDoesNotDoubleClawBag() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, rollingExpiryHours = 12, reserveMax = 60) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // src1, expires Wed 22:00
+        assertTrue(bank.open(10) is SpendResult.Started)
+        clock.advanceMin(10)
+        bank.endSession() // src1 left with 20 unspent
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
+        assertEquals(6, bank.balance().reserve) // a third of the 20 wasted
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 3) // src3
+        clock.set(LocalDateTime.of(2026, 3, 5, 12, 0)) // Thursday: src3 expired too
+        assertEquals(14, bank.balance().reserve) // Thursday drain 6->4, then +10 from src3
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // replacement minutes
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        clock.advanceMin(10)
+        bank.endSession() // replacement spent in full, nothing refunded
+        // F5: undoing src1 needs 10 past its 20 unspent; the undo itself drains 10 from the bag,
+        // so the bag-share trim (20/3=6) must not claw a second time.
+        assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
+        assertEquals(4, bank.balance().reserve)
+        assertEquals(4, bank.balance().minutes)
+        assertEquals(0, bank.balance().debt)
+    }
+
+    @Test fun reverseAfterFlipToDailySkipsPreFlipSource() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 7) // pre-flip rolling earn, Wed key
+        clock.advanceMin(60)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) } // flip at 11:00 carries the 10
+        bank.earn(6, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 7) // post-flip daily earn, same source
+        assertEquals(16, bank.balance().minutes)
+        // F2: only the post-flip earn retracts; the pre-flip source was settled at the flip.
+        bank.reverse(OwnerKind.HABIT, 7)
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun reverseAfterFlipBackToRollingSkipsPreFlipSource() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 7) // pre-flip rolling earn
+        clock.advanceMin(60)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) } // flip at 11:00
+        clock.advanceMin(60)
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING) } // flip back at 12:00, carries 10
+        bank.earn(6, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 7) // post-flip rolling earn
+        assertEquals(16, bank.balance().minutes)
+        // F2: the deficit must not reach back across either flip to the carry lot.
+        bank.reverse(OwnerKind.HABIT, 7)
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun reverseRetractsPostFlipLumpRow() = runTest {
+        // Guard for F2's gate: current-mode rows (the all-done lump source included) still retract.
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        clock.advanceMin(60)
+        settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
+        bank.earn(15, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 99) // the lump, earned after the flip
+        assertEquals(15, bank.balance().minutes)
+        bank.reverse(OwnerKind.HABIT, 99)
+        assertEquals(0, bank.balance().minutes)
+    }
+
+    @Test fun flipToDailyRefusedWhenDebtExceedsCarry() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        clock.advanceMin(10)
+        bank.endSession() // the 10 are spent in full
+        assertEquals(10, bank.reverse(OwnerKind.HABIT, 1)) // undoing spent minutes leaves debt 10, carry 0
+        // F1(a): flipping to DAILY would strand that debt dormant, so it is refused outright.
+        assertEquals(FlipResult.RefusedResidualDebt(10), bank.flipCheck(ResetPeriod.DAILY))
+        assertEquals(ResetPeriod.ROLLING, settings.current().resetPeriod)
+        assertEquals(10, bank.balance().debt) // debt intact, nothing collected or forgiven
+        assertEquals(FlipResult.Ok, bank.flipCheck(ResetPeriod.ROLLING)) // flip-to-ROLLING unaffected
+    }
+
+    @Test fun flipToDailyAllowedWhenNothingRemainsAfterCollect() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(15, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertEquals(FlipResult.Ok, bank.flipCheck(ResetPeriod.DAILY))
+        // The running pass's borrowed share repays itself at end, so it is not residual debt.
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
+        assertTrue(bank.open(40) is SpendResult.Started) // 25 banked + 15 borrowed, all of it
+        assertEquals(FlipResult.Ok, bank.flipCheck(ResetPeriod.DAILY))
     }
 
     @Test fun expiredSessionIsClosed() = runTest {

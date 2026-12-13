@@ -134,14 +134,15 @@ class ReserveTest {
         assertEquals(0, bank.balance().reserve)
     }
 
-    @Test fun aSundayWeekKeepsTheBagOnSunday() = runTest {
+    @Test fun aSundayWeekBagEmptiesOnTheAbsentSaturday() = runTest {
         val (bank, _) = env(DayOfWeek.SUNDAY) // Wednesday
         bank.earn(18, 1)
         clock.advanceMin(13 * 60)
         assertEquals(6, bank.balance().reserve)
         clock.set(LocalDateTime.of(2026, 3, 8, 9, 0)) // Sunday 09:00: the first day of a Sunday week
-        // Seven days left, so only ceil(6 / 7) = 1 goes: the plan's "bag 6 -> 6" shorthand.
-        assertEquals(5, bank.balance().reserve)
+        // F4: the missed Saturday was the old week's last day (1 day left), so the bag emptied
+        // then even though nobody opened the app that day.
+        assertEquals(0, bank.balance().reserve)
     }
 
     @Test fun thePurseKeepsItsShareWhenTheWeekHasMoreDaysLeft() = runTest {
@@ -150,8 +151,8 @@ class ReserveTest {
         clock.advanceMin(13 * 60)
         assertEquals(6, bank.balance().reserve)
         clock.set(LocalDateTime.of(2026, 3, 7, 9, 0)) // Saturday 09:00: two days left
-        // ceil(6 / 2) = 3 drained, not the whole bag.
-        assertEquals(3, bank.balance().reserve)
+        // F4: Thursday (ceil(6/4)=2), Friday (ceil(4/3)=2) and Saturday (ceil(2/2)=1) all drain.
+        assertEquals(1, bank.balance().reserve)
     }
 
     @Test fun reversingAnEarnEmptiesThePurse() = runTest {

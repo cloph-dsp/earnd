@@ -83,6 +83,8 @@ class FakeSessionDao : SessionDao {
         rows.map { l -> l.filter { it.endedAt == null }.maxWithOrNull(compareBy({ it.startedAt }, { it.id })) }
     override suspend fun active() =
         rows.value.filter { it.endedAt == null }.maxWithOrNull(compareBy({ it.startedAt }, { it.id }))
+    override suspend fun activeSessions() =
+        rows.value.filter { it.endedAt == null }.sortedWith(compareBy({ it.startedAt }, { it.id }))
     override suspend fun lastWithReason(reason: String) =
         rows.value.filter { it.reason == reason }.maxWithOrNull(compareBy({ it.startedAt }, { it.id }))
     override suspend fun countSince(reason: String, since: Long) = rows.value.count { it.reason == reason && it.startedAt >= since }

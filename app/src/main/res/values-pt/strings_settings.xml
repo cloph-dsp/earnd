@@ -90,6 +90,7 @@
     <string name="settings_bank_reset_daily">Diária</string>
     <string name="settings_bank_reset_weekly">Semanal</string>
     <string name="settings_bank_reset_rolling">Contínua</string>
+    <string name="settings_flip_debt_blocked">Ainda não dá para mudar para diária: restam %1$d min de dívida</string>
     <string name="settings_bank_expire_after">Os minutos expiram após: %1$d h</string>
     <string name="settings_bank_expire_label">Os minutos expiram após</string>
     <string name="settings_bank_rolling_helper">Cada entrada ganha expira após este tempo. O gasto usa primeiro os minutos mais antigos.</string>

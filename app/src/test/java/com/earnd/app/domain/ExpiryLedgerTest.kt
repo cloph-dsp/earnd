@@ -102,6 +102,23 @@ class ExpiryLedgerTest {
         assertEquals(emptyMap<Long, Int>(), ExpiryLedger.undo(listOf(lot(1, 0, 5, src = 7)), h, OwnerKind.HABIT, 7, 0).remaining)
     }
 
+    @Test fun undoReportsReserveTaken() {
+        // F5: the deficit (10 net - 4 unspent) lands on the reserve lot (expiry Long.MAX_VALUE).
+        val lots = listOf(lot(1, 0, 4, src = 7), Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8))
+        val c = ExpiryLedger.undo(lots, 2 * h, OwnerKind.HABIT, 7, 10)
+        assertEquals(mapOf(1L to 0, 9L to 2), c.remaining)
+        assertEquals(6, c.reserveTaken)
+        assertEquals(0, c.uncovered)
+    }
+
+    @Test fun undoReportsNoReserveTakenWhenEarnLotsCoverDeficit() {
+        // Opposite branch: an ordinary lot covers the deficit, the reserve is never touched.
+        val lots = listOf(lot(1, 0, 4, src = 7), lot(2, 1, 8, src = 8), Lot(9, Long.MAX_VALUE, Long.MAX_VALUE, 8))
+        val c = ExpiryLedger.undo(lots, 2 * h, OwnerKind.HABIT, 7, 10)
+        assertEquals(mapOf(1L to 0, 2L to 2), c.remaining)
+        assertEquals(0, c.reserveTaken)
+    }
+
     @Test fun refundExpiry() {
         assertEquals(10L, ExpiryLedger.refundExpiry(10, 5))
         assertNull(ExpiryLedger.refundExpiry(10, 10))

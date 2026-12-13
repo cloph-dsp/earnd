@@ -45,6 +45,7 @@ import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.AlarmConfigEntity
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.domain.FlipResult
 import com.earnd.app.domain.minuteOfDay
 import com.earnd.app.remote.RemoteSettings
 import com.earnd.app.ui.alarms.AlarmConfigEditor
@@ -135,7 +136,14 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         } else {
             launchUi(snackbar, somethingFailed) {
                 val cur = sl.settings.current()
-                if (SettingsChanges.isWeakening(cur, transform(cur))) gate { weaken(transform) } else sl.settings.update(transform)
+                val target = transform(cur)
+                // F1(a): rolling -> daily is refused while debt would survive the flip dormant;
+                // the check must precede the settings commit (the period listener runs after it).
+                val refused = if (cur.resetPeriod == ResetPeriod.ROLLING && target.resetPeriod == ResetPeriod.DAILY)
+                    sl.timeBank.flipCheck(ResetPeriod.DAILY) as? FlipResult.RefusedResidualDebt else null
+                if (refused != null) {
+                    snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes))
+                } else if (SettingsChanges.isWeakening(cur, target)) gate { weaken(transform) } else sl.settings.update(transform)
             }
         }
     }
