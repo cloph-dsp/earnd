@@ -129,9 +129,9 @@ class FocusManagerTest {
     private val tasks = object : TaskService(taskDao, bank, settings, clock, ChangeBus()) {
         val focusEarnCalls = mutableListOf<Pair<Long, Int>>()
         val completeCalls = mutableListOf<Long>()
-        override suspend fun focusEarn(taskId: Long, reward: Int): Long {
+        override suspend fun focusEarn(taskId: Long, reward: Int): Int {
             focusEarnCalls += taskId to reward
-            return 0L
+            return 0
         }
         override suspend fun complete(taskId: Long, creditBank: Boolean): TaskEntity? {
             completeCalls += taskId

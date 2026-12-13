@@ -129,10 +129,10 @@ class FocusManager(
             val t = taskDao.get(s.taskId)
             val reward = s.rewardMinutes ?: t?.rewardMinutes?.coerceAtLeast(0) ?: 0
             val name = t?.title ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
-            val done = runCatching { tasks.focusEarn(s.taskId, reward) }.isSuccess
-            if (done) ctx?.let { FocusNotifier.showDone(it, name, minutes, reward.takeIf { r -> r > 0 }, 0) }
+            val paid = runCatching { tasks.focusEarn(s.taskId, reward) }.getOrNull()
+            if (paid != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, paid.takeIf { p -> p > 0 }, 0) }
             else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
-            done
+            paid != null
         } else {
             val h = habitDao.get(s.habitId)
             val name = h?.name ?: ctx?.getString(R.string.focus_fallback_name) ?: ""

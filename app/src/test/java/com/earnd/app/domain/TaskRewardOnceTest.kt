@@ -1,0 +1,90 @@
+package com.earnd.app.domain
+
+import com.earnd.app.FakeClock
+import com.earnd.app.FakeLedgerDao
+import com.earnd.app.FakeSessionDao
+import com.earnd.app.FakeSettingDao
+import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.TaskDao
+import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.TaskEntity
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.time.LocalDateTime
+
+/** A task's reward is paid once in total, whether focus sessions or the completion tick pay it. */
+class TaskRewardOnceTest {
+    private class InMemoryTaskDao : TaskDao {
+        val rows = mutableListOf<TaskEntity>()
+        private var nextId = 1L
+
+        override fun observeOpen() = flowOf(rows.filter { it.completedAt == null })
+        override fun observeCompleted(limit: Int) = flowOf(rows.filter { it.completedAt != null }.take(limit))
+        override fun observeSubtasks(parentId: Long) = flowOf(rows.filter { it.parentId == parentId })
+        override suspend fun subtasks(parentId: Long) = rows.filter { it.parentId == parentId }
+        override suspend fun get(id: Long) = rows.firstOrNull { it.id == id }
+        override suspend fun open() = rows.filter { it.parentId == null && it.completedAt == null }
+        override suspend fun openRecurringDueBefore(epochDay: Long) = emptyList<TaskEntity>()
+        override suspend fun nextOpenInSeries(seriesId: Long, afterDay: Long): TaskEntity? = null
+        override suspend fun upsert(t: TaskEntity): Long {
+            if (t.id == 0L) {
+                val n = t.copy(id = nextId++)
+                rows += n
+                return n.id
+            }
+            rows.replaceAll { if (it.id == t.id) t else it }
+            return t.id
+        }
+        override suspend fun deleteById(id: Long) { rows.removeAll { it.id == id } }
+    }
+
+    private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+    private val tasks = InMemoryTaskDao()
+    private val ledger = FakeLedgerDao()
+    private val settings = SettingsRepository(FakeSettingDao(), clock)
+    private val tx = MutexTransactor()
+    private val bank = TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus(), tx)
+    private val service = TaskService(tasks, bank, settings, clock, ChangeBus(), tx)
+
+    private suspend fun task(reward: Int = 30): Long =
+        tasks.upsert(TaskEntity(title = "Write", rewardMinutes = reward, createdAt = clock.now()))
+
+    private suspend fun netFor(id: Long) = bank.netFor(OwnerKind.TASK, id)
+
+    @Test fun focusPartPaysOnlyTheRestOnComplete() = runTest {
+        val id = task()
+
+        assertEquals(10, service.focusEarn(id, 10))
+        assertEquals(10, netFor(id))
+
+        service.complete(id)
+        assertEquals(30, netFor(id))
+        assertEquals(30, ledger.rows.value.filter { it.kind == LedgerKind.EARN_TASK }.sumOf { it.minutes })
+    }
+
+    @Test fun completeFirstLeavesNothingForFocusEarn() = runTest {
+        val id = task()
+        service.complete(id)
+        assertEquals(30, netFor(id))
+        val entries = ledger.rows.value.size
+
+        assertEquals(0, service.focusEarn(id, 30))
+        assertEquals(entries, ledger.rows.value.size)
+        assertEquals(30, netFor(id))
+    }
+
+    @Test fun uncompleteReversesSoCompletePaysInFullAgain() = runTest {
+        val id = task()
+        service.complete(id)
+        assertEquals(30, netFor(id))
+
+        service.uncomplete(id)
+        assertEquals(0, netFor(id))
+
+        service.complete(id)
+        assertEquals(30, netFor(id))
+    }
+}
