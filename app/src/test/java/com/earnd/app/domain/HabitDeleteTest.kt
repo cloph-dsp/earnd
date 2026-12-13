@@ -112,6 +112,21 @@ class HabitDeleteTest {
         assertEquals(emptyList<String>(), deleted)
     }
 
+    @Test fun deleteContinuesWhenDeleterThrowsOnFirstPhoto() = runTest {
+        val id = habitWithPhotos("a.jpg", "b.jpg")
+        val calls = mutableListOf<String>()
+        val throwing = HabitService(habits, checkIns, bank, clock, ChangeBus(), settings,
+            photoDeleter = { name ->
+                calls += name
+                if (name == "a.jpg") throw RuntimeException("boom")
+            })
+
+        throwing.delete(id)
+
+        assertEquals(listOf("a.jpg", "b.jpg"), calls)
+        assertTrue(habits.rows.none { it.id == id })
+    }
+
     @Test fun deleteUnknownHabitCallsNoDeleter() = runTest {
         habitWithPhotos("a.jpg")
 

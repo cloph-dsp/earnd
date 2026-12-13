@@ -449,7 +449,7 @@ open class HabitService(
         val photos = checkIns.photoPathsOf(habitId)
         habits.delete(h)                 // FK cascade takes the rows (CheckInEntity.kt:11-14)
         bus.emit(ChangeKind.HABITS)
-        photos.forEach { photoDeleter?.invoke(it) }
+        photos.forEach { runCatching { photoDeleter?.invoke(it) } }
     }
 
     private companion object {
