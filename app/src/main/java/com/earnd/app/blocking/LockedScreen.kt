@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import com.earnd.app.ui.theme.DrainRuler
 import com.earnd.app.ui.theme.DrainScale
@@ -117,11 +119,11 @@ fun LockedScreen(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (confirm) GateHeader(target, gate!!, ui.balanceMinutes, if (ui.hardMode) 0 else ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode, ui.allDoneUnlock)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium)
@@ -132,12 +134,13 @@ fun LockedScreen(
             }
             if (bedtime) {
                 // A zero grace window has nothing to offer: "0 min to wrap up" must never render.
-                if (ui.graceMin > 0) {
+                if (ui.graceMin > 0 && !ui.graceUsed && message != RefuseReason.GRACE_USED) {
                     FilledTonalButton(onGrace, Modifier.fillMaxWidth()) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
             } else {
-                if (ui.hardMode && !confirm) Text(stringResource(R.string.blocking_hard_mode_note),
+                if (ui.hardMode && !confirm) Text(stringResource(
+                    if (ui.allDoneUnlock) R.string.blocking_hard_mode_note else R.string.blocking_hard_mode_note_no_unlock),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // The gate itself is the one way out until the day starts (credit is refused), so it
                 // sits above the earn row rather than below it.
@@ -151,7 +154,11 @@ fun LockedScreen(
                     is EarnItem.Task -> EarnRow(e.title,
                         if (e.overdue) stringResource(R.string.blocking_task_overdue) else
                             stringResource(R.string.blocking_task_today), e.minutes, photo = false) { onTask(e) }
-                    null -> Text(stringResource(R.string.blocking_nothing_to_earn),
+                    null -> Text(stringResource(when {
+                        ui.hardMode && ui.allDoneUnlock -> R.string.blocking_hard_mode_done_closed
+                        ui.hardMode -> R.string.blocking_hard_mode_done_locked
+                        else -> R.string.blocking_nothing_to_earn
+                    }),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -179,7 +186,8 @@ fun LockedScreen(
                     // Insufficient with an earnable item: the earn row above is the only large action,
                     // so one line says what it buys (hard mode opens by finishing habits, not minutes).
                     else -> if (earn != null && !ui.hardMode) Text(
-                        stringResource(R.string.blocking_earn_hint, need),
+                        if (earn.minutes == 0) stringResource(R.string.blocking_earn_hint_done)
+                        else stringResource(R.string.blocking_earn_hint, shortfall),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -196,7 +204,7 @@ fun LockedScreen(
                     Text(stringResource(R.string.blocking_using_reserve, fromReserve),
                         style = MaterialTheme.typography.bodySmall, color = Earnd.palette.amber)
                 }
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(12.dp))
             }
             if (!confirm) {
                 TextButton(onHome, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -217,7 +225,7 @@ private fun habitDetail(item: EarnItem.Habit): String =
     item.day.habit.reminderMessage?.takeIf { it.isNotBlank() } ?: progress(item)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false, allDoneUnlock: Boolean = false) {
     val p = Earnd.palette
     Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
         Row(
@@ -240,7 +248,9 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
             when {
                 cause == BlockCause.BEDTIME -> stringResource(R.string.blocking_bedtime_headline)
                 // Hard mode opens by finishing habits, not by minutes: a need headline would promise an exchange that is refused.
-                hardMode -> stringResource(R.string.blocking_hard_mode_headline, target)
+                // With the all-done unlock off, finishing habits opens nothing: say so instead of promising the exchange.
+                hardMode && allDoneUnlock -> stringResource(R.string.blocking_hard_mode_headline, target)
+                hardMode -> stringResource(R.string.blocking_hard_mode_headline_locked, target)
                 enough -> stringResource(R.string.blocking_have_headline, balance)
                 // With the gate due, the block is not a minute count: it is a day that has not begun.
                 wakePending -> stringResource(R.string.blocking_wake_headline)

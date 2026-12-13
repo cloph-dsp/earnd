@@ -3,11 +3,14 @@ package com.earnd.app.blocking
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.earnd.app.ServiceLocator
+import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.domain.BlockCause
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.data.entity.RewardMode
+import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.domain.SpendResult
 import com.earnd.app.domain.TaskBucket
+import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
 import com.earnd.app.ui.habits.HabitRules
@@ -39,6 +42,10 @@ data class LockedUi(
     val reserveMinutes: Int = 0,
     /** Bedtime grace window in minutes: the lock screen's "N min to wrap up" must not hardcode 2. */
     val graceMin: Int = 0,
+    /** The all-done unlock *setting*; hard-mode copy keys on it, not on the live window (the window opens at completion). */
+    val allDoneUnlock: Boolean = false,
+    /** Tonight's bedtime grace already taken since this window opened. */
+    val graceUsed: Boolean = false,
     val items: List<EarnItem> = emptyList(),
     /** Lock-screen shows today (NO_BALANCE/BEDTIME only); information only, charges nothing. */
     val attemptsToday: Int = 0,
@@ -65,6 +72,7 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     private val bank = ServiceLocator.timeBank
     private val habits = ServiceLocator.habitService
     private val tasks = ServiceLocator.taskService
+    private val sessions: SessionDao = ServiceLocator.db.sessionDao()
 
     private var cause = initialCause
     private var counted = false
@@ -113,10 +121,13 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
         val clock = ServiceLocator.clock
         val today = clock.today().toEpochDay()
         val pending = s.wakeGate && !s.onVacation(today) && !s.onOffDay(today) && !WakeDay.started(s, clock)
+        val bedStart = TimeBank.bedtimeWindow(s)?.startOf(clock.now(), clock.zone())
+        val graceUsed = bedStart != null &&
+            (sessions.lastWithReason(SessionReason.BEDTIME_GRACE)?.startedAt ?: Long.MIN_VALUE) >= bedStart
         LockedUi(
             balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
-            graceMin = s.bedtimeGraceMin,
+            graceMin = s.bedtimeGraceMin, allDoneUnlock = s.allDoneUnlock, graceUsed = graceUsed,
             attemptsToday = tries,
         )
     }
@@ -127,15 +138,25 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     }
 
     fun checkIn(habitId: Long) = viewModelScope.launch {
+        clearMessage()
         habits.checkIn(habitId)
         tryAllDone()
     }
 
-    fun completeTask(taskId: Long) = viewModelScope.launch { tasks.complete(taskId) }
+    fun completeTask(taskId: Long) = viewModelScope.launch {
+        clearMessage()
+        tasks.complete(taskId)
+    }
 
-    fun startSession(minutes: Int) = viewModelScope.launch { handle(bank.open(minutes)) }
+    fun startSession(minutes: Int) = viewModelScope.launch {
+        clearMessage()
+        handle(bank.open(minutes))
+    }
 
-    fun startGrace() = viewModelScope.launch { handle(bank.startBedtimeGrace()) }
+    fun startGrace() = viewModelScope.launch {
+        clearMessage()
+        handle(bank.startBedtimeGrace())
+    }
 
     fun clearMessage() { _message.value = null }
 
