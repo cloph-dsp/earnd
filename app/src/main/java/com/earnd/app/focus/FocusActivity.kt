@@ -61,7 +61,6 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.FocusSessionEntity
 import com.earnd.app.data.entity.FocusState
-import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.domain.clampReward
@@ -175,8 +174,7 @@ private fun FocusScreen(
     LaunchedEffect(s.taskId, s.habitId, s.startedAt, now / 60_000L) {
         if (s.taskId != null) {
             taskReward = ServiceLocator.db.taskDao().get(s.taskId)?.rewardMinutes
-            // shortcut: netFor is period-scoped today; switch to netAllForTask when L4 lands it.
-            taskNet = ServiceLocator.timeBank.netFor(OwnerKind.TASK, s.taskId)
+            taskNet = ServiceLocator.timeBank.netAllForTask(s.taskId)
         } else {
             settings = ServiceLocator.settings.current()
             allDays = ServiceLocator.habitService.daySummary(clock.today())
