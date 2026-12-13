@@ -84,8 +84,10 @@ class BackupStore(private val db: EarndDatabase) {
                 data.tables[t]?.forEach { r -> sql.insert(t, SQLiteDatabase.CONFLICT_ABORT, values(r)) }
             }
         }
-        if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false)
-        ServiceLocator.photoStore.sweep(restoredPhotoNames())
+        runCatching { if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false) }
+            .onFailure { android.util.Log.e("Earnd", "Restore: remote strip failed", it) }
+        runCatching { ServiceLocator.photoStore.sweep(restoredPhotoNames()) }
+            .onFailure { android.util.Log.e("Earnd", "Restore: photo sweep failed", it) }
         announce()
     }
 
@@ -107,6 +109,7 @@ class BackupStore(private val db: EarndDatabase) {
     }
 
     private suspend fun announce() {
+        ServiceLocator.meterEngine.invalidateCarry()
         ChangeKind.entries.forEach { ServiceLocator.changeBus.emit(it) }
         runCatching { com.earnd.app.alarms.AlarmsModule.planner.rearmAll() }
     }

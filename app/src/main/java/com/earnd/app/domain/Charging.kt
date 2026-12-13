@@ -173,6 +173,9 @@ class MeterEngine(
     suspend fun stop(now: Long = elapsedNow()): Int = mutex.withLock {
         advanceLocked(now, true).also { active = null; lastAt = now; rawPending = 0L }
     }
+
+    /** Forgets the cached carry (e.g. after a restore rewrote the persisted value); next advance/switchTo reloads it. */
+    suspend fun invalidateCarry() = mutex.withLock { carry = null }
 }
 
 /**

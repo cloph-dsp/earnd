@@ -139,6 +139,24 @@ class MeteringTest {
         assertEquals(1, fresh.advance(clock.now()))
     }
 
+    @Test fun invalidateCarryDropsStaleCacheSoRestoredCarryReloads() = runTest {
+        earn(10, 1)
+        assertEquals(0, use(100, 30)) // 30 s accrued, no debit yet
+        assertEquals(30_000L * 100, carry)
+        carry = 0 // simulated restore rewrites the persisted carry
+        // Control: without invalidate the stale cache debits a minute.
+        assertEquals(1, use(100, 30))
+        assertEquals(9, bank.balance().minutes)
+
+        assertEquals(0, use(100, 30)) // accrue another 30 s
+        carry = 0 // simulated restore again
+        engine.invalidateCarry()
+        assertEquals(0, use(100, 30)) // reloads 0, so still no debit
+        assertEquals(9, bank.balance().minutes)
+        assertEquals(30_000L * 100, engine.carryNow())
+        assertEquals(30_000L * 100, carry)
+    }
+
     @Test fun screenOffChargesNothing() = runTest {
         earn(10, 1)
         engine.switchTo(act(100), clock.now())
