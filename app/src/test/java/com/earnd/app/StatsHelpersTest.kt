@@ -17,10 +17,12 @@ import com.earnd.app.ui.stats.earnedHeadline
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
 import com.earnd.app.ui.stats.habitPaidLines
+import com.earnd.app.ui.stats.headlineSpFor
 import com.earnd.app.ui.stats.paidByWeek
 import com.earnd.app.ui.stats.paidTop
 import com.earnd.app.ui.stats.perSourceNets
 import com.earnd.app.ui.stats.shareWeekText
+import com.earnd.app.ui.stats.showWeekBarsDiverge
 import com.earnd.app.ui.stats.showWeekEmpty
 import com.earnd.app.ui.stats.showWeekNetsZero
 import com.earnd.app.ui.stats.spentByDay
@@ -192,6 +194,24 @@ class StatsHelpersTest {
         assertEquals(30, paidByWeek(rows.filter { it.kind != LedgerKind.UNDO }, days, ::dayOf).tasks)
     }
 
+    @Test fun paidByWeekFloorsTaskAndLumpUndoPerSource() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        // In-window UNDO of a pre-window completion (src1) floors src1 alone: it must not
+        // erase src2's in-window earn. The old global floor read 10 here.
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_TASK, 20, sourceKind = OwnerKind.TASK, sourceId = 1),
+            row(monday, LedgerKind.UNDO, -20, sourceKind = OwnerKind.TASK, sourceId = 1),
+            row(monday, LedgerKind.EARN_TASK, 30, sourceKind = OwnerKind.TASK, sourceId = 2),
+        )
+        assertEquals(30, paidByWeek(rows, days, ::dayOf).tasks)
+        // Same per pseudo-source for the lump: an undo on day -6 must not erase day -7.
+        val lumpRows = listOf(
+            row(monday, LedgerKind.UNDO, -20, sourceKind = OwnerKind.HABIT, sourceId = -6),
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = -7),
+        )
+        assertEquals(30, paidByWeek(lumpRows, days, ::dayOf).lump)
+    }
+
     @Test fun paidByWeekNetsAllDoneLump() {
         val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
         val tuesday = at(LocalDateTime.of(2026, 1, 6, 9, 0))
@@ -360,6 +380,39 @@ class StatsHelpersTest {
         // Borrowed-only: no bars and nothing earned, but the owed row below explains it.
         assertFalse(showWeekEmpty(0, 0, 30, empty, empty))
         assertFalse(showWeekNetsZero(0, 0, 30, empty, empty))
+    }
+
+    @Test fun headlineSpForShrinksWithGlyphCount() {
+        assertEquals(20, headlineSpFor(""))
+        assertEquals(20, headlineSpFor("5 min"))
+        assertEquals(18, headlineSpFor("16 h 40 min")) // 11 glyphs: 158dp column at fs1.3
+        assertEquals(16, headlineSpFor("166 h 40 min")) // 12 glyphs
+        assertEquals(12, headlineSpFor("12345678901234567890")) // 20 chars, floored at 12sp
+    }
+
+    @Test fun showWeekBarsDivergeTrueOnCrossDayNet() {
+        // Mon spend 60 / Tue refund 59: the window headline nets to 1, the floored bars sum to 60.
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -60),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 59),
+        )
+        val spent = spentNet(rows, days, ::dayOf)
+        assertEquals(1, spent)
+        assertEquals(60, spentByDay(rows, days, ::dayOf).values.sum())
+        assertTrue(showWeekBarsDiverge(0, spent, earnedByDay(rows, days, ::dayOf), spentByDay(rows, days, ::dayOf)))
+    }
+
+    @Test fun showWeekBarsDivergeFalseWhenBarsMatchHeadline() {
+        val earnedMap = days.associate { it.toEpochDay() to if (it == weekStart) 30 else 0 }
+        val spentMap = days.associate { it.toEpochDay() to if (it == weekStart.plusDays(1)) 40 else 0 }
+        assertFalse(showWeekBarsDiverge(30, 40, earnedMap, spentMap))
+    }
+
+    @Test fun showWeekBarsDivergeFalseBelowTwoMinutes() {
+        val earnedMap = days.associate { it.toEpochDay() to if (it == weekStart) 29 else 0 }
+        val empty = days.associate { it.toEpochDay() to 0 }
+        // A 1-minute gap is floor noise, not a divergence worth a line of copy.
+        assertFalse(showWeekBarsDiverge(30, 0, earnedMap, empty))
     }
 
     @Test fun barNumeralsShrinkWithTheirLength() {

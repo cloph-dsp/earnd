@@ -55,6 +55,7 @@
     <string name="stats_this_week">Last 7 days</string>
     <string name="stats_week_empty">No minutes earned or spent this week yet.</string>
     <string name="stats_week_nets_zero">Earned and spent cancel out this week — undo/refunds net the week to zero, but daily bars are floored at zero.</string>
+    <string name="stats_week_bars_floor">Daily bars are floored at zero, so they may not add up to the weekly totals.</string>
     <string name="stats_earned">earned</string>
     <string name="stats_spent">spent</string>
     <string name="stats_check_ins">check-ins</string>
@@ -65,11 +66,11 @@
     <string name="stats_paid_tasks">Tasks</string>
     <string name="stats_paid_comeback">Comeback</string>
     <string name="stats_paid_alldone">All-done days</string>
-    <string name="stats_paid_borrowed">Borrowed (advance · owed)</string>
+    <string name="stats_paid_borrowed">Borrowed this week</string>
     <string name="stats_paid_other">Other habits</string>
     <string name="stats_paid_deleted">Habits deleted after earning</string>
-    <string name="stats_paid_min">%1$d min</string>
-    <string name="stats_expired_unused">%1$d min expired unused this week</string>
+    <string name="stats_paid_min">%1$s min</string>
+    <string name="stats_expired_unused">%1$s min expired unused this week</string>
     <plurals name="stats_exceptions_unlocks">
         <item quantity="one">%d all-done unlock</item>
         <item quantity="other">%d all-done unlocks</item>
@@ -90,11 +91,11 @@
     <string name="stats_regularity_line">Median %1$s · usually within %2$d min (last 14 days, %3$d days)</string>
     <string name="stats_row_check_ins">Check-ins</string>
     <string name="stats_row_tasks">Tasks</string>
-    <string name="stats_row_answered">Answered</string>
+    <string name="stats_row_answered">Answered %</string>
     <string name="stats_regularity_line_exact">Median %1$s (last 14 days, %2$d days)</string>
     <string name="stats_screen_time_row">Metered time</string>
-    <string name="stats_day_desc">%1$s: earned %2$d min, spent %3$d min</string>
-    <string name="stats_day_desc_today">%1$s (today): earned %2$d min, spent %3$d min</string>
+    <string name="stats_day_desc">%1$s: earned %2$s min, spent %3$s min</string>
+    <string name="stats_day_desc_today">%1$s (today): earned %2$s min, spent %3$s min</string>
     <string name="stats_screen_time_today">Screen time today</string>
     <string name="stats_usage_access_explain">Allow usage access to see which apps took your time today. It is read on this phone only.</string>
     <string name="stats_allow_usage_access">Allow usage access</string>
@@ -102,6 +103,7 @@
     <string name="stats_by_hour">By hour</string>
     <string name="stats_hour_empty">No screen time recorded by hour yet.</string>
     <string name="stats_by_hour_desc">By hour: most screen time at %1$s (%2$s); %3$s in total.</string>
+    <string name="stats_by_hour_desc_total">By hour: %1$s in total.</string>
     <string name="stats_more_apps">%1$d more apps</string>
 
     <!-- Apps and sites -->

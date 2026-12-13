@@ -30,6 +30,14 @@ class UsageMathTest {
         assertEquals(20 * m, s.perApp.toMap()["b"])
     }
 
+    @Test fun displayedMinutesSumsWhatTheRowsShow() {
+        // 8 apps at 119s display as 1 min each; the tail (2×119s) is summed in ms first, then
+        // floored once: 3 min. The rows therefore show 11 min, where a total-ms floor reads 19.
+        val perApp = (1..10).map { "app$it" to 119_000L }
+        assertEquals(19, (perApp.sumOf { it.second } / 60_000).toInt()) // the old headline
+        assertEquals(11, UsageMath.displayedMinutes(perApp))
+    }
+
     @Test fun excludedAndBeforeDayStartAreClipped() {
         val ev = listOf(UsageEvent("x", -10 * m, true), UsageEvent("x", 5 * m, false), UsageEvent("off", 6 * m, true))
         val s = UsageMath.summarize(ev, 0, h, exclude = setOf("off"))

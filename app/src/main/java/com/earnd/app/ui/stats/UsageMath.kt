@@ -54,4 +54,16 @@ object UsageMath {
         close(now)
         return UsageSummary(perApp.entries.sortedByDescending { it.value }.map { it.key to it.value }, perHour)
     }
+
+    /**
+     * Minutes exactly as the rows beside it show them: the top [topN] apps floored one by one,
+     * the tail floored once on its summed milliseconds. A total-ms floor would disagree with
+     * its own rows, so the headline reads this instead.
+     */
+    fun displayedMinutes(perApp: List<Pair<String, Long>>, topN: Int = 8): Int {
+        val n = topN.coerceAtLeast(0)
+        val top = perApp.take(n).sumOf { (it.second / 60_000).toInt() }
+        val tail = (perApp.drop(n).sumOf { it.second } / 60_000).toInt()
+        return top + tail
+    }
 }

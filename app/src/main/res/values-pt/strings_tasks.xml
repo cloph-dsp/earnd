@@ -55,6 +55,7 @@
     <string name="stats_this_week">Últimos 7 dias</string>
     <string name="stats_week_empty">Ainda não foram ganhos nem gastos minutos esta semana.</string>
     <string name="stats_week_nets_zero">Ganhos e gastos anulam-se esta semana — desfazer/devoluções levam a semana a zero, mas as barras diárias têm mínimo de zero.</string>
+    <string name="stats_week_bars_floor">As barras diárias têm mínimo de zero, por isso podem não somar os totais da semana.</string>
     <string name="stats_earned">ganho</string>
     <string name="stats_spent">gasto</string>
     <string name="stats_check_ins">registos</string>
@@ -65,11 +66,11 @@
     <string name="stats_paid_tasks">Tarefas</string>
     <string name="stats_paid_comeback">Regresso</string>
     <string name="stats_paid_alldone">Dias completos</string>
-    <string name="stats_paid_borrowed">Emprestado (adiantamento · devido)</string>
+    <string name="stats_paid_borrowed">Emprestado esta semana</string>
     <string name="stats_paid_other">Outros hábitos</string>
     <string name="stats_paid_deleted">Hábitos apagados após ter ganho</string>
-    <string name="stats_paid_min">%1$d min</string>
-    <string name="stats_expired_unused">%1$d min expiraram sem uso esta semana</string>
+    <string name="stats_paid_min">%1$s min</string>
+    <string name="stats_expired_unused">%1$s min expiraram sem uso esta semana</string>
     <plurals name="stats_exceptions_unlocks">
         <item quantity="one">%d desbloqueio por tudo feito</item>
         <item quantity="other">%d desbloqueios por tudo feito</item>
@@ -90,11 +91,11 @@
     <string name="stats_regularity_line">Mediana às %1$s · normalmente dentro de %2$d min (últimos 14 dias, %3$d dias)</string>
     <string name="stats_row_check_ins">Registos</string>
     <string name="stats_row_tasks">Tarefas</string>
-    <string name="stats_row_answered">Respostas</string>
+    <string name="stats_row_answered">Respostas %</string>
     <string name="stats_regularity_line_exact">Mediana às %1$s (últimos 14 dias, %2$d dias)</string>
     <string name="stats_screen_time_row">Tempo medido</string>
-    <string name="stats_day_desc">%1$s: ganho %2$d min, gasto %3$d min</string>
-    <string name="stats_day_desc_today">%1$s (hoje): ganho %2$d min, gasto %3$d min</string>
+    <string name="stats_day_desc">%1$s: ganho %2$s min, gasto %3$s min</string>
+    <string name="stats_day_desc_today">%1$s (hoje): ganho %2$s min, gasto %3$s min</string>
     <string name="stats_screen_time_today">Tempo de ecrã hoje</string>
     <string name="stats_usage_access_explain">É necessário permitir o acesso ao uso para ver que apps ocuparam o tempo hoje. Os dados são lidos apenas neste telemóvel.</string>
     <string name="stats_allow_usage_access">Permitir acesso ao uso</string>
@@ -102,6 +103,7 @@
     <string name="stats_by_hour">Por hora</string>
     <string name="stats_hour_empty">Ainda não há tempo de ecrã registado por hora.</string>
     <string name="stats_by_hour_desc">Por hora: mais tempo de ecrã às %1$s (%2$s); %3$s no total.</string>
+    <string name="stats_by_hour_desc_total">Por hora: %1$s no total.</string>
     <string name="stats_more_apps">mais %1$d apps</string>
 
     <!-- Apps and sites -->

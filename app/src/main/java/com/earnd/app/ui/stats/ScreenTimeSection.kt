@@ -3,6 +3,7 @@ package com.earnd.app.ui.stats
 import com.earnd.app.R
 import androidx.compose.ui.res.stringResource
 import android.content.Intent
+import android.util.Log
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.repeatOnLifecycle
 import com.earnd.app.ServiceLocator
@@ -58,12 +60,13 @@ fun ScreenTimeSection() {
         if (granted) {
             val sl = ServiceLocator
             val now = sl.clock.now()
-            summary = UsageReport.today(context, sl.clock.startOfDay(sl.clock.today()), now)
+            summary = runCatching { UsageReport.today(context, sl.clock.startOfDay(sl.clock.today()), now) }
+                .getOrElse { Log.e("Earnd", "screen time failed", it); null }
         }
     }
 
     if (!granted) {
-        SectionTitle(stringResource(R.string.stats_screen_time_today))
+        SectionTitle(stringResource(R.string.stats_screen_time_today), Modifier.semantics { heading() })
         Text(
             stringResource(R.string.stats_usage_access_explain),
             style = MaterialTheme.typography.bodyMedium,
@@ -74,15 +77,15 @@ fun ScreenTimeSection() {
         return
     }
     val s = summary ?: return
-    SectionTitle(stringResource(R.string.stats_screen_time_today))
-    Text(stringResource(R.string.stats_on_screen_so_far, formatMinutes((s.totalMs / 60_000).toInt())), style = MaterialTheme.typography.bodyMedium)
+    SectionTitle(stringResource(R.string.stats_screen_time_today), Modifier.semantics { heading() })
+    Text(stringResource(R.string.stats_on_screen_so_far, formatMinutes(UsageMath.displayedMinutes(s.perApp))), style = MaterialTheme.typography.bodyMedium)
     // Nothing recorded yet: the per-app list and the hour chart would be an empty frame under a heading.
     if (s.totalMs <= 0) return
     val top = s.perApp.take(TOP_APPS)
     val max = (top.firstOrNull()?.second ?: 1L).coerceAtLeast(1L)
     val p = com.earnd.app.ui.theme.Earnd.palette
     top.forEach { (pkg, ms) ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(UsageReport.label(context, pkg), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 com.earnd.app.ui.theme.Num(formatMinutes((ms / 60_000).toInt()))
@@ -95,17 +98,15 @@ fun ScreenTimeSection() {
     }
     val tail = s.perApp.drop(TOP_APPS)
     if (tail.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.stats_more_apps, tail.size), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             com.earnd.app.ui.theme.Num(formatMinutes((tail.sumOf { it.second } / 60_000).toInt()))
         }
     }
     Text(stringResource(R.string.stats_by_hour), style = MaterialTheme.typography.labelSmall, color = p.secondary, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
-    if (s.perHour.all { it == 0L }) {
-        Text(stringResource(R.string.stats_hour_empty), style = MaterialTheme.typography.bodySmall, color = p.muted)
-    } else {
-        HourBars(s.perHour)
-    }
+    // Dead hour-empty branch removed: UsageMath adds the same chunks to perApp and perHour,
+    // and this caller only reaches here with totalMs > 0, so perHour cannot be all zero.
+    HourBars(s.perHour)
 }
 
 @Composable
@@ -113,12 +114,17 @@ private fun HourBars(perHour: LongArray) {
     val peak = perHour.maxOrNull() ?: 0L
     val max = peak.coerceAtLeast(1L)
     val peakHour = perHour.indexOfFirst { it == peak }.coerceAtLeast(0)
-    val summary = stringResource(
-        R.string.stats_by_hour_desc,
-        "%02d:00".format(peakHour),
-        formatMinutes((peak / 60_000).toInt()),
-        formatMinutes((perHour.sum() / 60_000).toInt()),
-    )
+    val summary = if (peak < 60_000L) {
+        // A sub-minute peak would floor to "0 min" beside a clock time; announce the total only.
+        stringResource(R.string.stats_by_hour_desc_total, formatMinutes((perHour.sum() / 60_000).toInt()))
+    } else {
+        stringResource(
+            R.string.stats_by_hour_desc,
+            "%02d:00".format(peakHour),
+            formatMinutes((peak / 60_000).toInt()),
+            formatMinutes((perHour.sum() / 60_000).toInt()),
+        )
+    }
     Column(Modifier.semantics(mergeDescendants = true) { contentDescription = summary }) {
         Row(Modifier.fillMaxWidth().height(100.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
             perHour.forEach { v ->

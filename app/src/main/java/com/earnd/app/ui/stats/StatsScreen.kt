@@ -1,6 +1,7 @@
 package com.earnd.app.ui.stats
 
 import android.content.Intent
+import android.util.Log
 import com.earnd.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -20,7 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -30,10 +31,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,6 +65,7 @@ import com.earnd.app.ui.theme.NumberStyle
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.abs
 
 private const val DAYS = 7
 
@@ -77,15 +82,15 @@ internal fun shareWeekText(
     checkIns: Pair<String, Int>, tasks: Pair<String, Int>,
 ): String = listOf(
     selfReported,
-    "${earned.first}: ${earned.second} min",
-    "${spent.first}: ${spent.second} min",
-    "${expired.first}: ${expired.second} min",
-    "${borrowed.first}: ${borrowed.second} min",
-    "${comeback.first}: ${comeback.second} min",
-    "${allDone.first}: ${allDone.second}",
-    "${vacation.first}: ${vacation.second}",
-    "${checkIns.first}: ${checkIns.second}",
-    "${tasks.first}: ${tasks.second}",
+    "${earned.first}: ${formatCount(earned.second)} min",
+    "${spent.first}: ${formatCount(spent.second)} min",
+    "${expired.first}: ${formatCount(expired.second)} min",
+    "${borrowed.first}: ${formatCount(borrowed.second)} min",
+    "${comeback.first}: ${formatCount(comeback.second)} min",
+    "${allDone.first}: ${formatCount(allDone.second)}",
+    "${vacation.first}: ${formatCount(vacation.second)}",
+    "${checkIns.first}: ${formatCount(checkIns.second)}",
+    "${tasks.first}: ${formatCount(tasks.second)}",
 ).joinToString("\n")
 
 /**
@@ -177,20 +182,25 @@ internal fun paidByWeek(
 ): WeekPaid {
     val week = days.map { it.toEpochDay() }.toSet()
     fun inWeek(at: Long) = dayOf(at).toEpochDay() in week
+    // Tasks and the lump floor per sourceId (lump: per negative pseudo-source), like habits:
+    // an in-window UNDO of a pre-window completion floors its own source at zero and must not
+    // erase a different source's in-window earn. Null sourceId is one group, as before.
+    fun flooredBySource(sourceRows: List<LedgerEntryEntity>): Int =
+        sourceRows.groupBy { it.sourceId }.values.sumOf { it.sumOf { r -> r.minutes }.coerceAtLeast(0) }
     val nets = perSourceNets(rows, days, dayOf)
     return WeekPaid(
-        tasks = rows.filter {
+        tasks = flooredBySource(rows.filter {
             it.kind == LedgerKind.EARN_TASK || (it.kind == LedgerKind.UNDO && it.sourceKind == OwnerKind.TASK)
-        }.filter { inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
+        }.filter { inWeek(it.at) }),
         comeback = nets.sumOf { it.comebackNet }.coerceAtLeast(0),
         // Advances only: a repayment row (positive) must not shrink what credit paid for this week.
         borrowed = -rows.filter { it.kind == LedgerKind.BORROW && it.minutes < 0 && inWeek(it.at) }.sumOf { it.minutes },
         // The all-done lump sums on the day pseudo-source, negative so it never matches a check-in;
         // its UNDO reversals are the same source, so they net like the task rule above.
-        lump = rows.filter {
+        lump = flooredBySource(rows.filter {
             it.sourceKind == OwnerKind.HABIT && (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.UNDO) &&
                 (it.sourceId ?: 0L) < 0
-        }.filter { inWeek(it.at) }.sumOf { it.minutes }.coerceAtLeast(0),
+        }.filter { inWeek(it.at) }),
         habits = nets.sumOf { it.habitNet }.coerceAtLeast(0),
     )
 }
@@ -229,6 +239,19 @@ internal fun showWeekEmpty(
 ): Boolean = earned == 0 && spent == 0 && borrowed == 0 &&
     earnedByDay.values.sum() == 0 && spentByDay.values.sum() == 0
 
+/** Headline figure size: the big figure's column is 158dp at 360dp wide, and mono at
+ *  fontScale 1.3 runs ~0.78dp per sp-glyph, so size buys down with length (12sp floor)
+ *  instead of clipping an 11-glyph "16 h 40 min" at 20sp. */
+internal fun headlineSpFor(value: String): Int =
+    if (value.isEmpty()) 20 else (158f / (value.length * 0.6f * 1.3f)).toInt().coerceIn(12, 20)
+
+/** The floored daily bars diverge from the window headlines by at least 2 minutes on either
+ *  series (a 1-minute gap is floor noise): the bars then need a line saying so. */
+internal fun showWeekBarsDiverge(
+    earned: Int, spent: Int,
+    earnedByDay: Map<Long, Int>, spentByDay: Map<Long, Int>,
+): Boolean = abs(earned - earnedByDay.values.sum()) >= 2 || abs(spent - spentByDay.values.sum()) >= 2
+
 /** Bar numeral size by rendered length: the dual bar at 360dp is ~12.6dp, a lone bar
  *  ~27dp; 12sp mono at fontScale 1.3 is ~9.4dp/char, so length must buy size down. */
 internal fun barSpFor(label: String): Int = when {
@@ -258,90 +281,119 @@ fun StatsScreen() {
     val windowStartMs = remember { sl.clock.startOfDay(days.first()) }
     val tomorrowStartMs = remember { sl.clock.startOfDay(today.plusDays(1)) }
     val since = remember(settings) { statsSince(windowStartMs, settings ?: Settings()) }
-    val ledger by remember(since) { sl.db.ledgerDao().observeSince(since) }.collectAsState(initial = emptyList())
-    val completed by remember { sl.db.taskDao().observeCompleted(500) }.collectAsState(initial = emptyList())
-    val rawUses by remember { sl.db.meterUseDao().observeRawSince(windowStartMs, tomorrowStartMs) }.collectAsState(initial = emptyList())
-    val answered by produceState(emptyMap<Long, Int>(), ledger.size) {
-        value = NagHistory.rateFor(days.map { it.toEpochDay() })
+    // Null until Room emits: an empty-list initial would paint false zeros for a frame.
+    val ledger by remember(since) { sl.db.ledgerDao().observeSince(since) }.collectAsState(initial = null)
+    val completed by remember { sl.db.taskDao().observeCompleted(2000) }.collectAsState(initial = null)
+    val rawUses by remember { sl.db.meterUseDao().observeRawSince(windowStartMs, tomorrowStartMs) }.collectAsState(initial = null)
+    val answered by produceState(emptyMap<Long, Int>(), ledger?.size) {
+        value = runCatching { NagHistory.rateFor(days.map { it.toEpochDay() }) }
+            .getOrElse { Log.e("Earnd", "answered rates failed", it); emptyMap() }
     }
-    val weekCheckIns by produceState(emptyList<com.earnd.app.data.entity.CheckInEntity>(), ledger.size) {
+    val weekCheckIns by produceState<List<com.earnd.app.data.entity.CheckInEntity>?>(null, ledger?.size) {
         // Widen by the backfill horizon (1 day, TodayScreen:119) and bucket by `at` like paid.habits:
         // a yesterday-backfill has epochDay = atDay - 1, so an epochDay window alone drops it while
         // its `at` is still in-window and it reads as "deleted". Widen further if the horizon grows.
-        value = sl.db.checkInDao().between(days.first().minusDays(1).toEpochDay(), today.toEpochDay())
-            .filter { it.at >= windowStartMs && it.at < tomorrowStartMs }
+        value = runCatching {
+            sl.db.checkInDao().between(days.first().minusDays(1).toEpochDay(), today.toEpochDay())
+                .filter { it.at >= windowStartMs && it.at < tomorrowStartMs }
+        }.getOrElse { Log.e("Earnd", "week check-ins failed", it); emptyList() }
     }
-    val checkIns = checkInsByDay(weekCheckIns, days, sl.clock::localDate)
-    val habitNames by produceState(emptyMap<Long, String>(), ledger.size) {
-        value = sl.db.habitDao().all().associate { it.id to it.name }
+    val checkIns = checkInsByDay(weekCheckIns.orEmpty(), days, sl.clock::localDate)
+    val habitNames by produceState<Map<Long, String>?>(null, ledger?.size) {
+        value = runCatching { sl.db.habitDao().all().associate { it.id to it.name } }
+            .getOrElse { Log.e("Earnd", "habit names failed", it); emptyMap() }
     }
-    val allDone by produceState(0, ledger.size) {
-        value = sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first()))
+    val allDone by produceState(0, ledger?.size) {
+        value = runCatching { sl.db.sessionDao().countSince(SessionReason.ALL_DONE, sl.clock.startOfDay(days.first())) }
+            .getOrElse { Log.e("Earnd", "all-done count failed", it); 0 }
     }
-    val regularity by produceState<Regularity.Summary?>(null, ledger.size, settings?.wakeStartedAt) {
-        value = Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today)
+    val regularity by produceState<Regularity.Summary?>(null, ledger?.size, settings?.wakeStartedAt) {
+        value = runCatching { Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today) }
+            .getOrElse { Log.e("Earnd", "regularity failed", it); null }
     }
-    val earnedPerDay = earnedByDay(ledger, days, sl.clock::localDate)
-    val spentPerDay = spentByDay(ledger, days, sl.clock::localDate)
+    val earnedPerDay = earnedByDay(ledger.orEmpty(), days, sl.clock::localDate)
+    val spentPerDay = spentByDay(ledger.orEmpty(), days, sl.clock::localDate)
     val tasksByDay = days.associate { d ->
-        d.toEpochDay() to completed.count { t -> t.completedAt?.let { sl.clock.localDate(it) } == d }
+        d.toEpochDay() to completed.orEmpty().count { t -> t.completedAt?.let { sl.clock.localDate(it) } == d }
     }
     val screenByDay = days.associate { d ->
-        d.toEpochDay() to (rawUses.filter { sl.clock.localDate(it.at) == d }.sumOf { it.rawMs } / 60_000).toInt()
+        d.toEpochDay() to (rawUses.orEmpty().filter { sl.clock.localDate(it.at) == d }.sumOf { it.rawMs } / 60_000).toInt()
     }
     val p = Earnd.palette
-    val spent = spentNet(ledger, days, sl.clock::localDate)
-    val byHabit = habitPaidLines(ledger, days, sl.clock::localDate, weekCheckIns.associate { it.id to it.habitId }, habitNames)
+    val spent = spentNet(ledger.orEmpty(), days, sl.clock::localDate)
+    val byHabit = habitPaidLines(ledger.orEmpty(), days, sl.clock::localDate, weekCheckIns.orEmpty().associate { it.id to it.habitId }, habitNames.orEmpty())
     val paidHabits = if (byHabit.size > 4) byHabit.take(3) + (stringResource(R.string.stats_paid_other) to byHabit.drop(3).sumOf { it.second })
     else byHabit
-    val paid = paidByWeek(ledger, days, sl.clock::localDate)
+    val paid = paidByWeek(ledger.orEmpty(), days, sl.clock::localDate)
     val earned = earnedHeadline(paid)
     val paidTasks = paid.tasks
     val paidComeback = paid.comeback
     val paidLump = paid.lump
     val borrowed = paid.borrowed
     val nowMs = sl.clock.now()
-    val expiredUnused = expiredUnused(ledger, days, nowMs, sl.clock::localDate)
+    val expiredUnused = expiredUnused(ledger.orEmpty(), days, nowMs, sl.clock::localDate)
+    // Loaded gates: figures derive from orEmpty() above, but nothing renders its numbers
+    // until its source has emitted — Paid-by also waits for names and check-ins, which is
+    // what killed the "?" lines and the false deleted-habit flash.
+    val ledgerLoaded = ledger != null
+    val paidByLoaded = ledgerLoaded && habitNames != null && weekCheckIns != null
+    val doneLoaded = weekCheckIns != null && completed != null && rawUses != null
     val showPaidBy = paidHabits.isNotEmpty() || paid.habits > 0 || paidTasks > 0 || paidComeback > 0 || borrowed > 0 || paidLump > 0
     val deletedHabitMin = (paid.habits - byHabit.sumOf { it.second }).coerceAtLeast(0)
     // Borrowed is on the same scale as the rest: it is a component of what paid for the week.
     val topPaid = paidTop(paidHabits.maxOfOrNull { it.second } ?: 0, deletedHabitMin, paidTasks, paidComeback, paidLump, borrowed)
     val weekNetsZero = showWeekNetsZero(earned, spent, borrowed, earnedPerDay, spentPerDay)
     val weekEmpty = showWeekEmpty(earned, spent, borrowed, earnedPerDay, spentPerDay)
+    val weekBarsDiverge = showWeekBarsDiverge(earned, spent, earnedPerDay, spentPerDay)
     val vacationDays = settings?.let { s -> days.count { s.onVacation(it.toEpochDay()) } } ?: 0
     val exceptions = exceptionsRes(allDone, vacationDays)
     val context = LocalContext.current
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 16.dp)) {
         Text(stringResource(R.string.home_tab_stats), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.padding(top = 16.dp))
         Text(stringResource(R.string.stats_this_week), style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(top = 2.dp))
         // Two rows of two: a weighted row of four squeezed "1 h 5 min" out of its column at
         // 360dp/fontScale 1.3, and a figure that truncates is a figure that lies.
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Figure(formatMinutes(earned), stringResource(R.string.stats_earned), p.amber, Modifier.weight(1f))
-            Figure(formatMinutes(spent), stringResource(R.string.stats_spent), p.text, Modifier.weight(1f))
+        if (ledgerLoaded) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Figure(formatMinutes(earned), stringResource(R.string.stats_earned), p.amber, Modifier.weight(1f))
+                Figure(formatMinutes(spent), stringResource(R.string.stats_spent), p.text, Modifier.weight(1f))
+            }
         }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Figure(formatCount(checkIns.values.sum()), stringResource(R.string.stats_check_ins), p.muted, Modifier.weight(1f), big = false)
-            Figure(formatCount(tasksByDay.values.sum()), stringResource(R.string.stats_tasks), p.muted, Modifier.weight(1f), big = false)
+            if (weekCheckIns != null) {
+                Figure(formatCount(checkIns.values.sum()), stringResource(R.string.stats_check_ins), p.muted, Modifier.weight(1f), big = false)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            if (completed != null) {
+                Figure(formatCount(tasksByDay.values.sum()), stringResource(R.string.stats_tasks), p.muted, Modifier.weight(1f), big = false)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
         }
 
-        SectionTitle(stringResource(R.string.stats_section_earned_spent))
-        Legend(hasEarned = earned > 0, hasSpent = spent > 0)
-        PairedBars(days, earnedPerDay, spentPerDay, today)
-        // Bars with nothing in them say nothing: name the empty week instead of leaving a blank frame.
-        // A week that nets to zero under a visible bar gets the cancel-out line instead of "no minutes".
-        val weekLine = when {
-            weekEmpty -> stringResource(R.string.stats_week_empty)
-            weekNetsZero -> stringResource(R.string.stats_week_nets_zero)
-            else -> null
-        }
-        if (weekLine != null) {
-            Text(weekLine, style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(top = 8.dp))
+        if (ledgerLoaded) {
+            SectionTitle(stringResource(R.string.stats_section_earned_spent), Modifier.semantics { heading() })
+            Legend(hasEarned = earned > 0, hasSpent = spent > 0)
+            PairedBars(days, earnedPerDay, spentPerDay, today)
+            // Bars with nothing in them say nothing: name the empty week instead of leaving a blank frame.
+            // A week that nets to zero under a visible bar gets the cancel-out line instead of "no minutes";
+            // any other week whose floored bars drift from the headlines by 2+ min gets the floor line.
+            val weekLine = when {
+                weekEmpty -> stringResource(R.string.stats_week_empty)
+                weekNetsZero -> stringResource(R.string.stats_week_nets_zero)
+                weekBarsDiverge -> stringResource(R.string.stats_week_bars_floor)
+                else -> null
+            }
+            if (weekLine != null) {
+                Text(weekLine, style = MaterialTheme.typography.bodySmall, color = p.muted, modifier = Modifier.padding(top = 8.dp))
+            }
         }
 
-        if (showPaidBy) {
-            SectionTitle(stringResource(R.string.stats_section_paid_by))
+        if (showPaidBy && paidByLoaded) {
+            SectionTitle(stringResource(R.string.stats_section_paid_by), Modifier.semantics { heading() })
             Text(stringResource(R.string.stats_paid_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
             paidHabits.forEach { (name, min) -> PaidRow(name, min, topPaid, p.amber) }
             if (deletedHabitMin > 0) PaidRow(stringResource(R.string.stats_paid_deleted), deletedHabitMin, topPaid, p.amber)
@@ -353,7 +405,7 @@ fun StatsScreen() {
         // Expiry happens whether or not anything was paid this week: an expiry-only week still
         // shows it, because a zero in the shared summary has to be the same zero as on screen.
         if (expiredUnused > 0) {
-            Num(stringResource(R.string.stats_expired_unused, expiredUnused), Modifier.padding(top = 12.dp), color = p.secondary)
+            Num(stringResource(R.string.stats_expired_unused, formatCount(expiredUnused)), Modifier.padding(top = 12.dp), color = p.secondary)
         }
 
         if (settings != null && exceptions != 0) {
@@ -381,31 +433,33 @@ fun StatsScreen() {
             stringResource(R.string.stats_row_check_ins) to checkIns.values.sum(),
             stringResource(R.string.stats_row_tasks) to tasksByDay.values.sum(),
         )
-        TextButton(onClick = {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, shareText)
+        if (ledgerLoaded && weekCheckIns != null && completed != null) {
+            TextButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
+                context.startActivity(Intent.createChooser(send, null))
+            }, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.stats_share_week))
             }
-            context.startActivity(Intent.createChooser(send, null))
-        }, modifier = Modifier.padding(top = 4.dp)) {
-            Text(stringResource(R.string.stats_share_week))
         }
 
         // A week with nothing done would print a heading and seven weekday labels over no rows.
         val doneTotal = checkIns.values.sum() + tasksByDay.values.sum() + answered.values.sum() + screenByDay.values.sum()
-        if (doneTotal > 0) {
-            SectionTitle(stringResource(R.string.stats_section_done_per_day))
+        if (doneLoaded && doneTotal > 0) {
+            SectionTitle(stringResource(R.string.stats_section_done_per_day), Modifier.semantics { heading() })
             Text(stringResource(R.string.stats_done_per_day_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
             DayGrid(days, today, listOf(
-                stringResource(R.string.stats_row_check_ins) to checkIns,
-                stringResource(R.string.stats_row_tasks) to tasksByDay,
-                stringResource(R.string.stats_row_answered) to answered,
-                stringResource(R.string.stats_screen_time_row) to screenByDay,
+                Triple(stringResource(R.string.stats_row_check_ins), checkIns, false),
+                Triple(stringResource(R.string.stats_row_tasks), tasksByDay, false),
+                Triple(stringResource(R.string.stats_row_answered), answered, true),
+                Triple(stringResource(R.string.stats_screen_time_row), screenByDay, false),
             ))
         }
 
         regularity?.let { r ->
-            SectionTitle(stringResource(R.string.stats_regularity_title))
+            SectionTitle(stringResource(R.string.stats_regularity_title), Modifier.semantics { heading() })
             val median = com.earnd.app.domain.DateTimeFormats.current.formatTime(r.medianMinuteOfDay)
             // A zero spread means every wake-up landed on the same minute: "usually within 0 min"
             // reads as missing data, so name the exact day count instead.
@@ -418,7 +472,7 @@ fun StatsScreen() {
 
         MeterSection(DAYS)
 
-        HorizontalDivider(Modifier.padding(top = 20.dp), color = p.divider)
+        HorizontalDivider(Modifier.padding(top = 20.dp), color = p.edge)
         ScreenTimeSection()
         Spacer(Modifier.height(24.dp))
     }
@@ -433,7 +487,8 @@ private fun dayLabel(d: LocalDate): String =
 private fun Figure(value: String, label: String, color: Color, modifier: Modifier, big: Boolean = true) {
     // One stop per figure: value then label, instead of the reader hearing two loose texts.
     Column(modifier.semantics(mergeDescendants = true) {}) {
-        Text(value, style = NumberStyle.copy(fontSize = if (big) 20.sp else 13.sp, lineHeight = if (big) 24.sp else 16.sp), color = color, maxLines = 1)
+        val fontSize = if (big) headlineSpFor(value) else 13
+        Text(value, style = NumberStyle.copy(fontSize = fontSize.sp, lineHeight = if (big) (fontSize + 4).sp else 16.sp), color = color, maxLines = 1)
         Text(label, style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary, maxLines = 1)
     }
 }
@@ -444,7 +499,7 @@ private fun Legend(hasEarned: Boolean, hasSpent: Boolean) {
     // two bar colours apart, which is when it earns its space.
     if (!hasEarned || !hasSpent) return
     val p = Earnd.palette
-    Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(bottom = 8.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         if (hasEarned) {
             Box(Modifier.width(10.dp).height(10.dp).background(p.amber))
             Text(stringResource(R.string.stats_earned), style = MaterialTheme.typography.labelSmall, color = p.secondary, modifier = Modifier.padding(start = 4.dp))
@@ -468,7 +523,7 @@ private fun PairedBars(days: List<LocalDate>, earned: Map<Long, Int>, spent: Map
     Column(Modifier.fillMaxWidth()) {
         // The same leading label column and equal-width cells as DayGrid below, so every bar
         // sits exactly over its table column.
-        Row(Modifier.fillMaxWidth().height(104.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().height(112.dp), verticalAlignment = Alignment.Bottom) {
             Spacer(Modifier.width(GridLabelWidth))
             days.forEach { d ->
                 val e = earned[d.toEpochDay()] ?: 0
@@ -476,41 +531,55 @@ private fun PairedBars(days: List<LocalDate>, earned: Map<Long, Int>, spent: Map
                 val isToday = d == today
                 val desc = stringResource(
                     if (isToday) R.string.stats_day_desc_today else R.string.stats_day_desc,
-                    dayLabel(d), e, s,
+                    dayLabel(d), formatCount(e), formatCount(s),
                 )
                 // The numerals merge into the one stop: they repeat the same two numbers.
                 Column(
                     Modifier.weight(1f).padding(horizontal = 3.dp)
                         .semantics(mergeDescendants = true) { contentDescription = desc },
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
-                        // The value rides the bar it belongs to, so a small day reads as a small
-                        // bar with its number on top instead of a number floating at the top of
-                        // the column with no visible owner. Both series are numbered: the spent
-                        // bar's colour alone can't be read at a glance.
-                        val eh = (84f * e / max).dp
-                        val sh = (84f * s / max).dp
-                        if (e > 0 && s > 0) {
-                            Bar("$e", eh, p.amberFill, Modifier.weight(1f), labelColor = p.amber)
-                            Bar("$s", sh, p.secondary, Modifier.weight(1f))
-                        } else if (e > 0) {
-                            Bar("$e", eh, p.amberFill, Modifier.fillMaxWidth(), labelColor = p.amber)
-                        } else if (s > 0) {
-                            Bar("$s", sh, p.secondary, Modifier.fillMaxWidth())
+                    // The value rides the bar it belongs to, so a small day reads as a small
+                    // bar with its number on top instead of a number floating at the top of
+                    // the column with no visible owner. Both series are numbered: the spent
+                    // bar's colour alone can't be read at a glance.
+                    val eh = (84f * e / max).dp
+                    val sh = (84f * s / max).dp
+                    if (e > 0 && s > 0) {
+                        // Dual: earned rides its bar as before; spent sits outside-right at the
+                        // cell edge above its bar, wider than the narrow bar itself, so a
+                        // 3-digit numeral is not squeezed onto 12.6dp. Device-verify owed; the
+                        // plain stacked-above-pair layout is the fallback if it overlaps.
+                        Box(Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                                Bar("$e", eh, p.amberFill, Modifier.weight(1f), labelColor = p.amber)
+                                Box(Modifier.weight(1f).height(sh).background(p.secondary, RectangleShape))
+                            }
+                            Num(
+                                "$s", Modifier.align(Alignment.BottomEnd).padding(bottom = sh),
+                                color = p.secondary, style = NumberStyle.copy(fontSize = barSpFor("$s").sp),
+                            )
+                        }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
+                            if (e > 0) {
+                                Bar("$e", eh, p.amberFill, Modifier.fillMaxWidth(), labelColor = p.amber)
+                            } else if (s > 0) {
+                                Bar("$s", sh, p.secondary, Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }
             }
         }
         // One solid baseline instead of a stub per empty day, which read as a dashed axis.
-        Box(Modifier.fillMaxWidth().height(1.dp).background(p.divider))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(p.edge))
         Row(Modifier.fillMaxWidth()) {
             Spacer(Modifier.width(GridLabelWidth))
             days.forEach { d ->
                 val isToday = d == today
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Text(
-                        dayLabel(d), maxLines = 1, modifier = Modifier.padding(top = 4.dp),
+                        dayLabel(d), maxLines = 1, modifier = Modifier.padding(top = 4.dp).clearAndSetSemantics {},
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal),
                         color = if (isToday) p.text else p.secondary,
                     )
@@ -526,7 +595,7 @@ private fun PaidRow(label: String, minutes: Int, top: Int, color: Color) {
     Column(Modifier.padding(top = 10.dp).semantics(mergeDescendants = true) {}) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Num(stringResource(R.string.stats_paid_min, minutes), color = color)
+            Num(stringResource(R.string.stats_paid_min, formatCount(minutes)), color = color)
         }
         Spacer(Modifier.height(4.dp))
         // No minimum sliver: a 1-min row beside a 600-min one is 0.17%, and a forced 2% bar
@@ -543,32 +612,45 @@ private fun Bar(label: String, height: Dp, color: Color, modifier: Modifier = Mo
     }
 }
 
+/** One row's spoken form: the metric label, then each day's value under its weekday, so a
+ *  cell never announces a bare number with no day. Percent rows suffix every value. */
+private fun dayGridDesc(label: String, days: List<LocalDate>, values: Map<Long, Int>, isPercent: Boolean): String =
+    label + "; " + days.joinToString(", ") { d ->
+        val v = values[d.toEpochDay()] ?: 0
+        "${dayLabel(d)} ${formatCount(v)}${if (isPercent) "%" else ""}"
+    }
+
 /** A compact table: one row per metric, one column per day, today highlighted. */
 @Composable
-private fun DayGrid(days: List<LocalDate>, today: LocalDate, rows: List<Pair<String, Map<Long, Int>>>) {
+private fun DayGrid(days: List<LocalDate>, today: LocalDate, rows: List<Triple<String, Map<Long, Int>, Boolean>>) {
     val p = Earnd.palette
     val labelWidth = GridLabelWidth
     Row(Modifier.fillMaxWidth()) {
         Spacer(Modifier.width(labelWidth))
         days.forEach { d ->
             Text(
-                dayLabel(d), Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1,
+                dayLabel(d), Modifier.weight(1f).clearAndSetSemantics {}, textAlign = TextAlign.Center, maxLines = 1,
                 style = MaterialTheme.typography.labelSmall, color = if (d == today) p.text else p.secondary,
             )
         }
     }
-    rows.filter { (_, values) -> values.values.any { it > 0 } }.forEach { (label, values) ->
-        HorizontalDivider(color = p.divider)
+    rows.filter { (_, values, _) -> values.values.any { it > 0 } }.forEach { (label, values, isPercent) ->
+        HorizontalDivider(color = p.edge)
+        val desc = dayGridDesc(label, days, values, isPercent)
         // One stop per row; min height rather than a fixed one so a wrapped PT label is not clipped.
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) {},
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).semantics(mergeDescendants = true) { contentDescription = desc },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(label, Modifier.width(labelWidth), style = MaterialTheme.typography.bodySmall, color = p.secondary)
             days.forEach { d ->
                 val v = values[d.toEpochDay()] ?: 0
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Num(if (v == 0) "0" else "$v", color = if (v == 0) p.muted else p.text)
+                    val text = formatCount(v)
+                    Num(
+                        text, color = if (v == 0) p.muted else p.text,
+                        style = NumberStyle.copy(fontSize = if (text.length >= 4) barSpFor(text).sp else 13.sp),
+                    )
                 }
             }
         }
