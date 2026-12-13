@@ -147,6 +147,22 @@
 - Widget text now picks a readable ink on every fill in both themes, and habit-name budgets account
   for the launcher's font scale.
 
+### Cycle 20 fixes (2026-12-13)
+- Quiet hours and bedtime windows follow the wall clock across DST transitions (no more 09:00
+  spring defer, fall-back defer loop, or a second free bedtime grace on transition night), and a
+  paid pass stays visible to the guard after a backward clock jump.
+- The reserve purse can no longer be farmed by oscillating the clock, minutes earned during a
+  westward timezone move stay in the live period, and period-carry adjustments no longer pollute
+  the spent figures in Stats and the evening report (Earned now agrees with Paid-by).
+- Zero-unit meter ticks no longer pay a database transaction, failed meter advances leave a log
+  line instead of freezing silently, and the guard's throttles run on the monotonic clock.
+- A wall-clock jump no longer completes a live focus countdown (a persisted monotonic end lands
+  with schema v17), restored focus sessions re-arm immediately, and a retried editor save survives
+  process death without duplicating the parent row.
+- Settings tells the truth at any font scale: summaries no longer clip, the reminders summary
+  mirrors the wind-down switch, the unlock cap stays visible, a queued loosening names what is
+  queued, passes and cap dim under hard mode, and every switch toggles by tapping its whole row.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
