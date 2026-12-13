@@ -1,5 +1,6 @@
 package com.earnd.app.ui.settings
 
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +61,10 @@ fun BackupSection(snackbar: SnackbarHostState, hardMode: Boolean) {
         if (uri == null) busyExport = false else launchUi {
             try {
                 runCatching { store.export(context, uri) }
-                    .onSuccess { say(context.getString(R.string.backup_export_saved, exportName)) }
+                    .onSuccess {
+                        val name = uri.lastPathSegment?.let { Uri.decode(it) }?.takeIf { it.contains(".json") } ?: exportName
+                        say(context.getString(R.string.backup_export_saved, name))
+                    }
                     .onFailure { say(context.getString(R.string.backup_export_failed, it.said())) }
             } finally { busyExport = false }
         }
@@ -83,11 +87,11 @@ fun BackupSection(snackbar: SnackbarHostState, hardMode: Boolean) {
         OutlinedButton(enabled = !busyExport, onClick = {
             exportName = "earnd-backup-${LocalDate.now()}.json"
             busyExport = true
-            exporter.launch(exportName)
+            runCatching { exporter.launch(exportName) }.onFailure { busyExport = false }
         }) { Text(stringResource(R.string.backup_export)) }
         OutlinedButton(enabled = !hardMode && !busyImport, onClick = {
             busyImport = true
-            importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+            runCatching { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }.onFailure { busyImport = false }
         }) { Text(stringResource(R.string.backup_import)) }
     }
     if (hardMode) Text(
