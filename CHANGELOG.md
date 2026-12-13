@@ -194,6 +194,15 @@
 - Habits rows show quantity progress and the next-tap reward, timed rows drop the inline undo,
   and the row announces its name as one TalkBack stop.
 
+### Cycle 24 fixes (2026-12-13)
+- A pre-wake habit nag can no longer block the day's planner, edited habits reconcile their
+  pending nags the same day, a failed re-arm of one alarm cannot strand the rest, full-screen
+  alarms stay exact without the exact-alarm permission, and snoozes wait out quiet hours and
+  reset with the calendar day.
+- Task rows promise only the minutes still payable after focus sessions, show subtask progress
+  and section counts, and completing a task offers undo; four latent holes from the previous
+  cycle's review are closed at their seams.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
