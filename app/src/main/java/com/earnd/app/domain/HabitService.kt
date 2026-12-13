@@ -450,7 +450,8 @@ open class HabitService(
 
     private companion object {
         /** Ledger source id for a day's "all done" lump sum; negative so it never matches a check-in. */
-        fun dayBonusSource(day: LocalDate): Long = -(day.toEpochDay() + 1)
+        // Clamped at -1: a pre-1970 clock must not produce a non-negative pseudo-id that could collide with a real check-in id.
+        fun dayBonusSource(day: LocalDate): Long = (-(day.toEpochDay() + 1)).coerceAtMost(-1L)
 
         const val ANCHOR_PREFIX = "alldone.anchor."
         const val ANCHOR_KEEP_DAYS = 30L

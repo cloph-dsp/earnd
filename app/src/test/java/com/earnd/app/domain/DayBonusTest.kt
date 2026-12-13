@@ -13,6 +13,7 @@ import com.earnd.app.data.entity.RewardMode
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -67,8 +68,9 @@ class DayBonusTest {
     private val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
     private val habits = InMemoryHabitDao()
     private val checkIns = InMemoryCheckInDao()
+    private val ledger = FakeLedgerDao()
     private val settings = SettingsRepository(FakeSettingDao(), clock)
-    private val bank = TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus())
+    private val bank = TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus())
     private val service = HabitService(habits, checkIns, bank, clock, ChangeBus(), settings)
 
     private suspend fun habit(name: String): Long =
@@ -88,6 +90,22 @@ class DayBonusTest {
         val second = service.checkInWithBonus(b)
         assertEquals(10, second.dayBonus) // two 5-minute habits, paid once as a lump
         assertEquals(0, second.checkIn.minutesEarned)
+    }
+
+    /** A pre-1970 clock must not push the lump onto id 0 or a positive value a check-in could own. */
+    @Test fun aPreEpochClockKeepsTheLumpOnANegativeSource() = runTest {
+        clock.set(LocalDateTime.of(1969, 12, 31, 10, 0))
+        settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
+        val a = habit("Meds")
+        val dentes = habit("Dentes")
+        val first = service.checkInWithBonus(a)
+        val second = service.checkInWithBonus(dentes)
+        assertEquals(10, second.dayBonus)
+        val lump = ledger.rows.value.single { it.minutes == 10 }
+        val src = lump.sourceId
+        assertTrue("lump source $src", src != null && src < 0)
+        assertTrue("lump source $src vs check-ins ${first.checkIn.id}, ${second.checkIn.id}",
+            src != 1L && src != first.checkIn.id && src != second.checkIn.id)
     }
 
     @Test fun perCheckInModeNeverReportsADayLump() = runTest {

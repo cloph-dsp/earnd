@@ -627,7 +627,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         chk("unlockCapMin", s.unlockCapMin, UnlockCap.MIN..UnlockCap.MAX)
         chk("borrowCapMin", s.borrowCapMin, 0..120)
         chk("reserveMax", s.reserveMax, 0..30)
-        chk("rollingExpiryHours", s.rollingExpiryHours, 1..336)
+        chk("rollingExpiryHours", s.rollingExpiryHours, 1..Settings.MAX_ROLLING_EXPIRY_HOURS)
         chk("weakenCooldownMin", s.weakenCooldownMin, 0..1440)
         chk("bedtimeStartMin", s.bedtimeStartMin, 0..1439)
         chk("bedtimeEndMin", s.bedtimeEndMin, 0..1439)

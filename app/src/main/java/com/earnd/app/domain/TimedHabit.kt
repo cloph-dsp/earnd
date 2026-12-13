@@ -2,7 +2,6 @@ package com.earnd.app.domain
 
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.HabitEntity
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /** One focus duration a timed habit offers, with what completing it earns. */
@@ -65,10 +64,12 @@ object TimedHabit {
 
     /** Reward for a stopwatch session of [elapsedMs]; null when shorter than the minimum (no check-in). */
     fun stopwatchReward(h: HabitEntity, elapsedMs: Long): Int? {
+        // The whole-minute truncation below is deliberate (5:59 counts as 5); only the payout rounds,
+        // so a stopwatch pays what the same minutes pay on a countdown instead of losing the fraction.
         val minutes = (elapsedMs.coerceAtLeast(0) / 60_000L).toInt()
         if (minutes < minSession(h) || minutes == 0) return null
         val counted = h.stopwatchCapMin?.let { minOf(minutes, it) } ?: minutes
-        return clampReward(floor(counted * rate(h)).toInt())
+        return clampReward((counted * rate(h)).roundToInt())
     }
 
     /** Highest earned-per-focused-minute any session of [h] can pay; null when not timed. */

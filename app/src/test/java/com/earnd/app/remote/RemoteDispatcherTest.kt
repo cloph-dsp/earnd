@@ -466,6 +466,15 @@ class RemoteDispatcherTest {
         assertEquals(15, b.settings.rollingExpiryHours)
     }
 
+    @Test fun rollingExpiryRangeReadsTheSharedConstant() = runTest {
+        // The slider, the codec and this remote check share one bound: a constant bump must not drift.
+        assertEquals(336, Settings.MAX_ROLLING_EXPIRY_HOURS)
+        b.settings = Settings(rollingExpiryHours = Settings.MAX_ROLLING_EXPIRY_HOURS)
+        val out = d.handle("settings.tighten", mapOf("rollingExpiryHours" to "${Settings.MAX_ROLLING_EXPIRY_HOURS}"))
+        assertFalse(out, out.contains("must be"))
+        assertTrue(out, out.contains("\"changed\":false"))
+    }
+
     @Test fun overTargetRewardOffRemotelyOnlyOnPhone() = runTest {
         val out = d.handle("habits.create", mapOf("name" to "Pushups", "times" to "2", "over_target_reward" to "off"))
         assertTrue(out, out.startsWith("{\"ok\":true"))

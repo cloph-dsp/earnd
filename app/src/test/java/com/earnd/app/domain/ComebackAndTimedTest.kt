@@ -89,13 +89,28 @@ class ComebackAndTimedTest {
             habit().copy(stopwatch = true, stopwatchRate = 10.0, stopwatchCapMin = 120), 400 * 60_000L))
     }
 
+    /** A stopwatch pays what the same minutes pay on a countdown: both round, neither floors. */
+    @Test fun stopwatchRewardRoundsLikeLinearReward() {
+        // rate 1.5 over 5 min -> 8; the old floor paid 7.
+        val table = listOf(5 to 30, 7 to 11, 10 to 3, 13 to 7, 23 to 30)
+        for ((minutes, rewardMin) in table) {
+            val s = Settings(defaultHabitRewardMin = rewardMin)
+            val countdown = habit().copy(focusMinutes = 20)
+            val stopwatch = countdown.copy(stopwatch = true, stopwatchRate = rewardMin / 20.0)
+            assertEquals("$minutes min at ${rewardMin / 20.0}/min",
+                TimedHabit.linearReward(countdown, s, minutes), TimedHabit.stopwatchReward(stopwatch, minutes * 60_000L))
+        }
+        assertEquals(8, TimedHabit.stopwatchReward(
+            habit().copy(stopwatch = true, stopwatchRate = 1.5, stopwatchMinMin = 5), 5 * 60_000L))
+    }
+
     @Test fun stopwatchReward() {
         val h = habit().copy(stopwatch = true, stopwatchRate = 0.5, stopwatchMinMin = 10)
         assertNull(TimedHabit.stopwatchReward(h, 9 * 60_000L + 59_000))
         assertEquals(5, TimedHabit.stopwatchReward(h, 10 * 60_000L))
-        assertEquals(11, TimedHabit.stopwatchReward(h, 23 * 60_000L + 10_000))
+        assertEquals(12, TimedHabit.stopwatchReward(h, 23 * 60_000L + 10_000)) // 11.5 rounds up
         assertEquals(15, TimedHabit.stopwatchReward(h.copy(stopwatchCapMin = 30), 90 * 60_000L))
-        assertEquals(2, TimedHabit.stopwatchReward(habit().copy(stopwatch = true), 5 * 60_000L)) // defaults 0.5, min 5
+        assertEquals(3, TimedHabit.stopwatchReward(habit().copy(stopwatch = true), 5 * 60_000L)) // defaults 0.5, min 5
     }
 
     @Test fun suggestFocusMinutesRoundsHalfUpToNearestFive() {
