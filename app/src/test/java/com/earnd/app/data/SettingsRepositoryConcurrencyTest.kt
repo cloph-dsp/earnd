@@ -3,11 +3,15 @@ package com.earnd.app.data
 import com.earnd.app.FakeClock
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.dao.SettingDao
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.SettingEntity
+import com.earnd.app.domain.MutexTransactor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,5 +50,45 @@ class SettingsRepositoryConcurrencyTest {
         val s = repo.current()
         assertNull(s.unlockCapMin)              // the due weakening applied
         assertEquals(1, s.defaultHabitRewardMin) // and the concurrent update survived it
+    }
+
+    @Test fun periodChangeNotifyDoesNotDeadlockAgainstTxHeldCurrent() = runTest {
+        val tx = MutexTransactor()
+        val entered = CompletableDeferred<Unit>()
+        val txHeld = CompletableDeferred<Unit>()
+        repo.periodChangeListener = { _, _ ->
+            entered.complete(Unit)
+            tx.run { } // the listener's tx: target of the old ABBA cycle
+        }
+        val upd = async { repo.update { it.copy(resetPeriod = ResetPeriod.DAILY) } }
+        val holder = async {
+            tx.run {
+                txHeld.complete(Unit)
+                entered.await()
+                repo.current()
+            }
+        }
+        withTimeout(5_000) { holder.await(); upd.await() }
+    }
+
+    @Test fun periodNotesDrainInCommitOrder() = runTest {
+        val entered = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val recorded = mutableListOf<Pair<ResetPeriod, ResetPeriod>>()
+        var calls = 0
+        repo.periodChangeListener = { old, new ->
+            recorded += old.resetPeriod to new.resetPeriod
+            if (calls++ == 0) { entered.complete(Unit); gate.await() }
+        }
+        val first = async { repo.update { it.copy(resetPeriod = ResetPeriod.DAILY) } }
+        entered.await()
+        val second = async { repo.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) } }
+        withTimeout(5_000) { second.await() } // enqueue-only while the first drain is gated
+        gate.complete(Unit)
+        withTimeout(5_000) { first.await() }
+        assertEquals(
+            listOf(ResetPeriod.ROLLING to ResetPeriod.DAILY, ResetPeriod.DAILY to ResetPeriod.WEEKLY),
+            recorded,
+        )
     }
 }

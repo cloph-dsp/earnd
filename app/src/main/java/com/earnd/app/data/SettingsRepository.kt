@@ -25,21 +25,31 @@ class SettingsRepository(
     val settings: Flow<Settings> = dao.observeAll().map { rows -> decode(rows) }
 
     private val mutex = Mutex()
-    private val notifyMutex = Mutex()
+    private val drainMutex = Mutex()
+    private val notes = ArrayDeque<Note>() // guarded by mutex
 
     private data class Note(val old: Settings, val new: Settings, val emit: Boolean)
 
-    // Read-transform-write runs under [mutex]; notify/emit run after it is released but still
-    // under [notifyMutex] (acquired inside the repo lock), so a period-change listener taking
-    // another lock cannot ABBA-deadlock against a caller holding that lock and reading settings.
+    // Notes queue under [mutex] in commit order and drain with no repo lock held, so a
+    // period-change listener taking the transactor cannot ABBA-deadlock against a tx-holder
+    // reading settings. FIFO order is load-bearing: onPeriodChanged pairs are non-commutative.
     private suspend fun <T> locked(block: suspend () -> Pair<T, List<Note>>): T {
-        val (result, notes) = mutex.withLock {
-            notifyMutex.lock()
-            try { block() } catch (t: Throwable) { notifyMutex.unlock(); throw t }
-        }
-        try { notes.forEach { notifyPeriodChange(it.old, it.new); if (it.emit) bus?.emit(ChangeKind.SETTINGS) } }
-        finally { notifyMutex.unlock() }
+        val result = mutex.withLock { val (r, ns) = block(); notes.addAll(ns); r }
+        drainNotes()
         return result
+    }
+
+    private suspend fun drainNotes() {
+        while (drainMutex.tryLock()) {
+            try {
+                while (true) {
+                    val note = mutex.withLock { if (notes.isEmpty()) null else notes.removeFirst() } ?: break
+                    notifyPeriodChange(note.old, note.new)
+                    if (note.emit) bus?.emit(ChangeKind.SETTINGS)
+                }
+            } finally { drainMutex.unlock() }
+            if (mutex.withLock { notes.isEmpty() }) return
+        }
     }
 
     /** Current settings; applies a queued weakening first if its cooldown has passed. */
@@ -155,7 +165,8 @@ class SettingsRepository(
         }.toMap()
 
     /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days before [today]: [keepDays] past days plus today stay, i.e. at most [keepDays] + 1 anchor rows. */
-    suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) = pruneRawLocked(prefix, keepDays, today)
+    suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) =
+        mutex.withLock { pruneRawLocked(prefix, keepDays, today) }
 
     private suspend fun pruneRawLocked(prefix: String, keepDays: Long, today: LocalDate) {
         val cutoff = today.minusDays(keepDays).toEpochDay()
