@@ -9,6 +9,8 @@ import com.earnd.app.domain.SystemTimeClock
 import com.earnd.app.domain.today
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 
 /**
@@ -22,11 +24,26 @@ class SettingsRepository(
 ) {
     val settings: Flow<Settings> = dao.observeAll().map { rows -> decode(rows) }
 
-    /** Current settings; applies a queued weakening first if its cooldown has passed. */
-    suspend fun current(): Settings {
-        applyDueWeakening(clock.now())
-        return decode(dao.all())
+    private val mutex = Mutex()
+    private val notifyMutex = Mutex()
+
+    private data class Note(val old: Settings, val new: Settings, val emit: Boolean)
+
+    // Read-transform-write runs under [mutex]; notify/emit run after it is released but still
+    // under [notifyMutex] (acquired inside the repo lock), so a period-change listener taking
+    // another lock cannot ABBA-deadlock against a caller holding that lock and reading settings.
+    private suspend fun <T> locked(block: suspend () -> Pair<T, List<Note>>): T {
+        val (result, notes) = mutex.withLock {
+            notifyMutex.lock()
+            try { block() } catch (t: Throwable) { notifyMutex.unlock(); throw t }
+        }
+        try { notes.forEach { notifyPeriodChange(it.old, it.new); if (it.emit) bus?.emit(ChangeKind.SETTINGS) } }
+        finally { notifyMutex.unlock() }
+        return result
     }
+
+    /** Current settings; applies a queued weakening first if its cooldown has passed. */
+    suspend fun current(): Settings = locked { currentLocked() }
 
     /**
      * Called after the reset period or week start changed, with the old and new settings.
@@ -34,19 +51,7 @@ class SettingsRepository(
      */
     @Volatile var periodChangeListener: (suspend (old: Settings, new: Settings) -> Unit)? = null
 
-    suspend fun update(transform: (Settings) -> Settings) {
-        val old = decode(dao.all())
-        val new = transform(old)
-        write(PREFIX, new)
-        // Statistical history for the Stats "Starting the day" line: WakeDay.start() is the only
-        // writer of wakeStartDay/wakeStartedAt, and every writer goes through update().
-        if (new.wakeStartDay != old.wakeStartDay && new.wakeStartedAt != null) {
-            rawPut("wake.at.${new.wakeStartDay}", new.wakeStartedAt.toString())
-            pruneRaw("wake.at.", 30, clock.today())
-        }
-        notifyPeriodChange(old, new)
-        bus?.emit(ChangeKind.SETTINGS)
-    }
+    suspend fun update(transform: (Settings) -> Settings) { locked { updateLocked(transform) } }
 
     private suspend fun notifyPeriodChange(old: Settings, new: Settings) {
         if (old.resetPeriod != new.resetPeriod || old.weekStartsOn != new.weekStartsOn) {
@@ -54,29 +59,49 @@ class SettingsRepository(
         }
     }
 
+    private suspend fun currentLocked(): Pair<Settings, List<Note>> {
+        val (_, notes) = applyDueLocked(clock.now())
+        return decode(dao.all()) to notes
+    }
+
+    private suspend fun updateLocked(transform: (Settings) -> Settings): Pair<Unit, List<Note>> {
+        val old = decode(dao.all())
+        val new = transform(old)
+        write(PREFIX, new)
+        // Statistical history for the Stats "Starting the day" line: WakeDay.start() is the only
+        // writer of wakeStartDay/wakeStartedAt, and every writer goes through update().
+        if (new.wakeStartDay != old.wakeStartDay && new.wakeStartedAt != null) {
+            dao.put(SettingEntity(RAW + "wake.at.${new.wakeStartDay}", new.wakeStartedAt.toString()))
+            pruneRawLocked("wake.at.", 30, clock.today())
+        }
+        return Unit to listOf(Note(old, new, true))
+    }
+
     /**
      * For changes that weaken blocking. Outside hard mode it applies immediately; in hard mode
      * the result is queued and applied after `weakenCooldownMin`. Returns when it applies.
      */
-    suspend fun requestWeakening(transform: (Settings) -> Settings): Long {
+    suspend fun requestWeakening(transform: (Settings) -> Settings): Long = locked { requestLocked(transform) }
+
+    private suspend fun requestLocked(transform: (Settings) -> Settings): Pair<Long, List<Note>> {
         val now = clock.now()
-        val cur = current()
+        val (cur, dueNotes) = currentLocked()
         if (!cur.hardMode) {
-            update(transform)
-            return now
+            val (_, notes) = updateLocked(transform)
+            return now to dueNotes + notes
         }
         // Queue only the keys this change touches, merged with an earlier queued change: applying later then
         // overlays them on the live settings and cannot undo anything tightened in between.
         val before = SettingsCodec.encode(cur)
         val changes = SettingsCodec.encode(transform(cur)).filter { (k, v) -> before[k] != v }
-        val earlier = pendingWeakeningAt()
+        val earlier = pendingAtLocked()
         val carried = if (earlier != null) pendingChanges() else emptyMap()
         clearPendingRows()
         (carried + changes).forEach { (k, v) -> dao.put(SettingEntity(PENDING + k, v)) }
         dao.put(SettingEntity(PENDING_FMT, PENDING_FORMAT))
         val appliesAt = maxOf(now + cur.weakenCooldownMin * 60_000L, earlier ?: 0L)
         dao.put(SettingEntity(PENDING_AT, appliesAt.toString()))
-        return appliesAt
+        return appliesAt to dueNotes
     }
 
     private suspend fun pendingChanges(): Map<String, String> = dao.all().filter { it.key.startsWith(PENDING) }
@@ -85,29 +110,33 @@ class SettingsRepository(
     private suspend fun clearPendingRows() = dao.all().filter { it.key.startsWith(PENDING) }.forEach { dao.delete(it.key) }
 
     /** When a queued weakening will apply, or null if none is queued. */
-    suspend fun pendingWeakeningAt(): Long? {
+    suspend fun pendingWeakeningAt(): Long? = locked { pendingAtLocked() to emptyList() }
+
+    private suspend fun pendingAtLocked(): Long? {
         val at = dao.get(PENDING_AT)?.toLongOrNull() ?: return null
         // A queue written before changes-only rows held a full snapshot: drop it rather than apply it.
-        if (dao.get(PENDING_FMT) != PENDING_FORMAT) { cancelPendingWeakening(); return null }
+        if (dao.get(PENDING_FMT) != PENDING_FORMAT) { cancelLocked(); return null }
         return at
     }
 
-    suspend fun cancelPendingWeakening() {
+    suspend fun cancelPendingWeakening() { locked { cancelLocked() to emptyList() } }
+
+    private suspend fun cancelLocked() {
         clearPendingRows()
         dao.delete(PENDING_FMT)
         dao.put(SettingEntity(PENDING_AT, ""))
     }
 
-    suspend fun applyDueWeakening(now: Long): Boolean {
-        val at = pendingWeakeningAt() ?: return false
-        if (now < at) return false
+    suspend fun applyDueWeakening(now: Long): Boolean = locked { applyDueLocked(now) }
+
+    private suspend fun applyDueLocked(now: Long): Pair<Boolean, List<Note>> {
+        val at = pendingAtLocked() ?: return false to emptyList()
+        if (now < at) return false to emptyList()
         val old = decode(dao.all())
         val new = SettingsCodec.decode(SettingsCodec.encode(old) + pendingChanges())
         write(PREFIX, new)
-        cancelPendingWeakening()
-        notifyPeriodChange(old, new)
-        bus?.emit(ChangeKind.SETTINGS)
-        return true
+        cancelLocked()
+        return true to listOf(Note(old, new, true))
     }
 
     suspend fun rawGet(key: String): String? = dao.get(RAW + key)
@@ -126,7 +155,9 @@ class SettingsRepository(
         }.toMap()
 
     /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days before [today]: [keepDays] past days plus today stay, i.e. at most [keepDays] + 1 anchor rows. */
-    suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) {
+    suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) = pruneRawLocked(prefix, keepDays, today)
+
+    private suspend fun pruneRawLocked(prefix: String, keepDays: Long, today: LocalDate) {
         val cutoff = today.minusDays(keepDays).toEpochDay()
         dao.all().filter { it.key.startsWith(RAW + prefix) }.forEach { row ->
             val day = row.key.removePrefix(RAW + prefix).toLongOrNull() ?: return@forEach

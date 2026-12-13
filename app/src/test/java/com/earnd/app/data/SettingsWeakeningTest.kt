@@ -8,6 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.earnd.app.data.entity.ResetPeriod
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 class SettingsWeakeningTest {
@@ -48,6 +50,42 @@ class SettingsWeakeningTest {
         assertFalse("off->30 introduces a cap", w(null, 30))
         assertFalse("off->999 introduces a 45-min cap", w(null, 999))
         assertTrue("15->30 raises it", w(15, 30))
+    }
+
+    @Test fun weeklyWeekStartChangeIsWeakening() {
+        fun w(o: DayOfWeek, n: DayOfWeek) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(resetPeriod = ResetPeriod.WEEKLY, weekStartsOn = o),
+            Settings(resetPeriod = ResetPeriod.WEEKLY, weekStartsOn = n))
+        assertTrue("MON->SUN", w(DayOfWeek.MONDAY, DayOfWeek.SUNDAY))
+        assertTrue("SUN->MON", w(DayOfWeek.SUNDAY, DayOfWeek.MONDAY))
+        assertFalse("MON->MON", w(DayOfWeek.MONDAY, DayOfWeek.MONDAY))
+    }
+
+    @Test fun nonWeeklyWeekStartChangeIsNotWeakening() {
+        fun w(p: ResetPeriod) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(resetPeriod = p, weekStartsOn = DayOfWeek.MONDAY),
+            Settings(resetPeriod = p, weekStartsOn = DayOfWeek.SUNDAY))
+        assertFalse("ROLLING", w(ResetPeriod.ROLLING))
+        assertFalse("DAILY", w(ResetPeriod.DAILY))
+    }
+
+    @Test fun passesOffIsNotWeakening() {
+        assertFalse(com.earnd.app.ui.settings.SettingsChanges.isWeakening(
+            Settings(passes = true), Settings(passes = false)))
+    }
+
+    @Test fun addingOffDayIsWeakening() {
+        fun w(o: Settings, n: Settings) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(o, n)
+        assertTrue("epochDay null->20000", w(Settings(), Settings(offDayEpochDay = 20000L)))
+        assertTrue("epochDay different day", w(Settings(offDayEpochDay = 20000L), Settings(offDayEpochDay = 20001L)))
+        assertTrue("weekdays {}->{6}", w(Settings(), Settings(offDayWeekdays = setOf(6))))
+        assertFalse("same epochDay no-op", w(Settings(offDayEpochDay = 20000L), Settings(offDayEpochDay = 20000L)))
+    }
+
+    @Test fun removingOffDayIsNotWeakening() {
+        fun w(o: Settings, n: Settings) = com.earnd.app.ui.settings.SettingsChanges.isWeakening(o, n)
+        assertFalse("epochDay removed", w(Settings(offDayEpochDay = 20000L), Settings()))
+        assertFalse("weekday removed", w(Settings(offDayWeekdays = setOf(6)), Settings()))
     }
 
     @Test fun aQueuedChangeDoesNotUndoTighteningMadeMeanwhile() = runTest {

@@ -84,6 +84,8 @@ import com.earnd.app.domain.localDate
 import com.earnd.app.ui.common.ChoiceChips
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.launchUi
+import com.earnd.app.ui.common.rememberPuzzleGate
+import com.earnd.app.ui.settings.SettingsChanges
 import com.earnd.app.ui.habits.HabitLook
 import com.earnd.app.ui.habits.HabitActions
 import com.earnd.app.ui.habits.AmountDialog
@@ -133,6 +135,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         value = sl.db.ledgerDao().netEarnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
     val snackbar = remember { SnackbarHostState() }
+    val gate = rememberPuzzleGate()
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
     var askDuration by remember { mutableStateOf<HabitEntity?>(null) }
@@ -272,12 +275,20 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     Spacer(Modifier.width(10.dp))
                     Num(clock, Modifier.weight(1f))
                     OffDayToggle(settings.onOffDay(todayDay)) { on ->
-                        launchUi {
-                            sl.settings.update { s ->
-                                if (on) s.copy(offDayEpochDay = todayDay)
-                                else if (s.offDayEpochDay == todayDay) s.copy(offDayEpochDay = null)
-                                else s.copy(offDayWeekdays = s.offDayWeekdays - LocalDate.ofEpochDay(todayDay).dayOfWeek.value)
+                        val transform: (Settings) -> Settings = { s ->
+                            if (on) s.copy(offDayEpochDay = todayDay)
+                            else if (s.offDayEpochDay == todayDay) s.copy(offDayEpochDay = null)
+                            else s.copy(offDayWeekdays = s.offDayWeekdays - LocalDate.ofEpochDay(todayDay).dayOfWeek.value)
+                        }
+                        if (SettingsChanges.isWeakening(settings, transform(settings))) {
+                            gate {
+                                launchUi {
+                                    val at = sl.settings.requestWeakening(transform)
+                                    if (at > sl.clock.now()) snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+                                }
                             }
+                        } else {
+                            launchUi { sl.settings.update(transform) }
                         }
                     }
                     Spacer(Modifier.width(8.dp))

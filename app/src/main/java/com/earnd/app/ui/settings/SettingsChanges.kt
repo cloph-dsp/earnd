@@ -15,6 +15,7 @@ object SettingsChanges {
             (old.resetPeriod != ResetPeriod.ROLLING && new.resetPeriod == ResetPeriod.ROLLING) ||
             (new.resetPeriod == ResetPeriod.ROLLING && new.rollingExpiryHours > old.rollingExpiryHours) ||
             (old.resetPeriod != ResetPeriod.WEEKLY && new.resetPeriod == ResetPeriod.WEEKLY) ||
+            (old.resetPeriod == ResetPeriod.WEEKLY && new.resetPeriod == ResetPeriod.WEEKLY && old.weekStartsOn != new.weekStartsOn) ||
             new.weakenCooldownMin < old.weakenCooldownMin ||
             new.bedtimeGraceMin > old.bedtimeGraceMin ||
             bedtimeLoosened(old, new) ||
@@ -30,6 +31,8 @@ object SettingsChanges {
             new.removalPuzzle.ordinal < old.removalPuzzle.ordinal ||
             (!old.comebackBonus && new.comebackBonus) ||
             (old.wakeGate && !new.wakeGate) ||
+            (new.offDayEpochDay != null && new.offDayEpochDay != old.offDayEpochDay) ||
+            (new.offDayWeekdays - old.offDayWeekdays).isNotEmpty() ||
             (old.segmentMode && !new.segmentMode)
 
     /** Removing the session cap or raising it lets one unlock run longer. Compared on canonicals. */

@@ -127,7 +127,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         } else {
             launchUi {
                 val cur = sl.settings.current()
-                if (SettingsChanges.isWeakening(cur, transform(cur))) weaken(transform) else sl.settings.update(transform)
+                if (SettingsChanges.isWeakening(cur, transform(cur))) gate { weaken(transform) } else sl.settings.update(transform)
             }
         }
     }
