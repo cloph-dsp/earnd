@@ -167,6 +167,10 @@ class BackupStore(private val db: EarndDatabase) {
         runCatching { ServiceLocator.settings.rawDelete("meter.state") }
             .onFailure { android.util.Log.e("Earnd", "Restore: meter snapshot delete failed", it) }
         if (restored != null) ServiceLocator.settings.rawPut("meter.carry", restored)
+        // Settled-at-restore: a raw wipe/insert never fires onPeriodChanged's stamp, so stamp the
+        // flip boundary here (literal: the TimeBank companion key is private) — pre-restore earns
+        // become un-retractable post-restore, bounded like a flip. clearAll stamps too, harmlessly.
+        ServiceLocator.settings.rawPut("bank.lastFlipAtMillis", ServiceLocator.clock.now().toString())
         runCatching {
             val today = ServiceLocator.clock.today()
             ServiceLocator.settings.pruneRaw("wake.at.", 30, today)

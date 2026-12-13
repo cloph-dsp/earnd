@@ -83,7 +83,7 @@ object PendingRuleChanges {
             return now
         }
         // Re-tap while already pending: keep the original appliesAt instead of extending the cooldown.
-        read().firstOrNull { it.key == p.key }?.let { return it.appliesAt }
+        read().firstOrNull { it.key == p.key && it.rule == p.rule }?.let { return it.appliesAt }
         val at = now + s.weakenCooldownMin * 60_000L
         write(read().filter { it.key != p.key } + p.copy(appliesAt = at))
         return at

@@ -393,6 +393,25 @@ class TimeBankTest {
         assertEquals(FlipResult.Ok, bank.flipCheck(ResetPeriod.DAILY))
     }
 
+    @Test fun weeklyDebtToDailyRefused() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.spend(10) is SpendResult.Started)
+        clock.advanceMin(10)
+        bank.endSession() // the 10 are spent in full
+        assertEquals(10, bank.reverse(OwnerKind.HABIT, 1)) // debt 10, carry 0
+        settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) } // two-step detour, debt stays raw
+        assertEquals(ResetPeriod.WEEKLY, settings.current().resetPeriod)
+        assertEquals(FlipResult.RefusedResidualDebt(10), bank.flipCheck(ResetPeriod.DAILY))
+    }
+
+    @Test fun weeklyCleanToDailyOk() = runTest {
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
+        assertEquals(FlipResult.Ok, bank.flipCheck(ResetPeriod.DAILY))
+    }
+
     @Test fun expiredSessionIsClosed() = runTest {
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         assertTrue(bank.open(5) is SpendResult.Started)

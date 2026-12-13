@@ -547,10 +547,15 @@ class TimeBank(
     }
 
     /**
-     * F1(a): would flipping from rolling to [target] strand debt that [collectDebt] at the flip
-     * cannot cover from the carried balance? Refusal is DAILY-only (Cycle 28 ruling); other
-     * targets keep today's collect-and-carry. This mirrors [collectDebt]'s arithmetic without
-     * writing: the carried live balance, the running pass's spared borrowed share included.
+     * F1(a): would flipping to [target] strand debt that [collectDebt] at the flip cannot cover
+     * from the carried balance? Refusal is DAILY-only: from ROLLING the post-collect residual,
+     * from WEEKLY the full raw debt (the WEEKLY->DAILY path in [onPeriodChanged] collects
+     * nothing, so any raw debt there would go dormant uncollected); other targets keep today's
+     * collect-and-carry. From ROLLING this mirrors [collectDebt]'s arithmetic without writing:
+     * the carried live balance, the running pass's spared borrowed share included.
+     * Interplay accepted: ROLLING->WEEKLY (queued weakening) applies via applyDue->
+     * [onPeriodChanged] collect, with residual dormancy in WEEKLY accepted at that step; the
+     * refusal fires at the WEEKLY->DAILY step.
      * SettingsScreen asks before committing the new settings, because by the time
      * [onPeriodChanged] runs the settings row has already flipped and cannot be refused.
      * shortcut: check and commit are separate calls; a debt landing in between (a concurrent
@@ -558,9 +563,11 @@ class TimeBank(
      */
     suspend fun flipCheck(target: ResetPeriod, now: Long = clock.now()): FlipResult = tx.run {
         val s = settings.current()
-        if (s.resetPeriod != ResetPeriod.ROLLING || target != ResetPeriod.DAILY) return@run FlipResult.Ok
+        if (target != ResetPeriod.DAILY) return@run FlipResult.Ok
+        if (s.resetPeriod == ResetPeriod.DAILY) return@run FlipResult.Ok
         val owed = debt()
         if (owed <= 0) return@run FlipResult.Ok
+        if (s.resetPeriod == ResetPeriod.WEEKLY) return@run FlipResult.RefusedResidualDebt(owed)
         val running = sessions.active()?.takeIf { it.reason == SessionReason.SPEND && now < it.plannedEndAt }
         val pending = running?.borrowedMinutes ?: 0
         val collectable = minOf(ExpiryLedger.balance(lots(now), now).coerceAtLeast(0), (owed - pending).coerceAtLeast(0))
