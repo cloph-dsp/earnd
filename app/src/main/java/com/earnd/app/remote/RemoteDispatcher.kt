@@ -27,6 +27,7 @@ import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.UnlockCap
 import com.earnd.app.ui.apps.normalizeHost
 import com.earnd.app.ui.settings.SettingsChanges
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
@@ -68,6 +69,8 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                     !backend.remoteEnabled() -> fail("disabled", "Remote access is turned off in Earnd settings")
                     else -> run(cmd, RemoteArgs(raw))
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: ForbiddenField) {
                 fail("forbidden", e.message)
             } catch (e: WeakenForbidden) {

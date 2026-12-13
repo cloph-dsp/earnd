@@ -9,9 +9,11 @@ import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -513,5 +515,25 @@ class RemoteDispatcherTest {
         assertTrue(b.habits.getValue(g).overTargetReward)
         assertTrue(d.handle("habits.update", mapOf("id" to "$g", "over_target_reward" to "off")).startsWith("{\"ok\":true"))
         assertFalse(b.habits.getValue(g).overTargetReward)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test fun cancelledCommandPropagatesInsteadOfAnswering() = runTest {
+        b.settings = Settings(allDoneUnlock = false) // else the sole due habit's check-in is phone-only and never reaches checkIn
+        val id = b.saveHabit(HabitEntity(name = "x", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        val job = async { d.handle("habits.checkin", mapOf("id" to "$id")) }
+        runCurrent() // let handle reach FakeBackend.checkIn's delay(1) before cancelling
+        val auditsBefore = b.audit.size
+        job.cancel()
+        var result: String? = null
+        var cancelled = false
+        try {
+            result = job.await()
+        } catch (e: CancellationException) {
+            cancelled = true
+        }
+        assertTrue("cancelled command must propagate CancellationException, got: $result", cancelled)
+        assertEquals(null, result)
+        assertEquals("no audit row for a cancelled command; audit=${b.audit}", auditsBefore, b.audit.size)
     }
 }
