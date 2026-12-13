@@ -101,6 +101,7 @@
     <string name="health_missing_title">Há algo desligado</string>
     <string name="health_missing_tap">Toca para rever as permissões.</string>
     <string name="health_alarm_muted_title">O volume do alarme está a zero</string>
+    <string name="health_probe_failed_title">O Earnd não conseguiu verificar tudo</string>
     <string name="health_alarm_muted_body">Os alarmes vão tocar sem som. Toca para abrir as definições de som.</string>
     <string name="home_off_day">Folga</string>
     <string name="home_day_today">Hoje</string>

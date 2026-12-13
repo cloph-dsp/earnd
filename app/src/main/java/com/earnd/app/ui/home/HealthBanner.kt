@@ -79,16 +79,22 @@ fun HealthBanner(onOpenPermissions: () -> Unit, blockingEnabled: Boolean) {
             tint = p.red,
             onClick = onOpenPermissions,
         )
+        if (health.probeFailed) HealthRow(
+            text = stringResource(R.string.health_probe_failed_title),
+            tint = p.red,
+            modifier = Modifier.padding(top = if (health.missing.isNotEmpty()) 6.dp else 0.dp),
+            onClick = onOpenPermissions,
+        )
         if (health.blockingPaused) HealthRow(
             text = stringResource(R.string.blocking_guard_off_title),
             tint = p.red,
-            modifier = Modifier.padding(top = if (health.missing.isNotEmpty()) 6.dp else 0.dp),
+            modifier = Modifier.padding(top = if (health.missing.isNotEmpty() || health.probeFailed) 6.dp else 0.dp),
             onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         )
         if (health.alarmMuted) HealthRow(
             text = stringResource(R.string.health_alarm_muted_title),
             tint = p.amber,
-            modifier = Modifier.padding(top = if (health.missing.isNotEmpty() || health.blockingPaused) 6.dp else 0.dp),
+            modifier = Modifier.padding(top = if (health.missing.isNotEmpty() || health.probeFailed || health.blockingPaused) 6.dp else 0.dp),
             onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
         )
     }
