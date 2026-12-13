@@ -5,6 +5,8 @@ import com.earnd.app.data.entity.AppRule
 import com.earnd.app.data.entity.AppRuleEntity
 import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.Charging
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Block-list edits. Changes that make blocking stronger apply at once; changes that weaken it
@@ -12,6 +14,7 @@ import com.earnd.app.domain.Charging
  * cooldown. Queued edits are kept in raw settings as "key|rule|isWebsite|label|appliesAt" lines.
  */
 object PendingRuleChanges {
+    private val mutex = Mutex()
     private const val KEY = "ui.pendingRuleChanges"
     private const val REMOVE = "-"
     private const val CHARGE = "CHARGE:"
@@ -21,7 +24,7 @@ object PendingRuleChanges {
     private val dao get() = ServiceLocator.db.appRuleDao()
 
     /** Mark as leisure (always strengthening). An existing charging rate is kept. */
-    suspend fun addLeisure(key: String, label: String, isWebsite: Boolean) {
+    suspend fun addLeisure(key: String, label: String, isWebsite: Boolean) = mutex.withLock {
         dropPending(key)
         dao.upsert(AppRuleEntity(key, AppRule.LEISURE, isWebsite, label, meterPct = dao.get(key)?.takeIf { it.rule == AppRule.LEISURE }?.meterPct ?: Charging.DEFAULT_RATE))
         ServiceLocator.changeBus.emit(ChangeKind.BLOCKLIST)
@@ -36,38 +39,41 @@ object PendingRuleChanges {
      * (FULL -> METERED, lower rate) is a weakening: it waits out the hard-mode cooldown like the other weakenings
      * (callers put the puzzle gate in front). Returns when it applies.
      */
-    suspend fun setCharging(key: String, label: String, pct: Int?): Long {
-        val cur = dao.get(key)?.takeIf { it.rule == AppRule.LEISURE } ?: return ServiceLocator.clock.now()
-        if (Charging.loosens(cur.meterPct, pct)) return weaken(Pending(key, CHARGE + (pct ?: Charging.DEFAULT_RATE).toString(), false, label, 0))
+    suspend fun setCharging(key: String, label: String, pct: Int?): Long = mutex.withLock {
+        val cur = dao.get(key)?.takeIf { it.rule == AppRule.LEISURE } ?: return@withLock ServiceLocator.clock.now()
+        if (Charging.loosens(cur.meterPct, pct)) return@withLock weakenLocked(Pending(key, CHARGE + (pct ?: Charging.DEFAULT_RATE).toString(), false, label, 0))
         read().firstOrNull { it.key == key && it.rule.startsWith(CHARGE) }?.let { dropPending(key) }
         dao.upsert(cur.copy(meterPct = pct))
         ServiceLocator.changeBus.emit(ChangeKind.BLOCKLIST)
-        return ServiceLocator.clock.now()
+        ServiceLocator.clock.now()
     }
 
     /** Mark an app as always available. */
     suspend fun allow(key: String, label: String): Long = weaken(Pending(key, AppRule.ALLOWED.name, false, label, 0))
 
     /** Undo always-available (strengthening). */
-    suspend fun disallow(key: String) {
+    suspend fun disallow(key: String) = mutex.withLock {
         dropPending(key)
         dao.delete(key)
         ServiceLocator.changeBus.emit(ChangeKind.BLOCKLIST)
     }
 
-    suspend fun pending(): List<Pending> = read()
+    suspend fun pending(): List<Pending> = mutex.withLock { read() }
 
-    suspend fun cancel(key: String) = dropPending(key)
+    suspend fun cancel(key: String) = mutex.withLock { dropPending(key) }
 
-    suspend fun applyDue(now: Long) {
+    suspend fun applyDue(now: Long) = mutex.withLock {
         val (due, later) = read().partition { it.appliesAt <= now }
-        if (due.isEmpty()) return
-        due.forEach { apply(it) }
-        write(later)
-        ServiceLocator.changeBus.emit(ChangeKind.BLOCKLIST)
+        if (due.isNotEmpty()) {
+            due.forEach { apply(it) }
+            write(later)
+            ServiceLocator.changeBus.emit(ChangeKind.BLOCKLIST)
+        }
     }
 
-    private suspend fun weaken(p: Pending): Long {
+    private suspend fun weaken(p: Pending): Long = mutex.withLock { weakenLocked(p) }
+
+    private suspend fun weakenLocked(p: Pending): Long {
         val s = ServiceLocator.settings.current()
         val now = ServiceLocator.clock.now()
         if (!s.hardMode) {

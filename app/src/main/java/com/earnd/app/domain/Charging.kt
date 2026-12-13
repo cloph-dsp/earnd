@@ -110,10 +110,10 @@ class MeterEngine(
     private val record: suspend (key: String, at: Long, minutes: Int, rawMs: Long) -> Unit = { _, _, _, _ -> },
 ) {
     private val mutex = Mutex()
-    private var lastAt: Long? = null
-    private var active: MeterActive? = null
-    private var carry: Long? = null
-    private var balance = 0
+    @Volatile private var lastAt: Long? = null
+    @Volatile private var active: MeterActive? = null
+    @Volatile private var carry: Long? = null
+    @Volatile private var balance = 0
     /** Raw ms seen since the last charge, recorded with the minutes those ms produced. */
     private var rawPending = 0L
 

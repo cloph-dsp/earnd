@@ -11,6 +11,8 @@ import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.DailyWindow
 import com.earnd.app.domain.localDate
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class PendingItem(val ownerKind: OwnerKind, val ownerId: Long, val label: String, val nagCount: Int)
 
@@ -25,6 +27,7 @@ class NagEngine(
     private val clock: Clock,
     private val labels: suspend (OwnerKind, Long) -> String = { k, id -> "${k.name.lowercase()} $id" },
 ) {
+    private val mutex = Mutex()
     @Volatile private var quiet: (java.time.LocalDate) -> DailyWindow = quietOf(Settings())
     /** Written by the guard and by each nag pass; never by [NagDecision]. */
     @Volatile var ambient: NagAmbient = NagAmbient()
@@ -33,7 +36,7 @@ class NagEngine(
         NagSchedule.next(state, cfg, now, clock.zone(), quiet)
 
     /** An item became due and is not done yet. Keeps counts if it was already tracked. */
-    suspend fun onDue(ownerKind: OwnerKind, ownerId: Long, dueAt: Long) {
+    suspend fun onDue(ownerKind: OwnerKind, ownerId: Long, dueAt: Long) = mutex.withLock {
         refreshQuiet()
         val existing = nags.get(ownerKind, ownerId)
         val base = if (existing != null && existing.dueAt == dueAt) existing
@@ -43,7 +46,7 @@ class NagEngine(
     }
 
     /** Alarm fired: gates each due item, bumps the ones that get a prompt, returns all pending. */
-    suspend fun onFired(now: Long, trigger: NagTrigger = NagTrigger.TIMER): List<PendingItem> {
+    suspend fun onFired(now: Long, trigger: NagTrigger = NagTrigger.TIMER): List<PendingItem> = mutex.withLock {
         val settingsNow = refreshQuiet()
         val zone = clock.zone()
         val window = quiet(clock.localDate(now))
@@ -82,7 +85,7 @@ class NagEngine(
                 NagDecision.None -> nags.upsert(s.copy(nextNagAt = nextNagAt(s, cfg, now)?.let { maxOf(it, now + 60_000L) }))
             }
         }
-        return pending(now)
+        pending(now)
     }
 
     /** How many real prompts went out today. The counter is only written on a prompt. */
@@ -99,34 +102,36 @@ class NagEngine(
     }
 
     /** Full-screen alarm snooze. Returns the new nag time, or null if the snooze limit is reached. */
-    suspend fun snooze(ownerKind: OwnerKind, ownerId: Long, now: Long, minutes: Int = NagSchedule.SNOOZE_MIN): Long? {
-        val s = nags.get(ownerKind, ownerId) ?: return null
-        if (!NagSchedule.canSnooze(s, configs.get(ownerKind, ownerId))) return null
+    suspend fun snooze(ownerKind: OwnerKind, ownerId: Long, now: Long, minutes: Int = NagSchedule.SNOOZE_MIN): Long? = mutex.withLock {
+        val s = nags.get(ownerKind, ownerId) ?: return@withLock null
+        if (!NagSchedule.canSnooze(s, configs.get(ownerKind, ownerId))) return@withLock null
         val at = now + minutes * 60_000L
         nags.upsert(s.copy(snoozeCount = s.snoozeCount + 1, nextNagAt = at))
-        return at
+        at
     }
 
-    suspend fun resolve(ownerKind: OwnerKind, ownerId: Long) = nags.delete(ownerKind, ownerId)
+    suspend fun resolve(ownerKind: OwnerKind, ownerId: Long) = mutex.withLock { nags.delete(ownerKind, ownerId) }
 
     /**
      * Partial progress on a still-pending item (e.g. 6 of 10 glasses): the escalation starts over from [at], so the next
      * nag is a first, gentle one instead of the 5th.
      */
-    suspend fun restart(ownerKind: OwnerKind, ownerId: Long, at: Long) {
+    suspend fun restart(ownerKind: OwnerKind, ownerId: Long, at: Long) = mutex.withLock {
         refreshQuiet()
-        val s = nags.get(ownerKind, ownerId) ?: return
-        val base = s.copy(nagCount = 0, snoozeCount = 0, lastNagAt = at)
-        nags.upsert(base.copy(nextNagAt = nextNagAt(base, configs.get(ownerKind, ownerId), clock.now())))
+        val s = nags.get(ownerKind, ownerId)
+        if (s != null) {
+            val base = s.copy(nagCount = 0, snoozeCount = 0, lastNagAt = at)
+            nags.upsert(base.copy(nextNagAt = nextNagAt(base, configs.get(ownerKind, ownerId), clock.now())))
+        }
     }
 
     /**
      * Stop: the item stays pending (listed, not done) but stops nagging and ringing until its next
      * due/reminder time creates a fresh state.
      */
-    suspend fun silence(ownerKind: OwnerKind, ownerId: Long) {
-        val s = nags.get(ownerKind, ownerId) ?: return
-        nags.upsert(s.copy(nextNagAt = null))
+    suspend fun silence(ownerKind: OwnerKind, ownerId: Long) = mutex.withLock {
+        val s = nags.get(ownerKind, ownerId)
+        if (s != null) nags.upsert(s.copy(nextNagAt = null))
     }
 
     suspend fun pending(now: Long): List<PendingItem> =
