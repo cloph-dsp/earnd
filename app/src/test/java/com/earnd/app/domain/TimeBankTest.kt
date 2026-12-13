@@ -259,8 +259,22 @@ class TimeBankTest {
         assertEquals(59, bank.balance().minutes)
     }
 
+    @Test fun refundExpiresAtEarliestTouchedLot() = runTest {
+        // reserveMax 0 keeps the expiry-purse sweep out of the balance this test prices.
+        settings.update { it.copy(resetPeriod = ResetPeriod.ROLLING, reserveMax = 0) }
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1) // A: expires T0+24h
+        clock.advanceMin(60)
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // B: expires T0+25h
+        assertTrue(bank.open(40) is SpendResult.Started) // FIFO: all of A, 10 of B
+        clock.advanceMin(1)
+        bank.endSession() // refund 39
+        clock.set(LocalDateTime.of(2026, 3, 5, 10, 30)) // T0+24h30m: A's expiry passed, B's not
+        assertEquals(20, bank.balance().minutes) // B's remainder only; the refund took A's expiry
+    }
+
     @Test fun expiredSessionIsClosed() = runTest {
-        bank.startSession(5, SessionReason.ALL_DONE)
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        assertTrue(bank.open(5) is SpendResult.Started)
         clock.advanceMin(6)
         assertNull(bank.activeSession())
     }

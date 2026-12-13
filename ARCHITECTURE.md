@@ -227,7 +227,6 @@ class TimeBank(ledger: LedgerDao, sessions: SessionDao, settings: SettingsReposi
   suspend fun reverse(sourceKind: OwnerKind, sourceId: Long)       // undo of a check-in / task
   suspend fun spend(minutes: Int): SpendResult                    // refused in hard mode / no balance
   suspend fun open(requested: Int): SpendResult                   // bank first, then credit up to borrowCapMin
-  suspend fun startSession(minutes: Int, reason: String): SpendResult
   suspend fun endSession(now: Long = clock.now())                 // refunds unused minutes when ended early
   fun observeActiveSession(): Flow<UnlockSessionEntity?>
   suspend fun resetIfPeriodRolled(now: Long = clock.now())        // writes RESET entry zeroing balance

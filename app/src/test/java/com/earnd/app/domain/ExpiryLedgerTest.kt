@@ -41,6 +41,14 @@ class ExpiryLedgerTest {
         assertEquals(29 * h, c.lastExpiresAt)
     }
 
+    @Test fun spendReportsEarliestTouchedExpiry() {
+        val lots = listOf(Lot(1, 0, 100, 10), Lot(2, 0, 200, 10))
+        val c = ExpiryLedger.spend(lots, 0, 15)!!
+        assertEquals(mapOf(1L to 0, 2L to 5), c.remaining)
+        assertEquals(100L, c.firstExpiresAt)
+        assertEquals(200L, c.lastExpiresAt)
+    }
+
     @Test fun spendSkipsExpiredLots() {
         val lots = listOf(lot(1, 0, 10), lot(2, 5, 10))
         val c = ExpiryLedger.spend(lots, 25 * h, 4)!!

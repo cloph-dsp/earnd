@@ -15,8 +15,9 @@ data class Lot(
 /** Minutes that lapse together at [at] (grouped to the minute). */
 data class NextExpiry(val at: Long, val minutes: Int)
 
-/** New unspent amounts for lots, by id, plus the expiry of the last lot touched. */
-data class LotChanges(val remaining: Map<Long, Int>, val lastExpiresAt: Long? = null, val uncovered: Int = 0)
+/** New unspent amounts for lots, by id, plus the expiries of the first and last lots touched. */
+data class LotChanges(val remaining: Map<Long, Int>, val lastExpiresAt: Long? = null, val uncovered: Int = 0,
+                      val firstExpiresAt: Long? = null)
 
 /**
  * Pure rolling-expiry arithmetic. A lot counts while `expiresAt > now`; spending consumes the oldest
@@ -46,14 +47,16 @@ object ExpiryLedger {
         var left = minutes
         val changes = LinkedHashMap<Long, Int>()
         var last: Long? = null
+        var first: Long? = null
         for (lot in l) {
             if (left == 0) break
             val take = minOf(left, lot.remaining)
             changes[lot.id] = lot.remaining - take
+            if (first == null) first = lot.expiresAt
             last = lot.expiresAt
             left -= take
         }
-        return LotChanges(changes, last)
+        return LotChanges(changes, lastExpiresAt = last, firstExpiresAt = first)
     }
 
     /**

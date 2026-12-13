@@ -288,9 +288,9 @@ class TimeBank(
             sweep(now, s)
             val plan = ExpiryLedger.spend(lots(now), now, minutes) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
             applyChanges(plan)
-            // expiresAt on a SPEND row remembers the lot the last spent minutes came from, for refunds.
+            // expiresAt on a SPEND row remembers the first (earliest-expiring) lot touched, for refunds.
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key,
-                expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
+                expiresAt = plan.firstExpiresAt?.takeIf { it != Long.MAX_VALUE }))
         } else {
             if (ledger.sum(key) < minutes) return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -minutes, periodKey = key))
@@ -330,9 +330,9 @@ class TimeBank(
             if (rolling) {
                 val plan = ExpiryLedger.spend(lots(now), now, fromBank) ?: return@run SpendResult.Refused(RefuseReason.NOT_ENOUGH)
                 applyChanges(plan)
-                // expiresAt on a SPEND row remembers the lot it drew from, for refunds.
+                // expiresAt on a SPEND row remembers the first (earliest-expiring) lot touched, for refunds.
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank,
-                    periodKey = key, expiresAt = plan.lastExpiresAt?.takeIf { it != Long.MAX_VALUE }))
+                    periodKey = key, expiresAt = plan.firstExpiresAt?.takeIf { it != Long.MAX_VALUE }))
             } else {
                 ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.SPEND, minutes = -fromBank, periodKey = key))
             }
@@ -371,10 +371,6 @@ class TimeBank(
         bus.emit(ChangeKind.BALANCE)
         taken
     }
-
-    /** Starts a session without touching the ledger; ends any running one first. */
-    suspend fun startSession(minutes: Int, reason: String, borrowed: Int = 0): SpendResult =
-        tx.run { startSessionLocked(minutes, reason, borrowed) }
 
     private suspend fun startSessionLocked(minutes: Int, reason: String, borrowed: Int = 0,
                                            now: Long = clock.now(), plannedEndAt: Long? = null): SpendResult {
