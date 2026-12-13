@@ -14,4 +14,7 @@ class TaskRowMathTest {
     @Test fun paidReportsNetFocusPay() = assertEquals(250, paidSoFar(600, 250))
     @Test fun paidZeroWhenNothingPaid() = assertEquals(0, paidSoFar(600, 0))
     @Test fun paidZeroWithoutReward() = assertEquals(0, paidSoFar(null, 250))
+    @Test fun paidCappedAtRewardWhenOverpaid() = assertEquals(600, paidSoFar(600, 900))
+    @Test fun paidCappedWhenRewardEditedBelowPaid() = assertEquals(250, paidSoFar(250, 600))
+    @Test fun paidZeroForZeroRewardEvenWhenOverpaid() = assertEquals(0, paidSoFar(0, 900))
 }

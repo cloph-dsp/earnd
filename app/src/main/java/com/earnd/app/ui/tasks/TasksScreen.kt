@@ -1,5 +1,6 @@
 package com.earnd.app.ui.tasks
 
+import android.util.Log
 import com.earnd.app.i18n.Str
 import com.earnd.app.R
 import androidx.compose.ui.res.stringResource
@@ -79,9 +80,9 @@ import kotlinx.coroutines.delay
 internal fun remainingPayable(reward: Int?, netPaid: Int): Int =
     ((reward ?: 0) - netPaid.coerceAtLeast(0)).coerceAtLeast(0)
 
-/** Minutes already paid toward the reward (only meaningful when a reward exists). */
+/** Minutes already paid toward the reward (only meaningful when a reward exists), capped at the reward for display. */
 internal fun paidSoFar(reward: Int?, netPaid: Int): Int =
-    if (reward != null && reward > 0) netPaid.coerceAtLeast(0) else 0
+    if (reward != null && reward > 0) netPaid.coerceIn(0, reward) else 0
 
 private val OPEN_BUCKETS = listOf(TaskBucket.OVERDUE, TaskBucket.TODAY, TaskBucket.UPCOMING, TaskBucket.NO_DATE)
 
@@ -103,12 +104,21 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     val subCounts by remember { ts.observeSubCounts() }.collectAsState(initial = emptyList())
     val subById = subCounts.associateBy { it.id }
     val focusSession by remember { ServiceLocator.focus.observe() }.collectAsState(initial = null)
+    val focusOutcome by remember { ServiceLocator.focus.outcome }.collectAsState(initial = null)
     val visibleIds = lists.values.filterNotNull().flatten().map { it.id } + completed.orEmpty().map { it.id }
-    val nets by produceState(emptyMap<Long, Int>(), visibleIds, focusSession) {
-        value = ServiceLocator.timeBank.netAllForTasks(visibleIds)
+    val snackbar = remember { SnackbarHostState() }
+    val netsFailedMsg = stringResource(R.string.common_something_failed)
+    // Null until the ledger answers: null suppresses figures instead of flashing the gross reward.
+    val nets by produceState<Map<Long, Int>?>(null, visibleIds, focusSession, focusOutcome) {
+        runCatching { ServiceLocator.timeBank.netAllForTasks(visibleIds) }
+            .onSuccess { value = it }
+            .onFailure {
+                Log.e("Earnd", "Task nets load failed", it)
+                value = null
+                snackbar.showSnackbar(netsFailedMsg)
+            }
     }
     var showCompleted by rememberSaveable { mutableStateOf(false) }
-    val snackbar = remember { SnackbarHostState() }
 
     // Same frame as the Habits tab: 22sp title row, quiet add button bottom right, flat rows.
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = { AddFab(onClick = onNewTask, description = stringResource(R.string.tasks_new_with_details)) }) { pad ->
@@ -136,7 +146,7 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
             }
             if (showCompleted) items(done, key = { "c${it.id}" }) { t ->
                 val sc = subById[t.id]
-                TaskRow(t, onOpenTask, snackbar, netPaid = nets[t.id] ?: 0, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
+                TaskRow(t, onOpenTask, snackbar, netPaid = nets?.let { it[t.id] ?: 0 }, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
             }
         }
         item { Box(Modifier.size(88.dp)) }
@@ -144,18 +154,18 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     }
 }
 
-private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit, host: SnackbarHostState, nets: Map<Long, Int>, subCounts: Map<Long, TaskSubCount>) {
+private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit, host: SnackbarHostState, nets: Map<Long, Int>?, subCounts: Map<Long, TaskSubCount>) {
     if (tasks.isEmpty()) return
     item(key = "h$b") { SectionTitle(stringResource(R.string.tasks_bucket_count, stringResource(bucketLabelRes(b)), tasks.size)) }
     items(tasks, key = { it.id }) { t ->
         val sc = subCounts[t.id]
-        TaskRow(t, onOpen, host, netPaid = nets[t.id] ?: 0, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
+        TaskRow(t, onOpen, host, netPaid = nets?.let { it[t.id] ?: 0 }, subDone = sc?.done ?: 0, subTotal = sc?.total ?: 0)
         com.earnd.app.ui.theme.RowDivider()
     }
 }
 
 @Composable
-fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = null, netPaid: Int = 0, subDone: Int = 0, subTotal: Int = 0) {
+fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = null, netPaid: Int? = null, subDone: Int = 0, subTotal: Int = 0) {
     val done = t.completedAt != null
     val haptic = LocalHapticFeedback.current
     val failedMsg = stringResource(R.string.common_something_failed)
@@ -238,12 +248,15 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
             }
         }
         // The reward owns the row's last slot and promises only what completion will still pay.
-        val remaining = remainingPayable(t.rewardMinutes, netPaid)
-        val paid = paidSoFar(t.rewardMinutes, netPaid)
-        if (remaining > 0 || paid > 0) {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp).widthIn(min = 40.dp)) {
-                if (remaining > 0) Num("+$remaining", color = if (done) Earnd.palette.muted else Earnd.palette.amber, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 14.sp), maxLines = 1)
-                if (paid > 0) Num(stringResource(R.string.tasks_reward_paid_so_far, paid), color = Earnd.palette.muted, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp), maxLines = 1)
+        // No figure while the ledger is unknown (netPaid == null): never flash the gross reward.
+        if (netPaid != null) {
+            val remaining = remainingPayable(t.rewardMinutes, netPaid)
+            val paid = paidSoFar(t.rewardMinutes, netPaid)
+            if (remaining > 0 || paid > 0) {
+                Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(start = 8.dp).widthIn(min = 40.dp)) {
+                    if (remaining > 0) Num("+$remaining", color = if (done) Earnd.palette.muted else Earnd.palette.amber, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 14.sp), maxLines = 1)
+                    if (paid > 0) Num(stringResource(R.string.tasks_reward_paid_so_far, paid), color = Earnd.palette.muted, style = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp), maxLines = 1)
+                }
             }
         }
     }
