@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageCapture
@@ -135,8 +136,9 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
                     scope.launch {
+                        var name: String? = null
                         try {
-                            val name = store.newFileName()
+                            name = store.newFileName()
                             val ok = withContext(Dispatchers.IO) {
                                 val r = runCatching { PhotoProcessing.downscale(raw, store.path(name)) }
                                 raw.delete()
@@ -146,9 +148,10 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
                             if (ok) onCaptured(name) else { store.delete(name); failed = true }
                         } catch (e: CancellationException) { throw e }
                         catch (e: Throwable) {
+                            Log.e("Earnd", "Photo capture failed", e)
                             runCatching { raw.delete() }
-                            busy = false
-                            failed = true
+                            name?.let { n -> runCatching { store.delete(n) } }
+                            busy = false; failed = true
                         }
                     }
                 }
@@ -156,6 +159,7 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
                 override fun onError(exception: ImageCaptureException) {
                     raw.delete()
                     busy = false
+                    Log.e("Earnd", "Photo capture failed", exception)
                     failed = true
                 }
             })

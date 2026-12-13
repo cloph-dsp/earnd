@@ -94,13 +94,16 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
 
     var more by remember(h.id) { mutableStateOf(false) }
     var saveFailed by remember(h.id) { mutableStateOf(false) }
+    var savedId by remember(h.id) { mutableStateOf(0L) }
     val save: () -> Unit = {
         launchUi({
-            val old = if (isNew) null else sl.db.habitDao().get(h.id)
+            val effectiveId = if (savedId > 0L) savedId else h.id
+            val old = if (effectiveId == 0L) null else sl.db.habitDao().get(effectiveId)
             if (old != null && sl.habitService.hardModeBlocksEdit(old, h)) { hardBlocked = true; return@launchUi }
             val id = sl.habitService.save(
-                h.copy(name = h.name.trim(), minutesPerCheckIn = HabitRules.rewardMinutes(h, sl.settings.current())),
+                h.copy(id = effectiveId, name = h.name.trim(), minutesPerCheckIn = HabitRules.rewardMinutes(h, sl.settings.current())),
             )
+            savedId = id
             AlarmConfigs.apply(OwnerKind.HABIT, id, alarm)
             onDone()
         }) { saveFailed = true }

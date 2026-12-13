@@ -71,6 +71,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     var subDeleted by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var initial by remember { mutableStateOf<TaskEntity?>(null) }
     var initialAlarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
+    var savedId by remember { mutableStateOf(0L) }
     LaunchedEffect(taskId) {
         val loaded = (if (taskId > 0) sl.taskService.get(taskId) else null) ?: TaskEntity(
             title = "", createdAt = sl.clock.now(),
@@ -84,6 +85,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
         subDone = emptyMap()
         subDeleted = emptySet()
         newSubtasks.clear()
+        savedId = 0L
     }
     val taskDefaultReward = remember { sl.settings.settings }.collectAsState(initial = com.earnd.app.data.Settings()).value.defaultTaskRewardMin
     val t = task ?: return
@@ -91,12 +93,14 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     val isSub = t.parentId != null
     val set: (TaskEntity) -> Unit = { task = it }
     var saveFailed by remember(t.id) { mutableStateOf(false) }
-    val subtasks by remember(t.id) { if (t.id > 0) sl.taskService.observeSubtasks(t.id) else flowOf(emptyList()) }
+    val subtaskOwner = if (savedId > 0L) savedId else t.id
+    val subtasks by remember(subtaskOwner) { if (subtaskOwner > 0) sl.taskService.observeSubtasks(subtaskOwner) else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
 
     val save: (() -> Unit) -> Unit = { then ->
         launchUi({
-            val id = sl.taskService.save(t.copy(title = t.title.trim()), applyDefaultReward = false)
+            val id = sl.taskService.save(t.copy(id = if (savedId > 0L) savedId else t.id, title = t.title.trim()), applyDefaultReward = false)
+            savedId = id
             subDeleted.forEach { subId ->
                 AlarmConfigs.clear(OwnerKind.TASK, subId)
                 sl.taskService.delete(subId)
