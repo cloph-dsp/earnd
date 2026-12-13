@@ -180,17 +180,26 @@ class ReserveTest {
         assertEquals(0, b.minutes)
     }
 
-    @Test fun aWatermarkFromTheFutureIsResetNotHonoured() = runTest {
+    @Test fun aFutureWatermarkStallsThePurseAndIsNeverReset() = runTest {
         val (bank, settings, ledger) = env()
         bank.earn(30, 1)
         clock.advanceMin(13 * 60)
         // A restore (or a clock set back) carries a watermark past every expiry.
-        settings.rawPut("bank.bagSwept", (clock.now() + 86_400_000L).toString())
-        val b = bank.balance()
-        // No replay of the expiry: nothing is awarded.
-        assertEquals(0, b.reserve)
+        val futureWatermark = clock.now() + 86_400_000L
+        settings.rawPut("bank.bagSwept", futureWatermark.toString())
+        // D11a: the watermark is NOT reset. expiredBetween stays empty while now < after,
+        // so nothing is re-swept and nothing is credited until wall time catches up.
+        assertEquals(0, bank.balance().reserve)
         assertEquals(0, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
-        // ...but the watermark moves to now, so the purse works from here on.
+        assertEquals(futureWatermark.toString(), settings.rawGet("bank.bagSwept"))
+        clock.advanceMin(23 * 60) // still short of the watermark: the purse stays stalled
+        assertEquals(0, bank.balance().reserve)
+        assertEquals(futureWatermark.toString(), settings.rawGet("bank.bagSwept"))
+        clock.advanceMin(2 * 60) // wall time has passed the watermark: new expiries sweep again
+        bank.earn(30, 2)
+        clock.advanceMin(13 * 60)
+        assertEquals(10, bank.balance().reserve)
+        assertEquals(1, ledger.rows.value.count { it.kind == LedgerKind.RESERVE })
         assertEquals(clock.now().toString(), settings.rawGet("bank.bagSwept"))
     }
 
