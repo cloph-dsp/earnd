@@ -212,6 +212,18 @@
   cannot loosen the current segment out from under the gate, detects stale-copy writes as
   conflicts, exposes queued weakenings before they land, and classifies the last loosening
   settings as weakenings; arm failures log and the nag-history key has a single home.
+
+### Cycle 26 fixes (2026-12-13)
+- Habit detail reports lifetime stats for archived habits instead of zeros under a filled
+  calendar, week-quota habits score against their quota (never 3/7), leaving a habit alone
+  for months no longer reads as "no check-ins yet", undoing a history entry confirms first
+  (and names its date and photo), and the calendar carries its state in shape and words,
+  not colour alone.
+- Remote writes stop refusing none-segment tightenings, reorders validate before writing
+  anything, and creating an alarm with nags off is allowed at birth; cancellations during
+  a ledger load no longer log as load failures, and an empty day stops claiming leisure is
+  unlocked while a focus session runs. REQUIREMENTS and ARCHITECTURE return to code truth
+  (27 divergences closed, two user-facing strings corrected).
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
