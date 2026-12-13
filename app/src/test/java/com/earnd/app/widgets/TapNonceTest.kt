@@ -3,6 +3,7 @@ package com.earnd.app.widgets
 import com.earnd.app.FakeClock
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.ui.habits.tapCheckIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,6 +29,26 @@ class TapNonceTest {
         assertTrue(TapNonce.claim(repo, habitId = 7L, ts = 0L, now = now))
         assertTrue(TapNonce.claim(repo, habitId = 7L, ts = 0L, now = now))
         assertTrue(TapNonce.claim(repo, habitId = 7L, ts = -1L, now = now))
+    }
+
+    @Test fun claimOnlyAfterTheGatePasses() = runTest {
+        var claimed = false
+        var paid = false
+        assertFalse(tapCheckIn(gateOpen = false, claim = { claimed = true; true }, pay = { paid = true }))
+        assertFalse(claimed)
+        assertFalse(paid)
+    }
+
+    @Test fun replayClaimsFalseSoNeverPays() = runTest {
+        var paid = false
+        assertFalse(tapCheckIn(gateOpen = true, claim = { false }, pay = { paid = true }))
+        assertFalse(paid)
+    }
+
+    @Test fun claimThenPayInThatOrder() = runTest {
+        val order = mutableListOf<String>()
+        assertTrue(tapCheckIn(gateOpen = true, claim = { order += "claim"; true }, pay = { order += "pay" }))
+        assertEquals(listOf("claim", "pay"), order)
     }
 
     @Test fun claimPrunesSeededOldKey() = runTest {
