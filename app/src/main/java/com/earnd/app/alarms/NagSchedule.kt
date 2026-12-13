@@ -61,7 +61,7 @@ object NagSchedule {
         val end = w.endOf(at, zone) ?: return at
         val endDay = Instant.ofEpochMilli(end).atZone(zone).toLocalDate()
         val endMin = quietFor(endDay).endMin
-        return endDay.atTime(LocalTime.of(endMin / 60, endMin % 60)).atZone(zone).toInstant().toEpochMilli()
+        return DailyWindow.boundInstant(endDay.atTime(LocalTime.of(endMin / 60, endMin % 60)), zone, at)
     }
 
     /** Earliest daily digest time (quiet end) at or after [after], at most one per calendar day. */
@@ -74,7 +74,7 @@ object NagSchedule {
         while (true) {
             val quiet = quietFor(day)
             val slotMin = if (quiet.startMin == quiet.endMin) 9 * 60 else quiet.endMin
-            val slot = day.atTime(LocalTime.of(slotMin / 60, slotMin % 60)).atZone(zone).toInstant().toEpochMilli()
+            val slot = DailyWindow.boundInstant(day.atTime(LocalTime.of(slotMin / 60, slotMin % 60)), zone, after)
             if (slot >= after && (lastDay == null || day.isAfter(lastDay))) return slot
             day = day.plusDays(1)
         }

@@ -1,6 +1,7 @@
 package com.earnd.app.domain
 
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
@@ -22,7 +23,7 @@ data class DailyWindow(val startMin: Int, val endMin: Int) {
         if (!contains(at, zone)) return null
         val z = Instant.ofEpochMilli(at).atZone(zone)
         val day = if (startMin > endMin && minuteOfDay(at, zone) < endMin) z.toLocalDate().minusDays(1) else z.toLocalDate()
-        return day.atTime(LocalTime.of(startMin / 60, startMin % 60)).atZone(zone).toInstant().toEpochMilli()
+        return boundInstant(day.atTime(LocalTime.of(startMin / 60, startMin % 60)), zone, at)
     }
 
     /** End of the window occurrence containing [at] (epoch ms), or null if outside. */
@@ -30,10 +31,22 @@ data class DailyWindow(val startMin: Int, val endMin: Int) {
         if (!contains(at, zone)) return null
         val z = Instant.ofEpochMilli(at).atZone(zone)
         val day = if (startMin > endMin && minuteOfDay(at, zone) >= startMin) z.toLocalDate().plusDays(1) else z.toLocalDate()
-        return day.atTime(LocalTime.of(endMin / 60, endMin % 60)).atZone(zone).toInstant().toEpochMilli()
+        return boundInstant(day.atTime(LocalTime.of(endMin / 60, endMin % 60)), zone, at)
     }
 
     companion object {
+        /** Wall bound -> instant. Gap bounds land on the transition instant (first valid minute);
+         *  ambiguous bounds pick the pass containing [at] (later offset in the second pass). */
+        fun boundInstant(local: LocalDateTime, zone: ZoneId, at: Long): Long {
+            val resolved = local.atZone(zone)
+            val tr = zone.rules.getTransition(local) ?: return resolved.toInstant().toEpochMilli()
+            return when {
+                tr.isGap -> tr.instant.toEpochMilli()
+                resolved.toInstant().toEpochMilli() <= at -> local.atOffset(tr.offsetAfter).toInstant().toEpochMilli()
+                else -> resolved.toInstant().toEpochMilli()
+            }
+        }
+
         fun minuteOfDay(at: Long, zone: ZoneId): Int =
             Instant.ofEpochMilli(at).atZone(zone).let { it.hour * 60 + it.minute }
     }
