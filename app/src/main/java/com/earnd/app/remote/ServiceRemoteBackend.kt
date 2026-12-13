@@ -11,6 +11,7 @@ import com.earnd.app.ui.apps.PendingRuleChanges
 import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.TaskEntity
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.HabitProgress
@@ -123,6 +124,8 @@ class ServiceRemoteBackend(
         settings.update { cur -> if (cur == expected) new.also { applied = true } else cur }
         return applied
     }
+
+    override suspend fun flipCheck(target: ResetPeriod) = bank.flipCheck(target)
 
     override suspend fun pendingWeakeningAt(): Long? = settings.pendingWeakeningAt()
     override suspend fun pendingKeys(): List<String> = settings.pendingWeakeningKeys()

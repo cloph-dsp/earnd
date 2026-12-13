@@ -129,22 +129,15 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         }
     }
     val change: Change = { transform ->
-        val shown = s
-        // Loosening first passes the removal puzzle (if set), then the hard-mode cooldown.
-        if (shown != null && SettingsChanges.isWeakening(shown, transform(shown))) {
-            gate { weaken(transform) }
-        } else {
-            launchUi(snackbar, somethingFailed) {
-                val cur = sl.settings.current()
-                val target = transform(cur)
-                // F1(a): rolling -> daily is refused while debt would survive the flip dormant;
-                // the check must precede the settings commit (the period listener runs after it).
-                val refused = if (cur.resetPeriod == ResetPeriod.ROLLING && target.resetPeriod == ResetPeriod.DAILY)
-                    sl.timeBank.flipCheck(ResetPeriod.DAILY) as? FlipResult.RefusedResidualDebt else null
-                if (refused != null) {
-                    snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes))
-                } else if (SettingsChanges.isWeakening(cur, target)) gate { weaken(transform) } else sl.settings.update(transform)
-            }
+        launchUi(snackbar, somethingFailed) {
+            val cur = sl.settings.current()
+            val target = transform(cur)
+            // Checked before the gate/commit: a refusal wins over queueing a weakening.
+            // The check must precede the settings commit (the period listener runs after it).
+            val refused = sl.timeBank.flipCheck(target.resetPeriod) as? FlipResult.RefusedResidualDebt
+            if (refused != null) {
+                snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes))
+            } else if (SettingsChanges.isWeakening(cur, target)) gate { weaken(transform) } else sl.settings.update(transform)
         }
     }
 
@@ -192,7 +185,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
                     Page.SCHEDULE -> SchedulePage(cur, change)
                     Page.REMINDERS -> RemindersPage(cur, change)
                     Page.APPEARANCE -> AppearancePage(cur, change)
-                    Page.REMOTE -> RemoteSection()
+                    Page.REMOTE -> RemoteSection(cur)
                     Page.BACKUP -> BackupPage(snackbar)
                     Page.PERMISSIONS -> {
                         Text(
@@ -360,7 +353,7 @@ internal fun DefaultAlarm(kind: OwnerKind, title: String) {
 }
 
 @Composable
-internal fun RemoteSection() {
+internal fun RemoteSection(cur: Settings) {
     val sl = ServiceLocator
     var enabled by remember { mutableStateOf(false) }
     var last by remember { mutableStateOf<String?>(null) }
@@ -372,6 +365,7 @@ internal fun RemoteSection() {
         stringResource(R.string.settings_remote_allow), enabled,
         { v -> enabled = v; launchUi { RemoteSettings.setEnabled(sl.settings, v) } },
         hint = stringResource(R.string.settings_remote_hint),
+        enabled = !cur.hardMode,
     )
     Text(stringResource(R.string.settings_remote_last, last?.let(::describeAudit) ?: stringResource(R.string.settings_remote_none)), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }

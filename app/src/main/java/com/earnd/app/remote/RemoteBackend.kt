@@ -6,7 +6,9 @@ import com.earnd.app.data.entity.AppRuleEntity
 import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.TaskEntity
+import com.earnd.app.domain.FlipResult
 import java.time.LocalDate
 
 /** Everything the remote dispatcher may touch. Kept narrow so forbidden actions are unreachable. */
@@ -51,6 +53,8 @@ interface RemoteBackend {
     suspend fun settings(): Settings
     /** Replaces settings with [new] only if they still equal [expected]; false on a race. */
     suspend fun saveSettings(expected: Settings, new: Settings): Boolean
+    /** DAILY-flip refusal (debt stranded by the flip); Ok where the bank is not wired. */
+    suspend fun flipCheck(target: ResetPeriod): FlipResult = FlipResult.Ok
     /** When a queued phone weakening applies, or null if none is queued. */
     suspend fun pendingWeakeningAt(): Long? = null
     /** Codec keys of a queued phone weakening (empty when none). */

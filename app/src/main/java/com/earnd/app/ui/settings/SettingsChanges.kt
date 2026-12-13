@@ -35,12 +35,16 @@ object SettingsChanges {
             (new.offDayEpochDay != null && new.offDayEpochDay != old.offDayEpochDay) ||
             (new.offDayWeekdays - old.offDayWeekdays).isNotEmpty() ||
             (old.segmentMode && !new.segmentMode) ||
-            new.quietStartMin < old.quietStartMin ||
-            new.quietEndMin > old.quietEndMin ||
-            new.dayStartWeekdayMin > old.dayStartWeekdayMin ||
-            new.dayStartWeekendMin > old.dayStartWeekendMin ||
-            (!old.laterWeekendStart && new.laterWeekendStart) ||
-            (new.nagCapPerDay ?: Int.MAX_VALUE) < (old.nagCapPerDay ?: Int.MAX_VALUE)
+            quietLoosened(old, new) ||
+            weekendShift(new) > weekendShift(old) ||
+            (new.nagCapPerDay ?: Int.MAX_VALUE) < (old.nagCapPerDay ?: Int.MAX_VALUE) ||
+            (old.morningNudgeEnabled && !new.morningNudgeEnabled) ||
+            (old.morningNudgeEnabled && new.morningNudgeMin > old.morningNudgeMin) ||
+            (old.dailyReportEnabled && !new.dailyReportEnabled) ||
+            (old.dailyReportEnabled && new.dailyReportMin > old.dailyReportMin) ||
+            (old.windDownEnabled && !new.windDownEnabled) ||
+            (old.passes && !new.passes) ||
+            new.ringSec < old.ringSec
 
     // Keep in sync with isWeakening — a weakening field without an entry counts but does not name.
     val WEAKENING_LABELS: Map<String, Int> = mapOf(
@@ -79,6 +83,13 @@ object SettingsChanges {
         "dayStartWeekendMin" to R.string.settings_sched_day_starts_weekends,
         "laterWeekendStart" to R.string.settings_sched_later_weekend,
         "nagCapPerDay" to R.string.settings_rem_cap_per_day,
+        "morningNudgeEnabled" to R.string.settings_rem_morning_nudge,
+        "morningNudgeMin" to R.string.settings_at,
+        "dailyReportEnabled" to R.string.settings_rem_daily_report,
+        "dailyReportMin" to R.string.settings_at,
+        "windDownEnabled" to R.string.settings_rem_winddown,
+        "passes" to R.string.settings_blocking_passes,
+        "ringSec" to R.string.settings_rem_ring_for,
     )
 
     /** Removing the session cap or raising it lets one unlock run longer. Compared on canonicals. */
@@ -101,8 +112,19 @@ object SettingsChanges {
         // Any minute that was locked and no longer is counts as loosening.
         val o = DailyWindow(old.bedtimeStartMin, old.bedtimeEndMin)
         val n = DailyWindow(new.bedtimeStartMin, new.bedtimeEndMin)
-        return (0 until 24 * 60 step 5).any { o.contains(it) && !n.contains(it) }
+        return (0 until 24 * 60).any { o.contains(it) && !n.contains(it) }
     }
+
+    // Direction inverted vs bedtime: a minute newly inside quiet hours is loosening (wrap-safe).
+    private fun quietLoosened(old: Settings, new: Settings): Boolean {
+        val o = DailyWindow(old.quietStartMin, old.quietEndMin)
+        val n = DailyWindow(new.quietStartMin, new.quietEndMin)
+        return (0 until 24 * 60).any { n.contains(it) && !o.contains(it) }
+    }
+
+    /** Effective weekend shift: raw weekday/weekend starts only matter through this. */
+    private fun weekendShift(s: Settings): Int =
+        if (s.laterWeekendStart) (s.dayStartWeekendMin - s.dayStartWeekdayMin).coerceAtLeast(0) else 0
 
     private fun vacationLoosened(old: Settings, new: Settings): Boolean {
         val nf = new.vacationFromDay ?: return false

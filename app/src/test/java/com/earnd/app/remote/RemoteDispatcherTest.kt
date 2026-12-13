@@ -12,6 +12,8 @@ import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.TaskEntity
+import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.domain.FlipResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -39,6 +41,7 @@ class RemoteDispatcherTest {
         val weekComplete = mutableMapOf<Long, Int>()
         var pendingAt: Long? = null
         var pendingKeysList: List<String> = emptyList()
+        var flipRefusal: FlipResult = FlipResult.Ok
         var chargingAppliesAt = 1_000L
         var beforeSaveHabit: (() -> Unit)? = null
         var beforeSaveTask: (() -> Unit)? = null
@@ -105,6 +108,7 @@ class RemoteDispatcherTest {
             if (settings != expected) return false
             settings = new; return true
         }
+        override suspend fun flipCheck(target: ResetPeriod): FlipResult = flipRefusal
         override suspend fun pendingWeakeningAt() = pendingAt
         override suspend fun pendingKeys() = pendingKeysList
         override suspend fun appRules() = rules.values.toList()
@@ -228,6 +232,17 @@ class RemoteDispatcherTest {
         assertTrue(d.handle("settings.set", mapOf("hardMode" to "false")).contains("\"error\":\"forbidden\""))
         assertEquals(20, b.settings.unlockCapMin)
         assertTrue(b.settings.hardMode)
+    }
+
+    @Test fun settingsFlipToDailyRefusedRemotelyWhenDebtStrands() = runTest {
+        b.settings = Settings(resetPeriod = ResetPeriod.ROLLING)
+        b.flipRefusal = FlipResult.RefusedResidualDebt(10)
+        val refused = d.handle("settings.tighten", mapOf("resetPeriod" to "DAILY"))
+        assertTrue(refused, refused.contains("forbidden_weaken"))
+        assertEquals(ResetPeriod.ROLLING, b.settings.resetPeriod)
+        b.flipRefusal = FlipResult.Ok
+        assertTrue(d.handle("settings.tighten", mapOf("resetPeriod" to "DAILY")).contains("\"changed\":true"))
+        assertEquals(ResetPeriod.DAILY, b.settings.resetPeriod)
     }
 
     @Test fun anOutOfBandCapIsBadNotAWeakening() = runTest {

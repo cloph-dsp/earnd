@@ -21,6 +21,7 @@ import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.data.entity.TaskEntity
 import com.earnd.app.domain.Charging
+import com.earnd.app.domain.FlipResult
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitSchedule
 import com.earnd.app.domain.Recurrence
@@ -668,6 +669,9 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         checkSettingRanges(new)
         if (new == old) return ok("changed" to false)
         if (SettingsChanges.isWeakening(old, new)) throw WeakenForbidden("that change loosens blocking; only the phone can do it")
+        (backend.flipCheck(new.resetPeriod) as? FlipResult.RefusedResidualDebt)?.let {
+            throw WeakenForbidden("flipping to daily would strand ${it.residualMinutes} min of debt; only the phone can do it")
+        }
         if (!backend.saveSettings(old, new)) return fail("conflict", "settings changed meanwhile; retry")
         return ok("changed" to true, "settings" to wanted.keys.sorted().associateWith { got.getValue(it).ifEmpty { null } })
     }
