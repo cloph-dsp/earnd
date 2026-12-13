@@ -21,7 +21,7 @@ class PhotoStore(context: Context) {
     fun clear() { dir.listFiles().orEmpty().forEach { it.delete() } }
 
     /** Deletes every file whose name is not in [keep] (restore replaces the whole table of names). */
-    fun sweep(keep: Set<String>) { dir.listFiles().orEmpty().filter { it.name !in keep }.forEach { it.delete() } }
+    fun sweep(keep: Set<String>, olderThanMs: Long = Long.MAX_VALUE) { dir.listFiles().orEmpty().filter { it.name !in keep && it.lastModified() < olderThanMs }.forEach { it.delete() } }
 
     companion object {
         const val DIR = "photos"

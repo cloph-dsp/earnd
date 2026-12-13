@@ -4,6 +4,7 @@ import android.app.Application
 import com.earnd.app.alarms.AlarmsModule
 import com.earnd.app.backup.WeeklyBackup
 import com.earnd.app.widgets.WidgetRefresher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,7 +32,9 @@ class EarndApp : Application() {
         }
         appScope.launch {
             ServiceLocator.changeBus.events.filter { it == ChangeKind.SETTINGS }.debounce(600)
-                .collect { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) } }
+                .collect { try { com.earnd.app.notify.Notify.init(this@EarndApp) }
+                    catch (e: CancellationException) { throw e }
+                    catch (e: Exception) { android.util.Log.e("Earnd", "Notify re-arm failed", e) } }
         }
         appScope.launch { runCatching { com.earnd.app.notify.Notify.init(this@EarndApp) } } // nudge and report survive a force-stop
         AlarmsModule.start(this, appScope)     // re-plans alarms on task/habit/settings changes
@@ -42,5 +45,14 @@ class EarndApp : Application() {
             com.earnd.app.alarms.AlarmRingService.sweepStaleNotification(this@EarndApp)
         }
         appScope.launch { runCatching { ServiceLocator.focus.restore() } } // finish or re-arm a focus session after restart
+        appScope.launch(Dispatchers.IO) { // capture orphans from a force-stop mid-capture; 60s guard spares an in-flight write
+            try {
+                val keep = ServiceLocator.db.openHelper.writableDatabase.query(
+                    "SELECT photoPath FROM habit_checkin WHERE photoPath IS NOT NULL AND photoPath <> ''")
+                    .use { c -> buildSet { while (c.moveToNext()) add(java.io.File(c.getString(0)).name) } }
+                ServiceLocator.photoStore.sweep(keep, System.currentTimeMillis() - 60_000)
+            } catch (e: CancellationException) { throw e }
+              catch (e: Exception) { android.util.Log.e("Earnd", "Startup photo sweep failed", e) }
+        }
     }
 }
