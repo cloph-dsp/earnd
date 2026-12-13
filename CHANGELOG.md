@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.2.1 — unreleased (2026-12-13)
+
+### Notifications and alarms
+- **Switching a task's alarm off also silences its nag**: a pending nag whose alarm row is gone (or
+  has nothing enabled) resolves instead of prompting forever.
+- **Upcoming reminders are keyed by tag**, so numeric notification ids can never overflow into
+  another item's reminder as task ids grow.
+- **Wind-down nudge** (opt-in, off by default): one notification 30 minutes before the bedtime lock
+  naming a core habit still open; silent in quiet hours, near the daily report, or when the day is
+  already done.
+- A remote `nag=off` can no longer create an alarm that rings at due; orphan alarm rows are deleted
+  with their task.
+
+### Remote and backup
+- Remote commands run one at a time, so two parallel check-ins cannot both close the day.
+- `habits.list`/`habits.get` report quantity habits complete in the same units as the phone.
+- Restoring a backup no longer re-opens the adb remote surface, and a wipe or restore sweep removes
+  proof photos the restored ledger no longer references.
+- Duplicate ids in a backup now abort loudly instead of silently overwriting a row.
+
+### Metering and screens
+- Idle metering now rests on proof of a person: touch, scrolling, or typing in an editable field.
+  Programmatic text updates and auto-focus no longer keep an untouched app charging.
+- The focus dial scrolls in landscape; the habit-detail figures fit a 360dp screen; habit detail
+  also shows how consistent the habit's usual time of day is.
+- Destructive controls are neutral — the confirmation dialog carries the weight, and a disabled
+  button finally looks disabled. Deleting a saved subtask asks first.
+- Backup failures name the error instead of printing "null"; the permissions blurb no longer
+  invents an overlay permission.
+
+### Upgrades
+- A stored `borrowCapMin` of 0 (the old default) survives the upgrade to the new 15 default, because
+  every settings edit persists every key; the new default applies to fresh installs.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read

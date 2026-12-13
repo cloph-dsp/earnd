@@ -69,7 +69,8 @@ tier.
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
 - Rolling expiry is a continuous 1–336 h choice (slider, whole hours); `settings.tighten
   rollingExpiryHours=<lower>` works remotely. There is no fixed menu of hours.
-- Credit (rolling mode, `borrowCapMin`, **default 15**, `0` = off; UI choices 0/15/30/60/120 (the codec
+- Credit (rolling mode, `borrowCapMin`, **default 15** for new installs — a stored `0` survives an
+  upgrade, because every edit persists every key; `0` = off; UI choices 0/15/30/60/120 (the codec
   accepts any 0..120); raising it is a weakening and the remote can only lower it): the bank may advance
   unearned minutes when it cannot cover a session, but the credit line never advances past the cap and the
   next earnings pay the debt before anything banks. Undoing a check-in whose minutes were already spent can leave a
@@ -215,6 +216,10 @@ Described in our own words; design independently.
   per-habit override.
 - Morning nudge: optional daily notification at a chosen time summarizing today's habits, with a small
   rotating set of short original messages.
+- Wind-down nudge: optional notification 30 minutes before the bedtime lock, naming one core habit
+  still open and what finishing it pays. It stays silent inside quiet hours, within an hour of the
+  daily report, and when every core habit is already done. Off by default; enabling it opts nothing
+  else in.
 - Daily report: optional evening notification with what was done/missed and leisure time used.
 - Screen-time report screen: using Usage Access (optional permission), show today's most-used apps and
   an hour-by-hour bar chart of phone use, plus earned vs spent minutes.
