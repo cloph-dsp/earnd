@@ -91,13 +91,15 @@ class NagEngine(
     /** How many real prompts went out today. The counter is only written on a prompt. */
     suspend fun nagsToday(now: Long): Int {
         val day = clock.localDate(now).toEpochDay().toString()
+        // One key from cycle 22 on; the old pair is still read once so an upgrade mid-day keeps its count.
+        val parts = settings.rawGet("nag.daycount")?.split(':')
+        if (parts != null) return if (parts.getOrNull(0) == day) parts.getOrNull(1)?.toIntOrNull() ?: 0 else 0
         return if (settings.rawGet("nag.day") == day) settings.rawGet("nag.count")?.toIntOrNull() ?: 0 else 0
     }
 
     private suspend fun recordNag(now: Long, count: Int) {
-        val day = clock.localDate(now).toEpochDay().toString()
-        if (settings.rawGet("nag.day") != day) settings.rawPut("nag.day", day)
-        settings.rawPut("nag.count", count.toString())
+        // One write, so a death cannot split the day from its count.
+        settings.rawPut("nag.daycount", "${clock.localDate(now).toEpochDay()}:$count")
         NagHistory.recordPrompt(now, 1)
     }
 

@@ -24,7 +24,7 @@ object NagTicker {
     fun ensure(context: Context) {
         cancelLegacyTick(context)
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE,
+            WORK_NAME, ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<TickWorker>(1, TimeUnit.HOURS).build(),
         )
     }

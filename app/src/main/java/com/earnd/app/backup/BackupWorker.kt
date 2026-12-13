@@ -35,6 +35,7 @@ object WeeklyBackup {
     /** Writes one dated backup, then prunes our own older ones. */
     suspend fun export(context: Context, store: BackupStore, name: String) {
         val resolver = context.contentResolver
+        sweepStalePending(resolver, context.packageName, System.currentTimeMillis() / 1000)
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/json")
@@ -52,17 +53,32 @@ object WeeklyBackup {
         prune(resolver, context.packageName)
     }
 
-    /** Removes the oldest of our backups beyond [KEEP]; only rows this app owns. */
-    private fun prune(resolver: ContentResolver, owner: String) {
-        val selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ?"
-        val args = arrayOf("$PREFIX%", owner)
-        val ids = resolver.query(
-            MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID), selection, args,
-            "${MediaStore.Downloads.DATE_ADDED} DESC, ${MediaStore.Downloads._ID} DESC",
-        )?.use { c -> buildList<Long> { while (c.moveToNext()) add(c.getLong(0)) } } ?: return
-        ids.drop(KEEP).forEach { id ->
+    /** A death mid-write leaves its hidden row behind forever; the 1h floor spares a concurrent export. */
+    private fun sweepStalePending(resolver: ContentResolver, owner: String, nowSec: Long) {
+        ownBackupIds(resolver, owner, pendingOlderThanSec = nowSec - 3600).forEach { id ->
             resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "${MediaStore.Downloads._ID} = ?", arrayOf("$id"))
         }
+    }
+
+    /** Removes the oldest of our backups beyond [KEEP]; only rows this app owns. */
+    private fun prune(resolver: ContentResolver, owner: String) {
+        ownBackupIds(resolver, owner, pendingOlderThanSec = null).drop(KEEP).forEach { id ->
+            resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI, "${MediaStore.Downloads._ID} = ?", arrayOf("$id"))
+        }
+    }
+
+    /** Own backup rows, newest first; with [pendingOlderThanSec], only hidden rows started at or before it. */
+    private fun ownBackupIds(resolver: ContentResolver, owner: String, pendingOlderThanSec: Long?): List<Long> {
+        var selection = "${MediaStore.Downloads.DISPLAY_NAME} LIKE ? AND ${MediaStore.Downloads.OWNER_PACKAGE_NAME} = ?"
+        val args = mutableListOf("$PREFIX%", owner)
+        if (pendingOlderThanSec != null) {
+            selection += " AND ${MediaStore.Downloads.IS_PENDING} = 1 AND ${MediaStore.Downloads.DATE_ADDED} <= ?"
+            args += pendingOlderThanSec.toString()
+        }
+        return resolver.query(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI, arrayOf(MediaStore.Downloads._ID), selection, args.toTypedArray(),
+            "${MediaStore.Downloads.DATE_ADDED} DESC, ${MediaStore.Downloads._ID} DESC",
+        )?.use { c -> buildList<Long> { while (c.moveToNext()) add(c.getLong(0)) } } ?: emptyList()
     }
 }
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 private class FakeNagStateDao : NagStateDao {
@@ -51,5 +52,32 @@ class NagEngineConcurrencyTest {
         val b = async { engine.snooze(OwnerKind.HABIT, 1, now = 1_000) }
         a.await(); b.await()
         assertEquals(2, inner.get(OwnerKind.HABIT, 1)?.snoozeCount)
+    }
+
+    @Test fun dayCountReadsTheSingleKey() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val settings = SettingsRepository(FakeSettingDao(), clock)
+        settings.rawPut("nag.daycount", "${LocalDate.of(2026, 3, 4).toEpochDay()}:2")
+        val engine = NagEngine(FakeNagStateDao(), FakeAlarmConfigDao(), settings, clock)
+        assertEquals(2, engine.nagsToday(clock.now()))
+    }
+
+    @Test fun legacyDayCountPairStillCountsOnUpgrade() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val settings = SettingsRepository(FakeSettingDao(), clock)
+        settings.rawPut("nag.day", LocalDate.of(2026, 3, 4).toEpochDay().toString())
+        settings.rawPut("nag.count", "2")
+        val engine = NagEngine(FakeNagStateDao(), FakeAlarmConfigDao(), settings, clock)
+        assertEquals(2, engine.nagsToday(clock.now()))
+    }
+
+    @Test fun malformedOrYesterdaysKeyReadsZero() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val settings = SettingsRepository(FakeSettingDao(), clock)
+        val engine = NagEngine(FakeNagStateDao(), FakeAlarmConfigDao(), settings, clock)
+        settings.rawPut("nag.daycount", "garbage")
+        assertEquals(0, engine.nagsToday(clock.now()))
+        settings.rawPut("nag.daycount", "${LocalDate.of(2026, 3, 3).toEpochDay()}:5")
+        assertEquals(0, engine.nagsToday(clock.now()))
     }
 }
