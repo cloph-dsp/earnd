@@ -66,38 +66,53 @@ import java.time.ZoneOffset
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        style = MaterialTheme.typography.titleSmall,
+        style = MaterialTheme.typography.titleMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(top = 28.dp, bottom = 6.dp),
     )
 }
 
+/** Draws nothing: [SwitchRow]'s row toggle must not grow a ripple the square house style never had. */
+private val noIndication = object : androidx.compose.foundation.Indication {
+    @Composable
+    override fun rememberUpdatedInstance(interactionSource: androidx.compose.foundation.interaction.InteractionSource) =
+        object : androidx.compose.foundation.IndicationInstance {
+            override fun androidx.compose.ui.graphics.drawscope.ContentDrawScope.drawIndication() {}
+        }
+}
+
 @Composable
 fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, hint: String? = null, enabled: Boolean = true) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Foundation 1.6 toggleable has no indication param: LocalIndication=noIndication keeps the row ripple-free.
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides noIndication) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 6.dp)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             if (hint != null) Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        EarndSwitch(checked, onChange, enabled)
+        EarndSwitch(checked, enabled)
+    }
     }
 }
 
 /** Square switch: the Material pill would be the only rounded control in an app built on right angles. */
 @Composable
-private fun EarndSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean) {
+private fun EarndSwitch(checked: Boolean, enabled: Boolean) {
     val p = Earnd.palette
-    // 48dp touch target around the 44x24 visual: the drawn box stays small, the finger does not.
+    // The row owns the toggle; this box is only the visual, sized inside its 48dp row.
     Box(
-        Modifier
-            .minimumInteractiveComponentSize()
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange),
+        Modifier.minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .size(44.dp, 24.dp)
-                .alpha(if (enabled) 1f else 0.4f)
+                .alpha(if (enabled) 1f else 0.6f)
                 // On is a neutral fill: amber means earned time, never "this switch is on".
                 .background(if (checked) p.text else Color.Transparent, RectangleShape)
                 .border(1.dp, if (checked) p.text else p.edge, RectangleShape)
@@ -112,10 +127,16 @@ private fun EarndSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: 
 /** Single-choice chip row over any list of options. Square, like every other control. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) =
+    ChoiceChips(options, selected, label, enabled = true, onSelect = onSelect)
+
+/** Enabled variant: trailing-lambda callers keep the overload above, so only a caller naming [enabled] lands here. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, enabled: Boolean, onSelect: (T) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { o ->
-            EarndChip(selected = o == selected, text = label(o)) { onSelect(o) }
+            EarndChip(selected = o == selected, text = label(o), enabled = enabled) { onSelect(o) }
         }
     }
 }
@@ -125,10 +146,11 @@ fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelec
  * hairline when not. Selection is neutral on purpose — amber stays reserved for earned time.
  */
 @Composable
-internal fun EarndChip(selected: Boolean, text: String, onClick: () -> Unit) {
+internal fun EarndChip(selected: Boolean, text: String, enabled: Boolean = true, onClick: () -> Unit) {
     val p = Earnd.palette
     FilterChip(
         selected = selected,
+        enabled = enabled,
         onClick = onClick,
         label = { Text(text) },
         modifier = Modifier.minimumInteractiveComponentSize(),
@@ -165,7 +187,7 @@ fun WeekdayPicker(mask: Int, onChange: (Int) -> Unit) {
 fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier) {
     OutlinedTextField(
         value = value?.toString() ?: "",
-        onValueChange = { t -> onChange(t.filter(Char::isDigit).take(5).toIntOrNull()) },
+        onValueChange = { t -> onChange(t.takeWhile(Char::isDigit).take(5).toIntOrNull()) },
         label = { Text(label) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

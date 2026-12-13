@@ -70,15 +70,14 @@ internal fun BlockingPage(cur: Settings, change: Change, onOpenApps: () -> Unit)
     SectionTitle(stringResource(R.string.settings_blocking_unlock_section))
     SwitchRow(
         stringResource(R.string.settings_blocking_passes), cur.passes, { v -> change { it.copy(passes = v) } },
-        hint = stringResource(R.string.settings_blocking_passes_hint),
+        hint = stringResource(if (cur.hardMode) R.string.settings_blocking_passes_hard_hint else R.string.settings_blocking_passes_hint),
+        enabled = !cur.hardMode,
     )
-    if (cur.passes) {
-        Label(stringResource(R.string.settings_blocking_longest))
-        ChoiceChips(UnlockCap.CHOICES, UnlockCap.normalize(cur.unlockCapMin), { it?.let { m -> Str.get(R.string.settings_minutes_short, m) } ?: Str.get(R.string.settings_blocking_no_cap) }) { v ->
-            change { it.copy(unlockCapMin = v) }
-        }
-        Helper(stringResource(R.string.settings_blocking_cap_helper))
+    Label(stringResource(R.string.settings_blocking_longest))
+    ChoiceChips(UnlockCap.CHOICES, UnlockCap.normalize(cur.unlockCapMin), { it?.let { m -> Str.get(R.string.settings_minutes_short, m) } ?: Str.get(R.string.settings_blocking_no_cap) }, enabled = !cur.hardMode) { v ->
+        change { it.copy(unlockCapMin = v) }
     }
+    Helper(stringResource(R.string.settings_blocking_cap_helper))
 
     SectionTitle(stringResource(R.string.settings_blocking_puzzle_section))
     Label(stringResource(R.string.settings_blocking_puzzle_label))
@@ -118,7 +117,7 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
     if (cur.resetPeriod == ResetPeriod.WEEKLY) {
         Label(stringResource(R.string.settings_bank_week_starts))
         ChoiceChips(listOf(DayOfWeek.MONDAY, DayOfWeek.SATURDAY, DayOfWeek.SUNDAY), cur.weekStartsOn,
-            { it.getDisplayName(TextStyle.FULL, Locale.getDefault()).replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } }) { v -> change { it.copy(weekStartsOn = v) } }
+            { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()).replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } }) { v -> change { it.copy(weekStartsOn = v) } }
     }
 
     SectionTitle(stringResource(R.string.settings_bank_unlocking_section))
@@ -143,7 +142,7 @@ internal fun TimeBankPage(cur: Settings, change: Change) {
     ChoiceChips(RewardMode.entries, cur.rewardMode, {
         Str.get(if (it == RewardMode.PER_CHECKIN) R.string.settings_bank_paid_each else R.string.settings_bank_paid_once)
     }) { v -> change { it.copy(rewardMode = v) } }
-    NumberField(stringResource(R.string.settings_bank_default_habit_min), cur.defaultHabitRewardMin,
+    NumberField(stringResource(if (cur.rewardMode == RewardMode.PER_CHECKIN) R.string.settings_bank_default_habit_min else R.string.settings_bank_default_habit_min_alldone), cur.defaultHabitRewardMin,
         { v -> change { it.copy(defaultHabitRewardMin = (v ?: 0).coerceIn(0, 600)) } }, Modifier.fillMaxWidth())
     NumberField(stringResource(R.string.settings_bank_default_task_reward), cur.defaultTaskRewardMin,
         { v -> change { it.copy(defaultTaskRewardMin = v?.coerceIn(0, 600)) } }, Modifier.fillMaxWidth())
@@ -186,8 +185,8 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
         if (s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     }
     add((if (s.comebackBonus) R.string.settings_spec_comeback_on else R.string.settings_spec_comeback_off) to emptyArray<Any>())
-    add((if (s.allDoneUnlock) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
-        (if (s.allDoneUnlock) arrayOf<Any>(s.unlockCapMin ?: AllDoneWindow.DEFAULT_CAP_MIN) else emptyArray<Any>()))
+    add((if (s.allDoneUnlock && s.blockingEnabled) R.string.settings_spec_alldone_on else R.string.settings_spec_alldone_off) to
+        (if (s.allDoneUnlock && s.blockingEnabled) arrayOf<Any>(s.unlockCapMin ?: AllDoneWindow.DEFAULT_CAP_MIN) else emptyArray<Any>()))
     add(R.string.settings_spec_debt to emptyArray<Any>())
 }
 
@@ -278,8 +277,8 @@ internal fun RemindersPage(cur: Settings, change: Change) {
     }
     Label(stringResource(R.string.settings_rem_ring_for))
     com.earnd.app.ui.alarms.RingForPicker(cur.ringSec, withDefault = false) { v -> v?.let { s -> change { it.copy(ringSec = s) } } }
-    Label(stringResource(R.string.settings_rem_volume, cur.alarmVolumePct))
     var vol by remember(cur.alarmVolumePct) { androidx.compose.runtime.mutableFloatStateOf(cur.alarmVolumePct.toFloat()) }
+    Label(stringResource(R.string.settings_rem_volume, vol.toInt()))
     androidx.compose.material3.Slider(
         value = vol, onValueChange = { vol = it },
         onValueChangeFinished = { val p = vol.toInt(); change { it.copy(alarmVolumePct = p) } },

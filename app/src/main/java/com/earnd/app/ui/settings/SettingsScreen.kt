@@ -91,11 +91,15 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     val sl = ServiceLocator
     val s by remember { sl.settings.settings }.collectAsState(initial = null)
     var pendingAt by remember { mutableStateOf<Long?>(null) }
+    var pendingKeys by remember { mutableStateOf<List<String>>(emptyList()) }
     var refresh by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val somethingFailed = stringResource(R.string.common_something_failed)
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
-    LaunchedEffect(s, refresh) { pendingAt = sl.settings.pendingWeakeningAt()?.takeIf { it > 0 } }
+    LaunchedEffect(s, refresh) {
+        pendingAt = sl.settings.pendingWeakeningAt()?.takeIf { it > 0 }
+        pendingKeys = sl.settings.pendingWeakeningKeys()
+    }
     val context = LocalContext.current
     // Reminder times depend on these, so re-arm when any of them change.
     LaunchedEffect(
@@ -141,8 +145,13 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     val banner: @Composable () -> Unit = {
         pendingAt?.let { at ->
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val named = pendingKeys.filter { it in SettingsChanges.WEAKENING_LABELS }.take(2)
+                    .map { stringResource(SettingsChanges.WEAKENING_LABELS.getValue(it)) }
+                val overflow = pendingKeys.size - named.size
+                val parts = named + if (overflow > 0) listOf("+$overflow") else emptyList()
+                val queued = if (parts.isNotEmpty()) " " + stringResource(R.string.settings_looser_queued, parts.joinToString(", ")) else ""
                 Text(
-                    stringResource(R.string.settings_looser_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))),
+                    stringResource(R.string.settings_looser_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))) + queued,
                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.red,
                 )
                 TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.settings.cancelPendingWeakening(); refresh++ } }) { Text(stringResource(R.string.settings_cancel)) }
@@ -199,7 +208,7 @@ private fun CategoryRow(title: String, summary: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             // Navigation labels stay a step below the 18sp screen title they sit under.
             Text(title, style = MaterialTheme.typography.bodyMedium)
-            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3)
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Earnd.palette.muted)
     }
@@ -210,6 +219,7 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         if (s.blockingEnabled) Str.get(R.string.settings_sum_locked) else Str.get(R.string.settings_off),
         s.unlockCapMin?.let { Str.get(R.string.settings_sum_max_min, it) } ?: Str.get(R.string.settings_sum_no_cap),
         if (s.hardMode) Str.get(R.string.settings_sum_hard_mode) else null,
+        if (s.wakeGate) Str.get(R.string.settings_sum_wake_on) else null,
     ).joinToString(" · ")
     Page.TIME_BANK -> when (s.resetPeriod) {
         ResetPeriod.DAILY -> Str.get(R.string.settings_sum_resets_daily)
@@ -222,7 +232,8 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
             s.defaultHabitRewardMin,
         ) +
         (if (s.resetPeriod == ResetPeriod.ROLLING && s.borrowCapMin > 0) " · " + Str.get(R.string.settings_sum_credit, s.borrowCapMin) else "") +
-        (if (s.resetPeriod == ResetPeriod.ROLLING && s.reserveMax > 0) " · " + Str.get(R.string.settings_sum_reserve, s.reserveMax) else "")
+        (if (s.resetPeriod == ResetPeriod.ROLLING && s.reserveMax > 0) " · " + Str.get(R.string.settings_sum_reserve, s.reserveMax) else "") +
+        (if (s.resetPeriod == ResetPeriod.WEEKLY) " · " + s.weekStartsOn.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.getDefault()) else "")
     Page.SCHEDULE -> (
         if (s.laterWeekendStart) {
             Str.get(R.string.settings_sum_day_starts_weekend, formatMinuteOfDay(s.dayStartWeekdayMin), formatMinuteOfDay(s.dayStartWeekendMin))
@@ -245,8 +256,11 @@ private fun summary(p: Page, s: Settings, remoteOn: Boolean): String = when (p) 
         else Str.get(R.string.settings_sum_report_off)
         ) +
         " · " + (s.nagCapPerDay?.let { Str.get(R.string.settings_sum_nag_cap, it) } ?: Str.get(R.string.settings_sum_nag_no_cap)) +
-        " · " + if (s.windDownEnabled && s.bedtimeEnabled) Str.get(R.string.settings_sum_winddown, formatMinuteOfDay(WindDown.minuteOfDay(s)))
-            else Str.get(R.string.settings_sum_winddown_off)
+        " · " + when {
+            s.windDownEnabled && s.bedtimeEnabled -> Str.get(R.string.settings_sum_winddown, formatMinuteOfDay(WindDown.minuteOfDay(s)))
+            s.windDownEnabled -> Str.get(R.string.settings_sum_winddown_needs_bedtime)
+            else -> Str.get(R.string.settings_sum_winddown_off)
+        }
     Page.APPEARANCE -> listOf(
         Str.get(when (s.themeMode) {
             ThemeMode.SYSTEM -> R.string.settings_sum_theme_system
@@ -351,7 +365,7 @@ internal fun RemoteSection() {
         { v -> enabled = v; launchUi { RemoteSettings.setEnabled(sl.settings, v) } },
         hint = stringResource(R.string.settings_remote_hint),
     )
-    Text(stringResource(R.string.settings_remote_last, last?.let(::describeAudit) ?: stringResource(R.string.settings_remote_none)), style = MaterialTheme.typography.bodySmall)
+    Text(stringResource(R.string.settings_remote_last, last?.let(::describeAudit) ?: stringResource(R.string.settings_remote_none)), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }
 
 /** Turns one audit JSON line into a short readable summary; falls back to the raw line. */

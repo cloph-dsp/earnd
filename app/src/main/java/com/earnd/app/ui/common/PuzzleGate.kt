@@ -9,13 +9,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.earnd.app.ServiceLocator
@@ -35,6 +40,7 @@ import com.earnd.app.R
  */
 @Composable
 fun rememberPuzzleGate(): (() -> Unit) -> Unit {
+    val ctx = LocalContext.current
     val settings by remember { ServiceLocator.settings.settings }.collectAsState(initial = Settings())
     var challenge by remember { mutableStateOf<RemovalPuzzle.Challenge?>(null) }
     var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -44,7 +50,11 @@ fun rememberPuzzleGate(): (() -> Unit) -> Unit {
             val a = pendingAction
             challenge = null; pendingAction = null
             a?.invoke()
-        }, onCancel = { challenge = null; pendingAction = null })
+        }, onCancel = {
+            val wasPending = pendingAction != null
+            challenge = null; pendingAction = null
+            if (wasPending) Toast.makeText(ctx, R.string.settings_puzzle_cancelled, Toast.LENGTH_SHORT).show()
+        })
     }
 
     return remember(settings.removalPuzzle) {
@@ -59,6 +69,9 @@ fun rememberPuzzleGate(): (() -> Unit) -> Unit {
 private fun PuzzleDialog(c: RemovalPuzzle.Challenge, onSolved: () -> Unit, onCancel: () -> Unit) {
     var input by remember(c) { mutableStateOf("") }
     var wrong by remember(c) { mutableStateOf(false) }
+    val focusRequester = remember(c) { FocusRequester() }
+    // Numeric-only autofocus: opening the IME over the sentence field covers the dialog on small screens.
+    LaunchedEffect(c) { if (c.kind == PuzzleKind.ARITHMETIC) runCatching { focusRequester.requestFocus() } }
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(R.string.home_puzzle_title)) },
@@ -75,7 +88,7 @@ private fun PuzzleDialog(c: RemovalPuzzle.Challenge, onSolved: () -> Unit, onCan
                     Text(c.prompt, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(vertical = 10.dp))
                 }
                 OutlinedTextField(
-                    input, { input = it; wrong = false }, modifier = Modifier.fillMaxWidth(),
+                    input, { input = it; wrong = false }, modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                     singleLine = c.kind == PuzzleKind.ARITHMETIC, isError = wrong,
                     keyboardOptions = if (c.kind == PuzzleKind.ARITHMETIC) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
                     supportingText = if (wrong) ({ Text(stringResource(R.string.home_puzzle_wrong)) }) else null,

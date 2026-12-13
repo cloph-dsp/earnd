@@ -1,5 +1,6 @@
 package com.earnd.app.ui.settings
 
+import com.earnd.app.R
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.RewardMode
@@ -34,6 +35,39 @@ object SettingsChanges {
             (new.offDayEpochDay != null && new.offDayEpochDay != old.offDayEpochDay) ||
             (new.offDayWeekdays - old.offDayWeekdays).isNotEmpty() ||
             (old.segmentMode && !new.segmentMode)
+
+    // Keep in sync with isWeakening — a weakening field without an entry counts but does not name.
+    val WEAKENING_LABELS: Map<String, Int> = mapOf(
+        "hardMode" to R.string.settings_blocking_hard_mode,
+        "blockingEnabled" to R.string.settings_blocking_lock_leisure,
+        "allDoneUnlock" to R.string.settings_bank_all_done_unlock,
+        "resetPeriod" to R.string.settings_bank_reset_label,
+        "rollingExpiryHours" to R.string.settings_bank_expire_label,
+        "weekStartsOn" to R.string.settings_bank_week_starts,
+        "weakenCooldownMin" to R.string.settings_blocking_cooldown,
+        "bedtimeEnabled" to R.string.settings_sched_bedtime_lock,
+        "bedtimeStartMin" to R.string.settings_from,
+        "bedtimeEndMin" to R.string.settings_until,
+        "bedtimeGraceMin" to R.string.settings_sched_bedtime_grace,
+        "vacationFromDay" to R.string.settings_vacation_from,
+        "vacationToDay" to R.string.settings_vacation_to,
+        "defaultTaskRewardMin" to R.string.settings_bank_default_task_reward,
+        "defaultHabitRewardMin" to R.string.settings_bank_default_habit_min,
+        "rewardMode" to R.string.settings_bank_habit_paid,
+        "photoRequiredDefault" to R.string.settings_bank_promise,
+        "segmentMode" to R.string.settings_sched_parts_switch,
+        "morningStartMin" to R.string.settings_sched_morning,
+        "afternoonStartMin" to R.string.settings_sched_afternoon,
+        "eveningStartMin" to R.string.settings_sched_evening,
+        "unlockCapMin" to R.string.settings_blocking_longest,
+        "borrowCapMin" to R.string.settings_bank_credit_label,
+        "reserveMax" to R.string.settings_bank_reserve_label,
+        "removalPuzzle" to R.string.settings_blocking_puzzle_label,
+        "comebackBonus" to R.string.settings_bank_comeback_bonus,
+        "wakeGate" to R.string.settings_wake_gate,
+        "offDayEpochDay" to R.string.settings_rem_off_day,
+        "offDayWeekdays" to R.string.settings_rem_off_day_weekdays,
+    )
 
     /** Removing the session cap or raising it lets one unlock run longer. Compared on canonicals. */
     private fun capLoosened(old: Int?, new: Int?): Boolean = when (val o = UnlockCap.canonical(old)) {

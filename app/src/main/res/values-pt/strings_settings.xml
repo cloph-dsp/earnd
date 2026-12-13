@@ -44,7 +44,9 @@
     <string name="settings_sum_report_off">Relatório desativado</string>
     <string name="settings_sum_winddown">Preparação %1$s</string>
     <string name="settings_sum_winddown_off">Preparação desligada</string>
-    <string name="settings_sum_theme_system">Tema do sistema</string>
+    <string name="settings_sum_winddown_needs_bedtime">Preparação ligada, sem bloqueio de deitar</string>
+    <string name="settings_sum_wake_on">pergunta de começar o dia ligada</string>
+    <string name="settings_sum_theme_system">Seguir o sistema</string>
     <string name="settings_sum_compact">compacta</string>
     <string name="settings_sum_comfortable">confortável</string>
     <string name="settings_sum_remote_on">Agente local permitido</string>
@@ -55,6 +57,7 @@
     <!-- Hard mode and pending changes -->
     <string name="settings_hard_mode_applies_at">Modo rígido: esta alteração aplica-se às %1$s.</string>
     <string name="settings_looser_applies_at">As definições menos rígidas aplicam-se às %1$s.</string>
+    <string name="settings_looser_queued">Em espera: %1$s</string>
 
     <!-- Permissions page -->
     <string name="settings_permissions_blurb">O serviço de bloqueio, acesso ao uso, notificações, alarmes exatos e execução em segundo plano.</string>
@@ -67,17 +70,19 @@
     <string name="settings_blocking_unlock_section">Janela de desbloqueio</string>
     <string name="settings_blocking_passes">Blocos de minutos</string>
     <string name="settings_blocking_passes_hint">Gasta um bloco de minutos antes de abrir uma app de lazer — de 5 min para cima, dentro do saldo e do limite. Desligado: conta à medida que usas.</string>
+    <string name="settings_blocking_passes_hard_hint">Indisponível no modo rígido — os minutos não se gastam à mão.</string>
     <string name="settings_blocking_longest">Desbloqueio único mais longo</string>
     <string name="settings_blocking_no_cap">Sem limite</string>
     <string name="settings_blocking_cap_helper">Os desbloqueios terminam após este tempo. Os minutos não usados ficam guardados para o seguinte.</string>
     <string name="settings_blocking_puzzle_section">Desafio</string>
+    <string name="settings_puzzle_cancelled">Cancelado — nada mudou.</string>
     <string name="settings_blocking_puzzle_label">Desafio antes de remover um bloqueio ou flexibilizar uma regra</string>
     <string name="settings_puzzle_none">Nenhum</string>
     <string name="settings_puzzle_arithmetic">Aritmética</string>
     <string name="settings_puzzle_sentence">Escrever uma frase</string>
     <string name="settings_blocking_hard_mode">Modo rígido</string>
     <string name="settings_blocking_hard_mode_hint">Os minutos não podem ser gastos manualmente; o lazer só abre quando tudo está feito (uma tolerância na hora de deitar ainda se aplica). Flexibilizar qualquer definição aguarda o período de espera.</string>
-    <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos)</string>
+    <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos) (1–1440)</string>
 
     <!-- Time bank -->
     <string name="settings_bank_reset_section">Reposição</string>
@@ -86,6 +91,7 @@
     <string name="settings_bank_reset_weekly">Semanal</string>
     <string name="settings_bank_reset_rolling">Contínua</string>
     <string name="settings_bank_expire_after">Os minutos expiram após: %1$d h</string>
+    <string name="settings_bank_expire_label">Os minutos expiram após</string>
     <string name="settings_bank_rolling_helper">Cada entrada ganha expira após este tempo. O gasto usa primeiro os minutos mais antigos.</string>
     <string name="settings_bank_week_starts">Início da semana</string>
     <string name="settings_bank_unlocking_section">Desbloqueio</string>
@@ -102,8 +108,9 @@
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>
     <string name="settings_bank_paid_each">Com cada registo</string>
     <string name="settings_bank_paid_once">Quando tudo estiver feito</string>
-    <string name="settings_bank_default_habit_min">Minutos predefinidos por registo</string>
-    <string name="settings_bank_default_task_reward">Recompensa predefinida da tarefa (minutos, vazio = nenhuma)</string>
+    <string name="settings_bank_default_habit_min">Minutos predefinidos por registo (0–600)</string>
+    <string name="settings_bank_default_habit_min_alldone">Minutos predefinidos por hábito (tudo feito) (0–600)</string>
+    <string name="settings_bank_default_task_reward">Recompensa predefinida da tarefa (minutos, vazio = nenhuma) (0–600)</string>
     <string name="settings_bank_promise">Prometo provar</string>
     <string name="settings_bank_promise_hint">Os hábitos são registados com foto, salvo indicação em contrário no hábito.</string>
     <string name="settings_bank_comeback_section">Boas-vindas</string>
@@ -132,7 +139,7 @@
     <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Um lembrete que marcares dentro dele também dispara à hora marcada, e aos fins de semana termina mais tarde pelo mesmo desvio.</string>
     <string name="settings_sched_bedtime_section">Hora de deitar</string>
     <string name="settings_sched_bedtime_lock">Bloquear apps de lazer à noite</string>
-    <string name="settings_sched_bedtime_grace">Tolerância pontual (minutos)</string>
+    <string name="settings_sched_bedtime_grace">Tolerância pontual (minutos) (0–15)</string>
     <string name="settings_sched_parts_section">Partes do dia</string>
     <string name="settings_sched_parts_switch">Desbloquear por parte do dia</string>
     <string name="settings_sched_parts_hint">Concluir os hábitos da manhã abre as apps de lazer até começar a tarde, e assim sucessivamente.</string>
@@ -365,7 +372,7 @@
     <string name="settings_rem_off_day_weekdays">Folgas semanais</string>
     <string name="settings_rem_off_day_weekdays_hint">Os alarmes vibram nestes dias da semana</string>
     <string name="settings_rem_cap_per_day">Lembretes por dia</string>
-    <string name="settings_rem_cap_per_day_hint">Total em todos os itens. Vazio significa sem limite; reinicia à meia-noite.</string>
+    <string name="settings_rem_cap_per_day_hint">Total em todos os itens. Vazio significa sem limite; reinicia à meia-noite. 0–20; o 0 bloqueia todos os lembretes.</string>
     <string name="settings_sum_nag_cap">%1$d/dia</string>
     <string name="settings_sum_nag_no_cap">sem limite</string>
     <string name="settings_wake_section">Manhã</string>

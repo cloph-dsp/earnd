@@ -127,6 +127,10 @@ class SettingsRepository(
     /** When a queued weakening will apply, or null if none is queued. */
     suspend fun pendingWeakeningAt(): Long? = locked { pendingAtLocked() to emptyList() }
 
+    /** Codec keys of a queued weakening (empty when none), for naming it in the UI. */
+    suspend fun pendingWeakeningKeys(): List<String> =
+        locked { (if (pendingAtLocked() != null) pendingChanges().keys.sorted() else emptyList()) to emptyList() }
+
     private suspend fun pendingAtLocked(): Long? {
         val at = dao.get(PENDING_AT)?.toLongOrNull() ?: return null
         // A queue written before changes-only rows held a full snapshot: drop it rather than apply it.
