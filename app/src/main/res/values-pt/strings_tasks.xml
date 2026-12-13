@@ -111,7 +111,7 @@
     <string name="apps_tab_leisure">Apps de lazer</string>
     <string name="apps_tab_websites">Sites</string>
     <string name="apps_tab_always_open">Sempre abertas</string>
-    <string name="apps_header_leisure">As aplicações de lazer abrem enquanto tiver minutos. A percentagem indica quanto do tempo de ecrã é contado; 0% não custa minutos.</string>
+    <string name="apps_header_leisure">As aplicações de lazer abrem enquanto tiver minutos. A percentagem indica quanto do tempo de ecrã é contado; 0%% não custa minutos.</string>
     <string name="apps_header_always_open">Chamadas, mensagens, mapas, definições e esta app ficam sempre abertas. Outras podem ser adicionadas aqui.</string>
     <string name="apps_leisure_tag">Lazer</string>
     <string name="apps_hard_mode_effect">Modo rígido: a alteração entra em vigor às %1$s.</string>

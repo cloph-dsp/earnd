@@ -278,6 +278,21 @@
   the percentage it is, big figures shrink instead of clipping, screen-time
   rows add up to their headline, daily bars explain when they can't match
   the weekly total, and an undo can no longer erase a different task's earn.
+
+### Cycle 31 fixes (2026-12-13)
+- 0.2.1 is release-ready: the first minified release build passes a mapping
+  audit (three classes that R8 renamed are now kept), is signed with the same
+  certificate as every shipped build so it installs over them, drops the
+  remote receiver from the release manifest, and merges the stray 0.2.0
+  notes into this version.
+- Settings: snackbars overlay instead of pushing the page, disabled
+  controls explain themselves in hard mode, section headings reach
+  TalkBack navigation, sliders speak their labelled values, the weakening
+  puzzle names what it loosens, and the queued banner names fields
+  unambiguously with the day its changes apply.
+- Widget tap claims are serialised per habit and never self-prune, and
+  Stats fails closed (hidden sections) instead of flashing zeros on a load
+  error. A literal percent in the apps header is escaped.
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
