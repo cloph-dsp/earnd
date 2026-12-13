@@ -33,6 +33,15 @@ object FocusMath {
     fun minutesLost(s: FocusSessionEntity, now: Long): Int =
         ((if (s.stopwatch) elapsedMs(s, now) else s.durationMs - remainingMs(s, now)) / 60_000L).toInt()
 
+    /** Dial font size by rendered length: the 260dp ring at 52sp holds ~6 chars. */
+    fun dialSpFor(text: String): Int = when { text.length >= 8 -> 40; text.length == 7 -> 44; else -> 52 }
+
+    /** Re-arm instant: wall end, but never before the monotonic pair ages out. */
+    fun rearmAt(s: FocusSessionEntity, wallNow: Long, pairElapsed: Long?, elapsedNow: Long): Long {
+        val pair = pairElapsed ?: return endAt(s)
+        return maxOf(endAt(s), wallNow + (pair + s.durationMs - elapsedNow).coerceAtLeast(0L))
+    }
+
     /** mm:ss, or h:mm:ss from one hour up. Rounds up so the last second shows 00:01, not 00:00. */
     fun clock(ms: Long): String {
         val total = (ms + 999) / 1000

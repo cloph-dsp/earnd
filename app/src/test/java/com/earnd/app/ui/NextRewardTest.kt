@@ -155,6 +155,47 @@ class NextRewardTest {
         assertEquals(10, HabitRules.nextRewardOfDay(mine, s, listOf(mine, otherDone)))
     }
 
+    // ---- focusRewardOfDay: the focus promise mirrors the pay path (session override) ----
+
+    @Test fun focusOverrideReplacesHabitPerCheckIn() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        val d = day(habit(), done = 0)
+        assertEquals(30, HabitRules.focusRewardOfDay(d, s, listOf(d), rewardOverride = 30))
+        // The ordinary preview would have promised only the habit's 5.
+        assertEquals(5, HabitRules.nextRewardOfDay(d, s, listOf(d)))
+    }
+
+    @Test fun focusOverflowOffCompletePaysZero() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        val d = day(habit(overTarget = false), done = 1)
+        assertEquals(0, HabitRules.focusRewardOfDay(d, s, listOf(d), rewardOverride = 30))
+    }
+
+    @Test fun focusOverflowPartialCapUsesTheOverride() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        // required 1, override 10: cap = (1*10+1)/2 = 5, so a completed day promises 5.
+        val d = day(habit(), done = 1, overEarned = 0)
+        assertEquals(5, HabitRules.focusRewardOfDay(d, s, listOf(d), rewardOverride = 10))
+    }
+
+    @Test fun focusAllDoneClosingPaysLumpNotClosingPaysZero() {
+        val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
+        val mine = day(habit(id = 1, timesPerDay = 3), done = 2)
+        val otherDone = day(habit(id = 2), done = 1)
+        val otherPending = day(habit(id = 2), done = 0)
+        assertEquals(0, HabitRules.focusRewardOfDay(mine, s, listOf(mine, otherPending), rewardOverride = 30))
+        // Lump is override-independent (3*5 + 1*5).
+        assertEquals(20, HabitRules.focusRewardOfDay(mine, s, listOf(mine, otherDone), rewardOverride = 30))
+    }
+
+    @Test fun focusQuantityPaysZeroInBothModes() {
+        val h = habit(target = 10.0)
+        val d = day(h, done = 0, quantity = 3.0)
+        assertEquals(0, HabitRules.focusRewardOfDay(d, Settings(defaultHabitRewardMin = 5), listOf(d), rewardOverride = 30))
+        assertEquals(0, HabitRules.focusRewardOfDay(
+            d, Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE), listOf(d), rewardOverride = 30))
+    }
+
     @Test fun ofDayMatchesNextRewardForTheSameDay() {
         val s = Settings(defaultHabitRewardMin = 5)
         // cap 5/1: one paid tap, one overflow tap of 3, so overEarned = 8 -> the next pays 0.

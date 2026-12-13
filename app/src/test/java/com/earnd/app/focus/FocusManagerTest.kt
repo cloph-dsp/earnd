@@ -127,12 +127,15 @@ class FocusManagerTest {
     private val habits = object : HabitService(habitDao, FakeCheckInDao(), bank, clock, ChangeBus(), settings) {
         val calls = mutableListOf<Pair<Long, Int?>>()
         var throwOnCheckIn = false
+        var nextBonus = 0
+        var nextDayBonus = 0
         override suspend fun checkInWithBonus(habitId: Long, quantity: Double?, photoPath: String?, creditBank: Boolean, rewardOverride: Int?, onDay: java.time.LocalDate?): CheckInResult {
             calls += habitId to rewardOverride
             if (throwOnCheckIn) throw IllegalStateException("check-in save failed")
             return CheckInResult(
                 CheckInEntity(habitId = habitId, epochDay = 0, at = clock.now(), minutesEarned = rewardOverride ?: 0),
-                0,
+                nextBonus,
+                nextDayBonus,
             )
         }
     }
@@ -140,9 +143,12 @@ class FocusManagerTest {
     private val tasks = object : TaskService(taskDao, bank, settings, clock, ChangeBus()) {
         val focusEarnCalls = mutableListOf<Pair<Long, Int>>()
         val completeCalls = mutableListOf<Long>()
+        var focusEarnReturn = 0
+        var throwOnFocusEarn = false
         override suspend fun focusEarn(taskId: Long, reward: Int): Int {
             focusEarnCalls += taskId to reward
-            return 0
+            if (throwOnFocusEarn) throw IllegalStateException("focus earn failed")
+            return focusEarnReturn
         }
         override suspend fun complete(taskId: Long, creditBank: Boolean): TaskEntity? {
             completeCalls += taskId
@@ -327,6 +333,150 @@ class FocusManagerTest {
         assertNotNull(result)
         assertEquals(12, result!!.minutes)
         assertEquals(12 * 60_000L, focusDao.get()!!.durationMs)
+    }
+
+    // ---- outcome flow: paid / failed / too-short stay distinct ----
+
+    @Test
+    fun timedHabitOutcomeReportsPaidAmount() = runTest {
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        val started = (fm.start(hid, 10) as FocusStart.Started).session
+        clock.nowMs += 10 * 60_000L
+        assertTrue(fm.completeIfDue())
+        val o = fm.outcome.value
+        assertNotNull(o)
+        assertEquals(FocusOutcomeKind.PAID, o!!.kind)
+        assertEquals(started.startedAt, o.startedAt)
+        assertEquals(started.rewardMinutes, o.earned)
+        assertEquals(0, o.bonus)
+        assertEquals(0, o.dayBonus)
+    }
+
+    @Test
+    fun timedHabitOutcomeCarriesDayBonus() = runTest {
+        habits.nextDayBonus = 42
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        fm.start(hid, 10)
+        clock.nowMs += 10 * 60_000L
+        assertTrue(fm.completeIfDue())
+        val o = fm.outcome.value
+        assertEquals(FocusOutcomeKind.PAID, o!!.kind)
+        assertEquals(42, o.dayBonus)
+    }
+
+    @Test
+    fun timedHabitPayFailureOutcomeIsFailedNotPaid() = runTest {
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        val started = (fm.start(hid, 10) as FocusStart.Started).session
+        clock.nowMs += 10 * 60_000L
+        habits.throwOnCheckIn = true
+        assertFalse(fm.completeIfDue())
+        val o = fm.outcome.value
+        assertNotNull(o)
+        assertEquals(FocusOutcomeKind.FAILED, o!!.kind)
+        assertEquals(started.startedAt, o.startedAt)
+    }
+
+    @Test
+    fun taskOutcomeReportsPaidAmount() = runTest {
+        tasks.focusEarnReturn = 7
+        val tid = taskDao.upsert(TaskEntity(title = "Write", rewardMinutes = 7, focusMinutes = 20, createdAt = clock.now()))
+        val started = (fm.startTask(tid, 20) as FocusStart.Started).session
+        clock.nowMs += 20 * 60_000L
+        assertTrue(fm.completeIfDue())
+        val o = fm.outcome.value
+        assertEquals(FocusOutcomeKind.PAID, o!!.kind)
+        assertEquals(started.startedAt, o.startedAt)
+        assertEquals(7, o.earned)
+    }
+
+    @Test
+    fun taskPayFailureOutcomeIsFailed() = runTest {
+        tasks.throwOnFocusEarn = true
+        val tid = taskDao.upsert(TaskEntity(title = "Write", rewardMinutes = 7, focusMinutes = 20, createdAt = clock.now()))
+        fm.startTask(tid, 20)
+        clock.nowMs += 20 * 60_000L
+        assertFalse(fm.completeIfDue())
+        assertEquals(FocusOutcomeKind.FAILED, fm.outcome.value!!.kind)
+    }
+
+    @Test
+    fun outcomeClearedOnNextStart() = runTest {
+        val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
+        val hid = habitDao.upsert(h)
+        fm.start(hid, 10)
+        clock.nowMs += 10 * 60_000L
+        assertTrue(fm.completeIfDue())
+        assertNotNull(fm.outcome.value)
+        fm.start(hid, 10)
+        assertNull(fm.outcome.value)
+    }
+
+    @Test
+    fun stopwatchBelowMinimumOutcomeIsTooShort() = runTest {
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        val started = (fm.start(hid) as FocusStart.Started).session
+        clock.nowMs += 2 * 60_000L
+        val result = fm.finishStopwatch()
+        assertNotNull(result)
+        assertNull(result!!.earned) // earned-null result unchanged
+        assertTrue(habits.calls.isEmpty())
+        val o = fm.outcome.value
+        assertEquals(FocusOutcomeKind.TOO_SHORT, o!!.kind)
+        assertEquals(started.startedAt, o.startedAt)
+    }
+
+    @Test
+    fun stopwatchPayFailureOutcomeIsFailedNotTooShort() = runTest {
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        fm.start(hid)
+        clock.nowMs += 10 * 60_000L
+        habits.throwOnCheckIn = true
+        val result = fm.finishStopwatch()
+        assertNotNull(result)
+        assertNull(result!!.earned)
+        assertEquals(FocusOutcomeKind.FAILED, fm.outcome.value!!.kind)
+    }
+
+    @Test
+    fun stopwatchOutcomeReportsPaidAmountAndBonus() = runTest {
+        habits.nextBonus = 3
+        habits.nextDayBonus = 4
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        fm.start(hid)
+        clock.nowMs += 10 * 60_000L
+        val result = fm.finishStopwatch()
+        assertNotNull(result)
+        val o = fm.outcome.value
+        assertEquals(FocusOutcomeKind.PAID, o!!.kind)
+        assertEquals(result!!.earned, o.earned)
+        assertEquals(3, o.bonus)
+        assertEquals(4, o.dayBonus)
+    }
+
+    @Test
+    fun stalePairFromAnotherSessionDoesNotCreditStopwatch() = runTest {
+        var elapsed = 0L
+        val fmPair = pairManager { elapsed }
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        fmPair.start(hid) // session A: pair (A.startedAt, 0)
+        clock.nowMs += 60 * 60_000L // wall: +60m
+        elapsed += 2 * 60_000L // monotonic: only +2m since A
+        // Row swapped to session B (different startedAt, 30m of wall elapsed):
+        // A's pair must not shrink B's credit to 2m (too short).
+        focusDao.put(FocusSessionEntity(habitId = hid, startedAt = clock.now() - 30 * 60_000L, durationMs = 0, stopwatch = true))
+        val result = fmPair.finishStopwatch()
+        assertNotNull(result)
+        assertEquals(30, result!!.minutes)
+        assertEquals(1, habits.calls.size)
+        assertEquals(FocusOutcomeKind.PAID, fmPair.outcome.value!!.kind)
     }
 
     @Test

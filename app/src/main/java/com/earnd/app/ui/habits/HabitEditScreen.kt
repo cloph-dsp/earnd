@@ -95,7 +95,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
 
     var more by remember(h.id) { mutableStateOf(false) }
     var saveFailed by remember(h.id) { mutableStateOf(false) }
-    var savedId by rememberSaveable(h.id) { mutableStateOf(0L) }
+    var savedId by rememberSaveable(habitId) { mutableStateOf(0L) }
     val save: () -> Unit = {
         launchUi({
             val effectiveId = if (savedId > 0L) savedId else h.id

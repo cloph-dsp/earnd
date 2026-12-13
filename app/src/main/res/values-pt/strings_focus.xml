@@ -10,6 +10,9 @@
     <string name="focus_result_bonus">registado · +%1$d min · +%2$d min de boas-vindas</string>
     <string name="focus_result_earned">registado · +%1$d min</string>
     <string name="focus_result_checked_in">registado</string>
+    <string name="focus_result_failed">não guardado · regista na lista de hábitos</string>
+    <string name="focus_when_done_bonus">+%1$d min de bónus do dia ao terminar</string>
+    <string name="focus_already_counted">já contou hoje</string>
     <string name="focus_min_to_count">mín. %1$d min para contar</string>
     <string name="focus_so_far">+%1$d min até agora</string>
     <string name="focus_when_done">+%1$d min ao terminar</string>

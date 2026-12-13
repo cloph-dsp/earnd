@@ -13,8 +13,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,10 +52,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.FocusSessionEntity
 import com.earnd.app.data.entity.FocusState
+import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.RewardMode
+import com.earnd.app.domain.HabitDay
+import com.earnd.app.domain.clampReward
+import com.earnd.app.domain.today
+import com.earnd.app.ui.habits.HabitRules
 import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.EarndTheme
@@ -65,7 +80,6 @@ import kotlinx.coroutines.delay
  */
 class FocusActivity : ComponentActivity() {
     private var askCancel by mutableStateOf(false)
-    private var result by mutableStateOf<StopwatchResult?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +93,7 @@ class FocusActivity : ComponentActivity() {
         setContent {
             EarndTheme {
                 val session by remember { ServiceLocator.focus.observe() }.collectAsState(initial = LOADING)
+                val outcome by remember { ServiceLocator.focus.outcome }.collectAsState(initial = null)
                 var keepOn by rememberSaveable { mutableStateOf(false) }
                 LaunchedEffect(keepOn) {
                     if (keepOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -94,8 +109,8 @@ class FocusActivity : ComponentActivity() {
                         s, keepOn, onKeepOn = { keepOn = it },
                         askCancel = askCancel, onAskCancel = { askCancel = it },
                         onCancel = { launchUi({ ServiceLocator.focus.cancel() }) { Toast.makeText(this@FocusActivity, R.string.common_something_failed, Toast.LENGTH_LONG).show() } },
-                        result = result,
-                        onFinish = { launchUi({ result = ServiceLocator.focus.finishStopwatch() }) { Toast.makeText(this@FocusActivity, R.string.common_something_failed, Toast.LENGTH_LONG).show() } },
+                        outcome = outcome,
+                        onFinish = { launchUi({ ServiceLocator.focus.finishStopwatch() }) { Toast.makeText(this@FocusActivity, R.string.common_something_failed, Toast.LENGTH_LONG).show() } },
                     )
                 }
             }
@@ -127,7 +142,7 @@ private fun FocusScreen(
     askCancel: Boolean,
     onAskCancel: (Boolean) -> Unit,
     onCancel: () -> Unit,
-    result: StopwatchResult? = null,
+    outcome: FocusOutcome? = null,
     onFinish: () -> Unit = {},
 ) {
     val p = Earnd.palette
@@ -151,6 +166,42 @@ private fun FocusScreen(
     var habit by remember { mutableStateOf<com.earnd.app.data.entity.HabitEntity?>(null) }
     LaunchedEffect(s.taskId, s.habitId) {
         habit = if (s.taskId != null) null else ServiceLocator.db.habitDao().get(s.habitId)
+    }
+    // Expected pay, loaded live so check-ins during the session move the promise.
+    var settings by remember { mutableStateOf<Settings?>(null) }
+    var allDays by remember { mutableStateOf<List<HabitDay>>(emptyList()) }
+    var taskReward by remember { mutableStateOf<Int?>(null) }
+    var taskNet by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(s.taskId, s.habitId, s.startedAt, now / 60_000L) {
+        if (s.taskId != null) {
+            taskReward = ServiceLocator.db.taskDao().get(s.taskId)?.rewardMinutes
+            // shortcut: netFor is period-scoped today; switch to netAllForTask when L4 lands it.
+            taskNet = ServiceLocator.timeBank.netFor(OwnerKind.TASK, s.taskId)
+        } else {
+            settings = ServiceLocator.settings.current()
+            allDays = ServiceLocator.habitService.daySummary(clock.today())
+        }
+    }
+    val day = allDays.firstOrNull { it.habit.id == s.habitId }
+    // Receipt mirrored saveable so it survives rotation/process death during the DONE dwell.
+    var resStarted by rememberSaveable { mutableLongStateOf(0L) }
+    var resKind by rememberSaveable { mutableStateOf("") }
+    var resEarned by rememberSaveable { mutableIntStateOf(0) }
+    var resBonus by rememberSaveable { mutableIntStateOf(0) }
+    var resDayBonus by rememberSaveable { mutableIntStateOf(0) }
+    val matched = outcome?.takeIf { it.startedAt == s.startedAt }
+    LaunchedEffect(matched?.startedAt, matched?.kind) {
+        matched?.let {
+            resStarted = it.startedAt; resKind = it.kind.name
+            resEarned = it.earned; resBonus = it.bonus; resDayBonus = it.dayBonus
+        }
+    }
+    val displayOutcome = matched ?: if (resStarted == s.startedAt && resKind.isNotEmpty())
+        FocusOutcome(resStarted, FocusOutcomeKind.valueOf(resKind), resEarned, resBonus, resDayBonus) else null
+    fun expectedFor(override: Int?): Int? {
+        val st = settings ?: return null
+        val d = day ?: return null
+        return HabitRules.focusRewardOfDay(d, st, allDays, override)
     }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val reward = s.rewardMinutes ?: habit?.minutesPerCheckIn
@@ -182,30 +233,61 @@ private fun FocusScreen(
                 drawArc(amber, -90f, 360f * sweep, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Butt))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val dialText = when {
+                    done -> stringResource(R.string.focus_minutes, total)
+                    s.stopwatch -> FocusMath.clock(FocusMath.elapsedMs(s, now))
+                    else -> FocusMath.clock(FocusMath.remainingMs(s, now))
+                }
                 Text(
-                    when {
-                        done -> stringResource(R.string.focus_minutes, total)
-                        s.stopwatch -> FocusMath.clock(FocusMath.elapsedMs(s, now))
-                        else -> FocusMath.clock(FocusMath.remainingMs(s, now))
-                    },
-                    style = NumberStyle.copy(fontSize = 52.sp, lineHeight = 56.sp), color = if (done) p.amber else p.text,
+                    dialText,
+                    style = NumberStyle.copy(fontSize = FocusMath.dialSpFor(dialText).sp, lineHeight = 56.sp), color = if (done) p.amber else p.text,
                 )
-                Num(
-                    when {
-                        done && s.stopwatch -> when {
-                            result == null -> stringResource(R.string.focus_result_finished)
-                            result.earned == null -> stringResource(R.string.focus_result_too_short)
-                            result.bonus > 0 -> stringResource(R.string.focus_result_bonus, result.earned, result.bonus)
-                            else -> stringResource(R.string.focus_result_earned, result.earned)
+                val subline = when {
+                    done -> displayOutcome?.let { o ->
+                        val bonusTot = o.bonus + o.dayBonus
+                        when {
+                            o.kind == FocusOutcomeKind.FAILED -> stringResource(R.string.focus_result_failed)
+                            o.kind == FocusOutcomeKind.TOO_SHORT -> stringResource(R.string.focus_result_too_short)
+                            o.earned == 0 && bonusTot == 0 -> stringResource(R.string.focus_result_checked_in)
+                            bonusTot > 0 -> stringResource(R.string.focus_result_bonus, o.earned, bonusTot)
+                            else -> stringResource(R.string.focus_result_earned, o.earned)
                         }
-                        done -> stringResource(R.string.focus_result_checked_in)
-                        s.stopwatch -> habit?.let { h ->
-                            val r = com.earnd.app.domain.TimedHabit.stopwatchReward(h, FocusMath.elapsedMs(s, now))
-                            if (r == null) stringResource(R.string.focus_min_to_count, minSession) else stringResource(R.string.focus_so_far, r)
-                        } ?: ""
-                        else -> if (reward != null) stringResource(R.string.focus_when_done, reward) else stringResource(R.string.focus_of_total, total)
-                    },
-                    Modifier.padding(top = 4.dp),
+                    } ?: stringResource(R.string.focus_result_finished)
+                    s.stopwatch -> habit?.let { h ->
+                        val r = com.earnd.app.domain.TimedHabit.stopwatchReward(h, FocusMath.elapsedMs(s, now))
+                        if (r == null) stringResource(R.string.focus_min_to_count, minSession)
+                        else when (val expected = expectedFor(r)) {
+                            null -> stringResource(R.string.focus_so_far, r)
+                            else -> if (expected > 0) stringResource(R.string.focus_so_far, expected)
+                            else if (day?.complete == true) stringResource(R.string.focus_already_counted) else ""
+                        }
+                    } ?: ""
+                    s.taskId != null -> {
+                        val tr = taskReward; val net = taskNet
+                        if (tr == null || net == null) {
+                            if (reward != null) stringResource(R.string.focus_when_done, reward) else stringResource(R.string.focus_of_total, total)
+                        } else {
+                            val expected = clampReward(minOf(reward ?: tr, (tr - net).coerceAtLeast(0)))
+                            if (expected > 0) stringResource(R.string.focus_when_done, expected)
+                            else stringResource(R.string.focus_already_counted)
+                        }
+                    }
+                    else -> when (val expected = expectedFor(s.rewardMinutes)) {
+                        null -> if (reward != null) stringResource(R.string.focus_when_done, reward) else stringResource(R.string.focus_of_total, total)
+                        else -> when {
+                            expected > 0 -> if (settings?.rewardMode == RewardMode.ALL_DONE)
+                                stringResource(R.string.focus_when_done_bonus, expected)
+                            else stringResource(R.string.focus_when_done, expected)
+                            day?.complete == true -> stringResource(R.string.focus_already_counted)
+                            else -> stringResource(R.string.focus_of_total, total)
+                        }
+                    }
+                }
+                Num(
+                    subline,
+                    Modifier.padding(top = 4.dp).then(
+                        if (done) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+                    ),
                 )
             }
         }
@@ -226,7 +308,12 @@ private fun FocusScreen(
                     style = MaterialTheme.typography.bodySmall, color = p.muted, textAlign = TextAlign.Center,
                 )
             }
-            TextButton(onClick = { onKeepOn(!keepOn) }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .toggleable(value = keepOn, role = Role.Switch) { onKeepOn(!keepOn) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(if (keepOn) stringResource(R.string.focus_screen_stays_on) else stringResource(R.string.focus_keep_screen_on), color = if (keepOn) p.amber else p.secondary)
             }
             if (s.stopwatch) {

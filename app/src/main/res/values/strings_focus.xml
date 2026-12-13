@@ -10,6 +10,9 @@
     <string name="focus_result_bonus">checked in · +%1$d min · +%2$d min welcome back</string>
     <string name="focus_result_earned">checked in · +%1$d min</string>
     <string name="focus_result_checked_in">checked in</string>
+    <string name="focus_result_failed">not saved · check in from the habit list</string>
+    <string name="focus_when_done_bonus">+%1$d min day bonus when done</string>
+    <string name="focus_already_counted">already counted today</string>
     <string name="focus_min_to_count">at least %1$d min to count</string>
     <string name="focus_so_far">+%1$d min so far</string>
     <string name="focus_when_done">+%1$d min when done</string>

@@ -7,6 +7,7 @@ import com.earnd.app.data.entity.CheckInMode
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.domain.HabitDay
 import com.earnd.app.domain.HabitProgress
+import com.earnd.app.domain.clampReward
 import com.earnd.app.i18n.Str
 
 /** UI-side reading of a habit's overrides against the global settings. */
@@ -70,6 +71,19 @@ object HabitRules {
         if (HabitProgress.isQuantity(h)) return if (day.complete) 0 else per
         // Counted habits earn past the target too, up to the same +50% overflow cap
         // (HabitProgress.checkInReward), with overEarned standing in for its check-in scan.
+        if (day.done < day.required) return per
+        if (!h.overTargetReward) return 0
+        val cap = (day.required * per + 1) / 2
+        return minOf(per, (cap - day.overEarned).coerceAtLeast(0))
+    }
+
+    /** What a focus finish pays (before comeback), mirroring HabitService.checkInWithBonus with
+     *  the session's reward override. Quantity habits pay 0: a focus check-in carries no quantity. */
+    fun focusRewardOfDay(day: HabitDay, s: Settings, all: List<HabitDay>, rewardOverride: Int?): Int {
+        val h = day.habit
+        if (HabitProgress.isQuantity(h)) return 0
+        if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) return nextRewardOfDay(day, s, all)
+        val per = clampReward(rewardOverride ?: rewardMinutes(h, s))
         if (day.done < day.required) return per
         if (!h.overTargetReward) return 0
         val cap = (day.required * per + 1) / 2

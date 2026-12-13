@@ -22,6 +22,9 @@ import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.TimedHabit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -35,6 +38,14 @@ sealed interface FocusStart {
 
 /** Outcome of finishing a stopwatch session: [earned] is null when it was too short to count. */
 data class StopwatchResult(val minutes: Int, val earned: Int?, val bonus: Int)
+
+enum class FocusOutcomeKind { PAID, FAILED, TOO_SHORT }
+
+/** Honest receipt of a finished session, held in memory (the manager outlives rotation). */
+data class FocusOutcome(
+    val startedAt: Long, val kind: FocusOutcomeKind,
+    val earned: Int = 0, val bonus: Int = 0, val dayBonus: Int = 0,
+)
 
 /**
  * Runs timed focus habits. The session lives in Room, so the timer survives process death:
@@ -61,7 +72,16 @@ class FocusManager(
     // In-memory monotonic start of the live session: pair present ⟹ same boot (a reboot kills this
     // field), so no elapsed-base-reset hazard. Absent after process death → wall endAt fallback,
     // exactly as before (a forward jump spanning death still credits; the v17 lane owns that residue).
-    private var startedElapsedMs: Long? = null
+    private var startedPair: Pair<Long, Long>? = null // (session startedAt, elapsedRealtime at start)
+
+    private val _outcome = MutableStateFlow<FocusOutcome?>(null)
+    val outcome: StateFlow<FocusOutcome?> = _outcome.asStateFlow()
+
+    private fun livePair(s: FocusSessionEntity): Long? {
+        val p = startedPair ?: return null
+        if (p.first != s.startedAt) { startedPair = null; return null }
+        return p.second
+    }
 
     fun observe(): Flow<FocusSessionEntity?> = dao.observe()
 
@@ -88,7 +108,8 @@ class FocusManager(
             FocusSessionEntity(habitId = habitId, startedAt = clock.now(), durationMs = opt.minutes * 60_000L, rewardMinutes = opt.reward)
         }
         dao.put(s)
-        startedElapsedMs = elapsedNow()
+        startedPair = s.startedAt to elapsedNow()
+        _outcome.value = null
         if (!s.stopwatch) armAlarm(FocusMath.endAt(s))
         context?.let { FocusNotifier.showOngoing(it, s, h.name) }
         bus.emit(ChangeKind.FOCUS)
@@ -113,7 +134,8 @@ class FocusManager(
             rewardMinutes = minOf(t.rewardMinutes ?: 0, minutes).coerceAtLeast(0),
         )
         dao.put(s)
-        startedElapsedMs = elapsedNow()
+        startedPair = s.startedAt to elapsedNow()
+        _outcome.value = null
         armAlarm(FocusMath.endAt(s))
         context?.let { FocusNotifier.showOngoing(it, s, t.title) }
         bus.emit(ChangeKind.FOCUS)
@@ -125,7 +147,8 @@ class FocusManager(
     private suspend fun cancelLocked(): Boolean {
         val s = running() ?: return false
         if (dao.finish(s.startedAt, FocusState.CANCELLED) == 0) return false
-        startedElapsedMs = null
+        startedPair = null
+        _outcome.value = null
         cancelAlarm()
         context?.let { FocusNotifier.clearOngoing(it) }
         bus.emit(ChangeKind.FOCUS)
@@ -146,10 +169,10 @@ class FocusManager(
     private suspend fun completeIfDueLocked(): Boolean {
         val s = running() ?: return false
         if (!FocusMath.isDue(s, clock.now())) return false
-        val pair = startedElapsedMs
+        val pair = livePair(s)
         if (pair != null && elapsedNow() - pair < s.durationMs) return false
         if (dao.finish(s.startedAt, FocusState.DONE) == 0) return false
-        startedElapsedMs = null
+        startedPair = null
         cancelAlarm()
         context?.let { FocusNotifier.clearOngoing(it) }
         val minutes = (s.durationMs / 60_000L).toInt()
@@ -160,15 +183,27 @@ class FocusManager(
             val reward = s.rewardMinutes ?: t?.rewardMinutes?.coerceAtLeast(0) ?: 0
             val name = t?.title ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
             val paid = runCatching { tasks.focusEarn(s.taskId, reward) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull()
-            if (paid != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, paid.takeIf { p -> p > 0 }, 0) }
-            else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
+            if (paid != null) {
+                _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.PAID, earned = paid)
+                ctx?.let { FocusNotifier.showDone(it, name, minutes, paid.takeIf { p -> p > 0 }, 0) }
+            } else {
+                _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.FAILED)
+                ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
+            }
             paid != null
         } else {
             val h = habitDao.get(s.habitId)
             val name = h?.name ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
             val r = if (h != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = s.rewardMinutes) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull() else null
-            if (r != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, r.checkIn.minutesEarned, r.bonus) }
-            else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
+            if (r != null) {
+                _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.PAID, r.checkIn.minutesEarned, r.bonus, r.dayBonus)
+                val bonusTot = r.bonus + r.dayBonus
+                val earnedArg = if (r.checkIn.minutesEarned == 0 && bonusTot == 0) null else r.checkIn.minutesEarned
+                ctx?.let { FocusNotifier.showDone(it, name, minutes, earnedArg, bonusTot) }
+            } else {
+                _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.FAILED)
+                ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
+            }
             r != null
         }
         if (ok) ctx?.let { FocusChime.play(it) }
@@ -182,18 +217,30 @@ class FocusManager(
     private suspend fun finishStopwatchLocked(): StopwatchResult? {
         val s = running()?.takeIf { it.stopwatch } ?: return null
         val wallElapsed = (clock.now() - s.startedAt).coerceAtLeast(0L)
-        val pair = startedElapsedMs
+        val pair = livePair(s)
         val elapsed = if (pair != null) minOf(wallElapsed, (elapsedNow() - pair).coerceAtLeast(0L)) else wallElapsed
         if (dao.finishStopwatch(s.startedAt, elapsed) == 0) return null
-        startedElapsedMs = null
+        startedPair = null
         context?.let { FocusNotifier.clearOngoing(it) }
         val h = habitDao.get(s.habitId)
         val reward = h?.let { TimedHabit.stopwatchReward(it, elapsed) }
         val r = if (h != null && reward != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = reward) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull() else null
         val minutes = (elapsed / 60_000L).toInt()
         val ctx = context
-        if (r != null) ctx?.let { FocusNotifier.showDone(it, h?.name ?: it.getString(R.string.focus_fallback_name), minutes, r.checkIn.minutesEarned, r.bonus) }
-        else ctx?.let { FocusNotifier.showFailed(it, h?.name ?: it.getString(R.string.focus_fallback_name), minutes) }
+        val tooShort = h != null && reward == null
+        if (r != null) {
+            _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.PAID, r.checkIn.minutesEarned, r.bonus, r.dayBonus)
+            val bonusTot = r.bonus + r.dayBonus
+            val earnedArg = if (r.checkIn.minutesEarned == 0 && bonusTot == 0) null else r.checkIn.minutesEarned
+            ctx?.let { FocusNotifier.showDone(it, h?.name ?: it.getString(R.string.focus_fallback_name), minutes, earnedArg, bonusTot) }
+        } else if (tooShort) {
+            // The screen is present (finish only fires from its button) and shows the reason;
+            // a failure notification here would lie about a save that was never attempted.
+            _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.TOO_SHORT)
+        } else {
+            _outcome.value = FocusOutcome(s.startedAt, FocusOutcomeKind.FAILED)
+            ctx?.let { FocusNotifier.showFailed(it, h?.name ?: it.getString(R.string.focus_fallback_name), minutes) }
+        }
         bus.emit(ChangeKind.FOCUS)
         return StopwatchResult(minutes, r?.checkIn?.minutesEarned, r?.bonus ?: 0)
     }
@@ -204,7 +251,7 @@ class FocusManager(
     private suspend fun restoreLocked() {
         if (completeIfDueLocked()) return
         val s = running() ?: return
-        if (!s.stopwatch) armAlarm(FocusMath.endAt(s))
+        if (!s.stopwatch) armAlarm(FocusMath.rearmAt(s, clock.now(), livePair(s), elapsedNow()))
         val fallback = context?.getString(R.string.focus_fallback_name) ?: ""
         val name = if (s.taskId != null) taskDao.get(s.taskId)?.title ?: fallback
         else habitDao.get(s.habitId)?.name ?: fallback

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -63,7 +64,9 @@ internal fun DurationDialog(
                 } else {
                     opts.forEach { o ->
                         Row(
-                            Modifier.fillMaxWidth().clickable { onConfirm(o.minutes, o.reward) }.padding(vertical = 12.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clickable(role = androidx.compose.ui.semantics.Role.Button) { onConfirm(o.minutes, o.reward) }
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Num(stringResource(R.string.focus_minutes, o.minutes), Modifier.weight(1f), color = p.text)
