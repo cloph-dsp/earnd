@@ -20,6 +20,7 @@ import android.os.Build
 import android.provider.Settings
 import com.earnd.app.ui.theme.Button
 import com.earnd.app.ui.theme.OutlinedButton
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -58,6 +59,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val total = pages.size + 1
     // A saved step from an older, longer intro can point past the permissions page.
     val shownStep = step.coerceIn(0, lastStep)
+    BackHandler(enabled = shownStep > 0) { step = shownStep - 1 }
     Column(Modifier.fillMaxSize()) {
         // Progress line: two pages (intro + permissions); nothing else says how far in you are.
         Box(Modifier.fillMaxWidth().height(2.dp).background(Earnd.palette.line)) {
