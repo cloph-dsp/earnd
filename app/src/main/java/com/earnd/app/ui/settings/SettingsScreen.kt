@@ -1,5 +1,6 @@
 package com.earnd.app.ui.settings
 
+import android.util.Log
 import com.earnd.app.ui.theme.Earnd
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
@@ -93,6 +94,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     var pendingAt by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
+    val somethingFailed = stringResource(R.string.common_something_failed)
     val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     LaunchedEffect(s, refresh) { pendingAt = sl.settings.pendingWeakeningAt()?.takeIf { it > 0 } }
@@ -103,15 +105,17 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         s?.windDownEnabled, s?.bedtimeEnabled, s?.bedtimeStartMin,
         s?.dayStartWeekdayMin, s?.dayStartWeekendMin, s?.laterWeekendStart, s?.quietStartMin, s?.quietEndMin,
     ) {
-        if (s != null) runCatching {
-            com.earnd.app.notify.Notify.reschedule(context)
-            AlarmsModule.planner.rearmAll()
+        if (s != null) {
+            runCatching { com.earnd.app.notify.Notify.reschedule(context) }
+                .onFailure { Log.e("Earnd", "Notify reschedule failed", it) }
+            runCatching { AlarmsModule.planner.rearmAll() }
+                .onFailure { Log.e("Earnd", "Rearm all failed", it) }
         }
     }
 
     val gate = rememberPuzzleGate()
     val weaken: ((Settings) -> Settings) -> Unit = { transform ->
-        launchUi {
+        launchUi(snackbar, somethingFailed) {
             val at = sl.settings.requestWeakening(transform)
             refresh++
             if (at > sl.clock.now()) scope.launch {
@@ -125,7 +129,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         if (shown != null && SettingsChanges.isWeakening(shown, transform(shown))) {
             gate { weaken(transform) }
         } else {
-            launchUi {
+            launchUi(snackbar, somethingFailed) {
                 val cur = sl.settings.current()
                 if (SettingsChanges.isWeakening(cur, transform(cur))) gate { weaken(transform) } else sl.settings.update(transform)
             }
@@ -141,7 +145,7 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
                     stringResource(R.string.settings_looser_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))),
                     Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.red,
                 )
-                TextButton(onClick = { launchUi { sl.settings.cancelPendingWeakening(); refresh++ } }) { Text(stringResource(R.string.settings_cancel)) }
+                TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.settings.cancelPendingWeakening(); refresh++ } }) { Text(stringResource(R.string.settings_cancel)) }
             }
             RowDivider()
         }

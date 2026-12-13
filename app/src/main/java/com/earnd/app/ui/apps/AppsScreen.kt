@@ -85,6 +85,7 @@ fun AppsScreen(onBack: () -> Unit) {
     var usage by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     val rules by remember { sl.db.appRuleDao().observeAll() }.collectAsState(initial = emptyList())
     val snackbar = remember { SnackbarHostState() }
+    val failedMsg = stringResource(R.string.common_something_failed)
     val scope = rememberCoroutineScope()
     val gate = rememberPuzzleGate()
     LaunchedEffect(Unit) { sl.essentialApps.refresh(); apps = InstalledApps.load(context) }
@@ -115,7 +116,7 @@ fun AppsScreen(onBack: () -> Unit) {
             TabRow(selectedTabIndex = tab, divider = { RowDivider() }) {
                 TABS.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, selectedContentColor = Earnd.palette.text, unselectedContentColor = Earnd.palette.secondary, text = { Text(stringResource(t), maxLines = 1) }) }
             }
-            if (pending.isNotEmpty()) PendingList(pending) { key -> launchUi { PendingRuleChanges.cancel(key); reload++ } }
+            if (pending.isNotEmpty()) PendingList(pending) { key -> launchUi({ PendingRuleChanges.cancel(key); reload++ }) { snackbar.showSnackbar(failedMsg) } }
             when (tab) {
                 0 -> AppList(apps, rules, usage, header = stringResource(R.string.apps_header_leisure)) { app, isLeisure, isEssential ->
                     if (isEssential) {
@@ -124,27 +125,27 @@ fun AppsScreen(onBack: () -> Unit) {
                         if (isLeisure) {
                             val cur = rules.firstOrNull { it.key == app.pkg && !it.isWebsite }?.meterPct
                             ChargingPicker(cur) { pct ->
-                                val apply = { launchUi { announce(PendingRuleChanges.setCharging(app.pkg, app.label, pct)) } }
+                                val apply = { launchUi({ announce(PendingRuleChanges.setCharging(app.pkg, app.label, pct)) }) { snackbar.showSnackbar(failedMsg) } }
                                 if (Charging.loosens(cur, pct)) gate { apply() } else apply()
                             }
                         }
                         Checkbox(isLeisure, { on ->
-                            launchUi {
+                            launchUi({
                                 if (on) { PendingRuleChanges.addLeisure(app.pkg, app.label, false); reload++ }
-                                else gate { launchUi { announce(PendingRuleChanges.removeLeisure(app.pkg, app.label, false)) } }
-                            }
+                                else gate { launchUi({ announce(PendingRuleChanges.removeLeisure(app.pkg, app.label, false)) }) { snackbar.showSnackbar(failedMsg) } }
+                            }) { snackbar.showSnackbar(failedMsg) }
                         })
                     }
                 }
                 1 -> WebsiteList(rules.filter { it.isWebsite }, onAdd = { host ->
-                    launchUi { PendingRuleChanges.addLeisure(host, host, true); reload++ }
-                }, onRemove = { r -> gate { launchUi { announce(PendingRuleChanges.removeLeisure(r.key, r.label, true)) } } })
+                    launchUi({ PendingRuleChanges.addLeisure(host, host, true); reload++ }) { snackbar.showSnackbar(failedMsg) }
+                }, onRemove = { r -> gate { launchUi({ announce(PendingRuleChanges.removeLeisure(r.key, r.label, true)) }) { snackbar.showSnackbar(failedMsg) } } })
                 else -> AppList(apps, rules, usage, header = stringResource(R.string.apps_header_always_open)) { app, isLeisure, isEssential ->
                     val userAllowed = rules.any { it.key == app.pkg && it.rule == AppRule.ALLOWED }
                     val builtIn = isEssential && !userAllowed
                     Checkbox(isEssential, enabled = !builtIn, onCheckedChange = { on ->
-                        if (on) gate { launchUi { announce(PendingRuleChanges.allow(app.pkg, app.label)) } }
-                        else launchUi { PendingRuleChanges.disallow(app.pkg); reload++ }
+                        if (on) gate { launchUi({ announce(PendingRuleChanges.allow(app.pkg, app.label)) }) { snackbar.showSnackbar(failedMsg) } }
+                        else launchUi({ PendingRuleChanges.disallow(app.pkg); reload++ }) { snackbar.showSnackbar(failedMsg) }
                     })
                     if (isLeisure && !isEssential) Text(stringResource(R.string.apps_leisure_tag), style = MaterialTheme.typography.labelSmall, color = Earnd.palette.secondary)
                 }

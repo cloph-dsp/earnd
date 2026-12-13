@@ -72,6 +72,8 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     val todays by remember(todayDay) { sl.db.checkInDao().observeForDay(todayDay) }.collectAsState(initial = emptyList())
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
     val snackbar = remember { SnackbarHostState() }
+    val somethingFailed = stringResource(R.string.common_something_failed)
+    val checkInFailed = stringResource(R.string.home_check_in_failed)
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
     var askDuration by remember { mutableStateOf<HabitEntity?>(null) }
     // One write at a time: two fast taps would otherwise pay the same act twice (the service must accept
@@ -103,7 +105,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             checkInFlight -> Unit
             else -> {
                 checkInFlight = true
-                launchUi {
+                launchUi(snackbar, checkInFailed) {
                     try {
                         val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = durations.firstOrNull()?.reward)
                         announce(r, h.reminderMessage)
@@ -116,7 +118,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     }
     val doUndo: (HabitDay) -> Unit = { hd ->
         todays.filter { it.habitId == hd.habit.id }.maxByOrNull { it.at }?.let { c ->
-            launchUi {
+            launchUi(snackbar, somethingFailed) {
                 val owed = HabitActions.undo(c.id)
                 if (owed > 0) snackbar.showSnackbar(context.getString(R.string.home_undo_owed, owed))
             }
@@ -140,7 +142,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         val next = HabitRules.move(order, from, to)
         if (next !== order) {
             order = next
-            launchUi { sl.habitService.reorder(next.map { it.id }) }
+            launchUi(snackbar, somethingFailed) { sl.habitService.reorder(next.map { it.id }) }
         }
     }
     val p = Earnd.palette
@@ -182,7 +184,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                 }
             } else {
                 items(list.orEmpty(), key = { "h${it.first.habit.id}" }) { (d, due) ->
-                    HabitOverviewRow(d, due, streaks[d.habit.id] ?: 0, actives[d.habit.id] ?: 0, onOpen = { onOpenHabit(d.habit.id) },
+                    HabitOverviewRow(d, due, streaks[d.habit.id] ?: 0, actives[d.habit.id] ?: 0, host = snackbar, onOpen = { onOpenHabit(d.habit.id) },
                         onCheck = { doCheck(d) }, onUndo = { doUndo(d) })
                     RowDivider()
                 }
@@ -191,7 +193,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                 item { SectionTitle(stringResource(R.string.habits_archived)) }
                 items(archived, key = { "a${it.id}" }) { h ->
                     Line(h, onOpen = { onOpenHabit(h.id) }, muted = true) {
-                        TextButton(onClick = { launchUi { sl.habitService.unarchive(h.id) } }) { Text(stringResource(R.string.habits_restore)) }
+                        TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.habitService.unarchive(h.id) } }) { Text(stringResource(R.string.habits_restore)) }
                     }
                 }
             }
@@ -201,13 +203,13 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
             askAmount = null
-            launchUi { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) }
+            launchUi(snackbar, checkInFailed) { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) }
         }
     }
     askDuration?.let { h ->
         DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
             askDuration = null
-            launchUi {
+            launchUi(snackbar, checkInFailed) {
                 val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward)
                 announce(r, h.reminderMessage)
             }
@@ -216,11 +218,12 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
 }
 
 @Composable
-private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays: Int, onOpen: () -> Unit, onCheck: () -> Unit, onUndo: () -> Unit) {
+private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays: Int, host: SnackbarHostState, onOpen: () -> Unit, onCheck: () -> Unit, onUndo: () -> Unit) {
     val settings by androidx.compose.runtime.remember { com.earnd.app.ServiceLocator.settings.settings }
         .collectAsState(initial = com.earnd.app.data.Settings())
     val h = d.habit
     val p = Earnd.palette
+    val somethingFailed = stringResource(R.string.common_something_failed)
     com.earnd.app.ui.theme.ListRow(onOpen, minHeight = 64.dp) {
         // Tick to check in, tick again to take the last one back. A rest day (not due, nothing logged) has nothing to tick.
         if (due || d.done > 0) Checkbox(
@@ -255,7 +258,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
         if (due && !d.complete && com.earnd.app.domain.TimedHabit.isTimed(h) && !h.archived) {
             val context = androidx.compose.ui.platform.LocalContext.current
             com.earnd.app.ui.theme.QuietChip(com.earnd.app.focus.startLabel(h, settings), onClick = {
-                com.earnd.app.ui.common.launchUi { com.earnd.app.focus.startFocus(context, h.id) }
+                com.earnd.app.ui.common.launchUi(host, somethingFailed) { com.earnd.app.focus.startFocus(context, h.id) }
             })
         }
         // Partway through a multi-check-in habit (6 of 10): the tick adds one, this takes the last one back.

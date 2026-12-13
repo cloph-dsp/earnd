@@ -23,6 +23,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.foundation.layout.Box
 import com.earnd.app.ui.theme.AddFab
 import androidx.compose.foundation.layout.Spacer
@@ -60,6 +62,7 @@ import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.formatDay
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.common.launchUi
+import kotlinx.coroutines.CoroutineScope
 
 private val OPEN_BUCKETS = listOf(TaskBucket.OVERDUE, TaskBucket.TODAY, TaskBucket.UPCOMING, TaskBucket.NO_DATE)
 
@@ -79,9 +82,10 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     val lists = OPEN_BUCKETS.associateWith { b -> remember(b) { ts.observeBucket(b) }.collectAsState(initial = emptyList()).value }
     val completed by remember { ts.observeBucket(TaskBucket.COMPLETED) }.collectAsState(initial = emptyList())
     var showCompleted by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
 
     // Same frame as the Habits tab: 22sp title row, quiet add button bottom right, flat rows.
-    Scaffold(floatingActionButton = { AddFab(onClick = onNewTask, description = stringResource(R.string.tasks_new_with_details)) }) { pad ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = { AddFab(onClick = onNewTask, description = stringResource(R.string.tasks_new_with_details)) }) { pad ->
     LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -91,33 +95,34 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
         if (lists.values.all { it.isEmpty() }) {
             item { Text(stringResource(R.string.tasks_nothing_open), color = Earnd.palette.secondary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 20.dp)) }
         }
-        OPEN_BUCKETS.forEach { b -> taskSection(b, lists[b].orEmpty(), onOpenTask) }
+        OPEN_BUCKETS.forEach { b -> taskSection(b, lists[b].orEmpty(), onOpenTask, snackbar) }
         if (completed.isNotEmpty()) {
             item {
                 TextButton(onClick = { showCompleted = !showCompleted }) {
                     Text(stringResource(if (showCompleted) R.string.tasks_hide_completed else R.string.tasks_show_completed, completed.size))
                 }
             }
-            if (showCompleted) items(completed, key = { "c${it.id}" }) { t -> TaskRow(t, onOpenTask) }
+            if (showCompleted) items(completed, key = { "c${it.id}" }) { t -> TaskRow(t, onOpenTask, snackbar) }
         }
         item { Box(Modifier.size(88.dp)) }
     }
     }
 }
 
-private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit) {
+private fun LazyListScope.taskSection(b: TaskBucket, tasks: List<TaskEntity>, onOpen: (Long) -> Unit, host: SnackbarHostState) {
     if (tasks.isEmpty()) return
     item(key = "h$b") { SectionTitle(stringResource(bucketLabelRes(b))) }
     items(tasks, key = { it.id }) { t ->
-        TaskRow(t, onOpen)
+        TaskRow(t, onOpen, host)
         com.earnd.app.ui.theme.RowDivider()
     }
 }
 
 @Composable
-fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit) {
+fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = null) {
     val done = t.completedAt != null
     val haptic = LocalHapticFeedback.current
+    val failedMsg = stringResource(R.string.common_something_failed)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable { onOpen(t.id) },
         verticalAlignment = Alignment.CenterVertically,
@@ -125,12 +130,13 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit) {
         Checkbox(
             checked = done,
             onCheckedChange = { c ->
-                launchUi {
+                val write: suspend CoroutineScope.() -> Unit = {
                     if (c) {
                         ServiceLocator.taskService.complete(t.id)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     } else ServiceLocator.taskService.uncomplete(t.id)
                 }
+                if (host != null) launchUi(host, failedMsg, write) else launchUi(write)
             },
             reward = false,
             modifier = Modifier.offset(x = (-17).dp),

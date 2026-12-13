@@ -135,6 +135,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         value = sl.db.ledgerDao().netEarnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
     val snackbar = remember { SnackbarHostState() }
+    val somethingFailed = stringResource(R.string.common_something_failed)
+    val checkInFailed = stringResource(R.string.home_check_in_failed)
     val gate = rememberPuzzleGate()
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
@@ -233,10 +235,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             onCheck = { doCheck(hd) },
             onStart = {
                 if (backfillDay != null) launchUi { snackbar.showSnackbar(context.getString(R.string.home_backfill_focus_unavailable)) }
-                else launchUi { com.earnd.app.focus.startFocus(context, hd.habit.id) }
+                else launchUi(snackbar, somethingFailed) { com.earnd.app.focus.startFocus(context, hd.habit.id) }
             },
             onUndo = { c ->
-                launchUi {
+                launchUi(snackbar, somethingFailed) {
                     val owed = HabitActions.undo(c.id)
                     if (owed > 0) snackbar.showSnackbar(context.getString(R.string.home_undo_owed, owed))
                 }
@@ -251,7 +253,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     ) { pad ->
         // The card's picker and its credit offer open the same kind of pass.
         val openPass: (Int) -> Unit = { m ->
-            launchUi {
+            launchUi(snackbar, somethingFailed) {
                 val r = sl.timeBank.open(m)
                 if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
             }
@@ -282,13 +284,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         }
                         if (SettingsChanges.isWeakening(settings, transform(settings))) {
                             gate {
-                                launchUi {
+                                launchUi(snackbar, somethingFailed) {
                                     val at = sl.settings.requestWeakening(transform)
                                     if (at > sl.clock.now()) snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
                                 }
                             }
                         } else {
-                            launchUi { sl.settings.update(transform) }
+                            launchUi(snackbar, somethingFailed) { sl.settings.update(transform) }
                         }
                     }
                     Spacer(Modifier.width(8.dp))
@@ -340,7 +342,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             modifier = Modifier.weight(1f),
                         )
                         QuietButton(onClick = {
-                            launchUi { sl.settings.update { WakeDay.start(it, sl.clock) } }
+                            launchUi(snackbar, somethingFailed) { sl.settings.update { WakeDay.start(it, sl.clock) } }
                         }) {
                             Text(stringResource(R.string.home_wake_start))
                         }
@@ -352,9 +354,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 TimeBankCard(
                     state = bank,
                     onSpend = openPass,
-                    onStop = { launchUi { sl.timeBank.endSession() } },
+                    onStop = { launchUi(snackbar, somethingFailed) { sl.timeBank.endSession() } },
                     onAllDoneUnlock = {
-                        launchUi {
+                        launchUi(snackbar, somethingFailed) {
                             val today = sl.clock.today()
                             val r = sl.timeBank.startAllDoneUnlock(sl.habitService.allDoneSince(today))
                             if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
@@ -364,7 +366,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 )
                 if (inBedtime && session == null && settings.bedtimeGraceMin > 0 && hasLeisureRules) {
                     TextButton(onClick = {
-                        launchUi {
+                        launchUi(snackbar, somethingFailed) {
                             val r = sl.timeBank.startBedtimeGrace()
                             if (r is SpendResult.Refused) snackbar.showSnackbar(refuseText(r.reason))
                         }
@@ -419,7 +421,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                     Num(stringResource(R.string.home_task), color = p.secondary)
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                com.earnd.app.ui.theme.QuietButton(onClick = { launchUi { sl.taskService.complete(nextTask.id) } }, Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.common_done)) }
+                                com.earnd.app.ui.theme.QuietButton(onClick = { launchUi(snackbar, somethingFailed) { sl.taskService.complete(nextTask.id) } }, Modifier.heightIn(min = 52.dp)) { Text(stringResource(R.string.common_done)) }
                             }
                         }
                     }
@@ -497,13 +499,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
             askAmount = null
-            launchUi { sl.habitService.checkIn(h.id, quantity = amount, onDay = backfillDay) }
+            launchUi(snackbar, checkInFailed) { sl.habitService.checkIn(h.id, quantity = amount, onDay = backfillDay) }
         }
     }
     askDuration?.let { h ->
         com.earnd.app.ui.habits.DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
             askDuration = null
-            launchUi {
+            launchUi(snackbar, checkInFailed) {
                 val r = sl.habitService.checkInWithBonus(h.id, rewardOverride = reward, onDay = backfillDay)
                 announce(r, h.reminderMessage)
             }
