@@ -5,10 +5,11 @@ import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.domain.TimeBank
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
 import com.earnd.app.ui.stats.earnedByDay
-import com.earnd.app.ui.stats.earnedNet
+import com.earnd.app.ui.stats.earnedHeadline
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
 import com.earnd.app.ui.stats.paidByWeek
@@ -47,14 +48,40 @@ class StatsHelpersTest {
         assertTrue(rows.sortedByDescending { it.at }.take(1000).none { it.kind == LedgerKind.EARN_HABIT })
     }
 
-    @Test fun earnedNetNetsCrossDayUndo() {
+    @Test fun earnedHeadlineFloorsPerSourceNotGlobally() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val tuesday = at(LocalDateTime.of(2026, 1, 6, 9, 0))
+        // Habit A earns +30 in-window; habit B's -60 UNDO (of B's pre-window earn, other source)
+        // floors B at 0 on its own. Old global earnedNet read 0 here; the headline must read 30.
         val rows = listOf(
-            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 60),
-            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -60),
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 60, sourceKind = OwnerKind.HABIT, sourceId = 8),
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.UNDO, -60, sourceKind = OwnerKind.HABIT, sourceId = 8),
         )
-        assertEquals(0, earnedNet(rows, days, ::dayOf))
-        // The per-day bar stays floored: Monday still reads 60.
-        assertEquals(60, earnedByDay(rows, days, ::dayOf)[weekStart.toEpochDay()])
+        assertEquals(30, earnedHeadline(paidByWeek(rows, days, ::dayOf)))
+        // Single-source variant (+30/-60 same habit) nets to 0, as before.
+        val single = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(tuesday, LedgerKind.UNDO, -60, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        )
+        assertEquals(0, earnedHeadline(paidByWeek(single, days, ::dayOf)))
+        // The per-day bar stays floored: Monday still reads 30.
+        assertEquals(30, earnedByDay(single, days, ::dayOf)[weekStart.toEpochDay()])
+    }
+
+    @Test fun earnedHeadlineEqualsPaidComponents() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 45, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.UNDO, -15, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.COMEBACK, 10, sourceKind = OwnerKind.HABIT, sourceId = 8),
+            row(monday, LedgerKind.EARN_TASK, 20, sourceKind = OwnerKind.TASK),
+            row(monday, LedgerKind.UNDO, -5, sourceKind = OwnerKind.TASK),
+            row(monday, LedgerKind.EARN_HABIT, 40, sourceKind = OwnerKind.HABIT, sourceId = -6),
+        )
+        val paid = paidByWeek(rows, days, ::dayOf)
+        assertEquals(paid.habits + paid.tasks + paid.comeback + paid.lump, earnedHeadline(paid))
+        assertEquals(95, earnedHeadline(paid)) // 30 habits + 15 tasks + 10 comeback + 40 lump
     }
 
     @Test fun spentNetNetsCrossDayRefund() {
@@ -63,6 +90,37 @@ class StatsHelpersTest {
             row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 59),
         )
         assertEquals(1, spentNet(rows, days, ::dayOf))
+    }
+
+    @Test fun spentNetExcludesPeriodCarry() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.SPEND, -60),
+            row(monday, LedgerKind.ADJUST, 120, sourceId = TimeBank.PERIOD_CARRY_SOURCE_ID),
+        )
+        // A period-carry adjustment is moved balance, not a refund: spent stays 60.
+        assertEquals(60, spentNet(rows, days, ::dayOf))
+        // A genuine refund (null source) still nets.
+        assertEquals(1, spentNet(listOf(
+            row(monday, LedgerKind.SPEND, -60),
+            row(monday, LedgerKind.ADJUST, 59),
+        ), days, ::dayOf))
+    }
+
+    @Test fun spentByDayExcludesPeriodCarry() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.SPEND, -60),
+            row(monday, LedgerKind.ADJUST, 120, sourceId = TimeBank.PERIOD_CARRY_SOURCE_ID),
+        )
+        assertEquals(60, spentByDay(rows, days, ::dayOf)[weekStart.toEpochDay()])
+        // A genuine refund (null source) still nets to the floor.
+        val refund = spentByDay(listOf(
+            row(monday, LedgerKind.SPEND, -60),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 59),
+        ), days, ::dayOf)
+        assertEquals(60, refund[weekStart.toEpochDay()])
+        assertEquals(0, refund[weekStart.plusDays(1).toEpochDay()])
     }
 
     @Test fun spentByDayFloorsRefundDayAtZero() {
@@ -75,16 +133,16 @@ class StatsHelpersTest {
         assertEquals(0, byDay[weekStart.plusDays(1).toEpochDay()])
     }
 
-    @Test fun earnedAndSpentNetsIgnoreRowsOutsideWindow() {
+    @Test fun earnedHeadlineAndSpentNetIgnoreRowsOutsideWindow() {
         val rows = listOf(
-            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 30),
-            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -10),
-            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 50),
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 30, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.EARN_HABIT, 50, sourceKind = OwnerKind.HABIT, sourceId = 7),
             row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -40),
             row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.ADJUST, 10),
             row(at(LocalDateTime.of(2026, 1, 4, 9, 0)), LedgerKind.SPEND, -99),
         )
-        assertEquals(20, earnedNet(rows, days, ::dayOf))
+        assertEquals(20, earnedHeadline(paidByWeek(rows, days, ::dayOf)))
         assertEquals(30, spentNet(rows, days, ::dayOf))
     }
 

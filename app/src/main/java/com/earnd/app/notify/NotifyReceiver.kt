@@ -12,6 +12,7 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.domain.HabitSchedule
+import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.minuteOfDay
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
@@ -120,9 +121,10 @@ class NotifyReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO)
 
-        /** A session spend and metered app use both count as leisure time; ADJUST refunds net against them. */
+        /** A session spend and metered app use both count as leisure time; ADJUST refunds net against them.
+         *  Period-carry adjustments (sentinel source) are moved balance, not refunds — excluded. */
         internal fun usedMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
-            (-entries.filter { it.at >= since && it.at < until && (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) }.sumOf { it.minutes }).coerceAtLeast(0)
+            (-entries.filter { it.at >= since && it.at < until && (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) && !(it.kind == LedgerKind.ADJUST && it.sourceId == TimeBank.PERIOD_CARRY_SOURCE_ID) }.sumOf { it.minutes }).coerceAtLeast(0)
 
         internal fun earnedMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
             entries.filter { it.at >= since && it.at < until && it.kind in EARN_KINDS }.sumOf { it.minutes }

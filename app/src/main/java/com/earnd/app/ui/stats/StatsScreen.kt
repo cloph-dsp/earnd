@@ -46,6 +46,7 @@ import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
@@ -108,19 +109,9 @@ internal fun spentByDay(
 ): Map<Long, Int> = days.associate { d ->
     d.toEpochDay() to -rows.filter {
         (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) &&
+            !(it.kind == LedgerKind.ADJUST && it.sourceId == TimeBank.PERIOD_CARRY_SOURCE_ID) &&
             dayOf(it.at) == d
     }.sumOf { it.minutes }.coerceAtMost(0)
-}
-
-/** Earned minutes netted over the whole window (a later-day undo still nets); floored once, like Paid-by. */
-internal fun earnedNet(
-    rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
-): Int {
-    val week = days.map { it.toEpochDay() }.toSet()
-    return rows.filter {
-        (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
-            dayOf(it.at).toEpochDay() in week
-    }.sumOf { it.minutes }.coerceAtLeast(0)
 }
 
 /** Spent minutes netted over the whole window (a later-day refund still nets); floored once, like Paid-by. */
@@ -130,6 +121,7 @@ internal fun spentNet(
     val week = days.map { it.toEpochDay() }.toSet()
     return (-rows.filter {
         (it.kind == LedgerKind.SPEND || it.kind == LedgerKind.METER || it.kind == LedgerKind.ADJUST) &&
+            !(it.kind == LedgerKind.ADJUST && it.sourceId == TimeBank.PERIOD_CARRY_SOURCE_ID) &&
             dayOf(it.at).toEpochDay() in week
     }.sumOf { it.minutes }).coerceAtLeast(0)
 }
@@ -147,6 +139,9 @@ internal fun expiredUnused(
 
 /** What the week paid besides habit check-ins. */
 internal data class WeekPaid(val tasks: Int, val comeback: Int, val borrowed: Int, val lump: Int, val habits: Int)
+
+/** Headline earned = Paid-by components (per-source floored), so the two figures can never diverge. */
+internal fun earnedHeadline(paid: WeekPaid): Int = paid.habits + paid.tasks + paid.comeback + paid.lump
 
 internal fun paidByWeek(
     rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
@@ -231,7 +226,6 @@ fun StatsScreen() {
         d.toEpochDay() to (rawUses.filter { sl.clock.localDate(it.at) == d }.sumOf { it.rawMs } / 60_000).toInt()
     }
     val p = Earnd.palette
-    val earned = earnedNet(ledger, days, sl.clock::localDate)
     val spent = spentNet(ledger, days, sl.clock::localDate)
     val byHabit = weekCheckIns.groupBy { it.habitId }
         .map { (id, cs) -> (habitNames[id] ?: "?") to cs.sumOf { it.minutesEarned } }
@@ -240,6 +234,7 @@ fun StatsScreen() {
     val paidHabits = if (byHabit.size > 4) byHabit.take(3) + (stringResource(R.string.stats_paid_other) to byHabit.drop(3).sumOf { it.second })
     else byHabit
     val paid = paidByWeek(ledger, days, sl.clock::localDate)
+    val earned = earnedHeadline(paid)
     val paidTasks = paid.tasks
     val paidComeback = paid.comeback
     val paidLump = paid.lump

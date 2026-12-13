@@ -2,6 +2,7 @@ package com.earnd.app.notify
 
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.domain.TimeBank
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -9,8 +10,8 @@ class NotifyLedgerTest {
 
     private val since = 1_000L
 
-    private fun entry(at: Long, kind: LedgerKind, minutes: Int) =
-        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0)
+    private fun entry(at: Long, kind: LedgerKind, minutes: Int, sourceId: Long? = null) =
+        LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, sourceId = sourceId)
 
     @Test
     fun meteredAppUseCountsAsSpent() {
@@ -43,6 +44,21 @@ class NotifyLedgerTest {
             entry(since + 2, LedgerKind.ADJUST, 59),
         )
         assertEquals(1, NotifyReceiver.usedMinutes(rows, since))
+    }
+
+    @Test
+    fun usedExcludesPeriodCarry() {
+        val rows = listOf(
+            entry(since + 1, LedgerKind.SPEND, -30),
+            entry(since + 2, LedgerKind.ADJUST, 120, sourceId = TimeBank.PERIOD_CARRY_SOURCE_ID),
+        )
+        // A period-carry adjustment is moved balance, not a refund: used stays 30.
+        assertEquals(30, NotifyReceiver.usedMinutes(rows, since))
+        // A genuine refund (null source) still nets.
+        assertEquals(1, NotifyReceiver.usedMinutes(listOf(
+            entry(since + 1, LedgerKind.SPEND, -30),
+            entry(since + 2, LedgerKind.ADJUST, 29),
+        ), since))
     }
 
     @Test
