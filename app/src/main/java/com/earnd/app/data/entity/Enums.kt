@@ -9,7 +9,7 @@ enum class AlarmStyle { SILENT, NOTIFICATION, FULL_SCREEN }
 enum class NagMode { OFF, PROGRESSIVE, FIXED }
 enum class OwnerKind { TASK, HABIT }
 enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW, RESERVE }
-/** ROLLING: every earned entry expires [Settings.rollingExpiryHours] after it was earned. */
+/** ROLLING: sessions never auto-reset, but every earned entry still expires at the end of its earn day. */
 enum class ResetPeriod { DAILY, WEEKLY, ROLLING }
 
 /** User-chosen app/website rule. Essential apps are hardcoded and never stored. */

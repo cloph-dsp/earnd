@@ -318,6 +318,26 @@
   navigation. The backup export snackbar now names the file you actually
   saved, and its buttons can't wedge if the picker fails to open.
 
+### Cycle 34 — minutes of the day (2026-12-13)
+- Every minute now dies at the midnight after it was earned, in every reset mode.
+  Week-long accumulation is over: Friday's balance is what Friday's work paid for,
+  and a session can no longer be funded by Monday's.
+- The reserve is redesigned to the job it was built for: one in three of the minutes
+  that would expire is kept, it lives seven days, and up to 20 min can be held, so a
+  few good days can buy one deliberately relaxed one. Only base minutes feed it — a
+  comeback, overflow past the target, or the all-done lump never does. The reserve is
+  now swept in every mode, not rolling only, and it is still spent last.
+- The all-done lump is a fixed +10 min (it used to be worth the whole day's habit
+  value), and it expires six hours later or at midnight, as comeback and overflow
+  minutes now do too.
+- The rolling window is capped at 24 h (a stored 336 h is clamped on next read) and a
+  fresh install starts with no credit line. Stored reserve limits are untouched.
+- One-off, visible conversion for minutes already banked: rolling lots are clamped to
+  the next midnight, and a daily/weekly balance becomes a same-sized reserve lot (up
+  to its cap) with the rest expiring; Home says exactly how much was kept and how much
+  expired, once. Nothing is wiped silently.
+- The reserve's end-of-week drain is gone, along with the day-count helper it used.
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 

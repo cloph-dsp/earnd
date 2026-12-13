@@ -40,19 +40,11 @@ object HabitProgress {
         clampReward(h.rewardMinutes ?: s.defaultHabitRewardMin)
 
     /**
-     * Minutes the habit is worth for a whole day: the per-habit price a preview shows. The "all done"
-     * lump itself is flat ([ALL_DONE_BONUS_MIN]), not a sum of these.
-     */
-    fun dayValue(h: HabitEntity, s: Settings): Int =
-        (rewardMinutes(h, s).toLong() * if (isQuantity(h)) 1 else required(h))
-            .coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
-
-    /**
      * Most one day can pay for [h]. Counted habits pay the target in full ([required] x
      * per-check-in), then overflow up to the [checkInReward] cap `(required * per + 1) / 2`;
      * quantity habits pay once and over-target-off pays no overflow, so both stop at the base.
-     * An explicit [perCheckIn] (a timed habit's best option) reprices the base too: [dayValue]
-     * is priced at [rewardMinutes], not at a timed option's reward.
+     * An explicit [perCheckIn] (a timed habit's best option) reprices the base too: it is
+     * priced at [rewardMinutes], not at a timed option's reward.
      */
     fun dayCeiling(h: HabitEntity, s: Settings, perCheckIn: Int = rewardMinutes(h, s)): Int {
         val base = perCheckIn.toLong() * if (isQuantity(h)) 1 else required(h)

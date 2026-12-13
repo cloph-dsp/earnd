@@ -275,8 +275,13 @@ Additions to the contracts above (no renames):
 - Pure helpers: `Periods`, `DailyWindow` (wrapping minute-of-day window for bedtime and quiet hours), `HabitSchedule`
   (`isScheduled`, `streak`), `Recurrence`, `BlockRules` (`decide(BlockFacts)`, `isLeisure`, `isUserAllowed`), `alarms.NagSchedule`.
 - `TimeBank` adds `startAllDoneUnlock()`, `startBedtimeGrace()` (one per bedtime night), `activeSession(now)`,
-  `periodKey(settings, now)`, `TimeBank.bedtimeWindow(settings)`, and `RefuseReason` constants. A spend session ended
-  early refunds the unused whole minutes (ADJUST) when still in the same period: a started pass always costs at least 1 minute, borrowed credit is repaid before any lot refund, and a rolling refund returns to the lot the spend drew from — gone if that lot has expired.
+  `periodKey(settings, now)`, `TimeBank.bedtimeWindow(settings)`, and `RefuseReason` constants. Every earn is a lot
+  that expires at the midnight after it was earned (`TimeBank.stamp`), in every reset mode; premium mints (comeback,
+  the flat all-done lump, overflow) expire six hours after earning or at midnight instead, and never feed the reserve
+  (`earn(minutes, kind, sourceKind, sourceId, premium = false)`). One in three of the minutes that expire is kept as a
+  `RESERVE` lot living seven days, capped by `reserveMax` and by a third of the last week's net earnings, and spent
+  last. A spend session ended
+  early refunds the unused whole minutes (ADJUST): a started pass always costs at least 1 minute, borrowed credit is repaid before any lot refund, and a refund returns to the lot the spend drew from — gone if that lot has expired.
 - `HabitService(..., settings: SettingsRepository? = null)`; `undoCheckIn` returns the photo path so the caller can delete
   the file. It also adds `history()` and `archive()`, and `HabitDay.complete`. Check-ins beyond `timesPerDay` earn 0 only when `overTargetReward=false`; by default (`true`) they earn up to +50% of the target reward, rounded up.
 - `TaskService` adds `observeSubtasks`, `get` and `TaskService.bucketOf(task, todayEpochDay)`. Completing a recurring

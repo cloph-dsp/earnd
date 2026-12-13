@@ -57,8 +57,8 @@ class ReserveTest {
         val (bank, _) = env()
         bank.earn(60, 1)
         clock.advanceMin(13 * 60)
-        // 60 wasted would keep 20; the cap is 15.
-        assertEquals(15, bank.balance().reserve)
+        // 60 wasted would keep 20, which is exactly the cap.
+        assertEquals(20, bank.balance().reserve)
     }
 
     @Test fun aThinWeekPaysAThinPurse() = runTest {
@@ -88,14 +88,14 @@ class ReserveTest {
         val (bank, _) = env()
         bank.earn(60, 1)
         clock.advanceMin(13 * 60)
-        assertEquals(15, bank.balance().reserve)
+        assertEquals(20, bank.balance().reserve)
         bank.earn(10, 2)
         assertEquals(10, bank.balance().minutes - bank.balance().reserve)
         assertTrue(bank.open(10) is SpendResult.Started)
         val b = bank.balance()
         // The fresh minutes paid; the reserve was not touched.
-        assertEquals(15, b.reserve)
-        assertEquals(15, b.minutes)
+        assertEquals(20, b.reserve)
+        assertEquals(20, b.minutes)
     }
 
     @Test fun aPassWithAnEmptyBankDrawsOnThePurse() = runTest {
@@ -173,7 +173,7 @@ class ReserveTest {
         val (bank, settings) = env()
         bank.earn(60, 1)
         clock.advanceMin(13 * 60)
-        assertEquals(15, bank.balance().reserve)
+        assertEquals(20, bank.balance().reserve)
         settings.update { it.copy(reserveMax = 5) }
         assertEquals(5, bank.balance().reserve)
         assertEquals(5, bank.balance().minutes)
