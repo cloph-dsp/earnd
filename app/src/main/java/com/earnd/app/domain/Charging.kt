@@ -102,7 +102,7 @@ class MeterEngine(
     private val loadCarry: suspend () -> Long,
     /** Monotonic clock for intervals; injectable so JVM tests can fake elapsed time. */
     private val elapsedNow: () -> Long = { SystemClock.elapsedRealtime() },
-    /** Persisted meter snapshot `key|rate|lastAtElapsed|carry|rawPending`; null when nothing stored. */
+    /** Persisted meter snapshot `key|pkg|rate|sinceWall|sinceElapsed|lastAtElapsed|carry|rawPending`; null when nothing stored. */
     private val loadState: suspend () -> String? = { null },
     private val saveState: suspend (String) -> Unit = {},
 ) {
@@ -115,28 +115,59 @@ class MeterEngine(
     private var rawPending = 0L
     @Volatile private var consecutiveFailures = 0
     private var restoreTried = false
+    @Volatile private var snapshotSuppressed = false
 
-    private data class RestoredState(val key: String, val rate: Int, val lastAt: Long, val carry: Long, val rawPending: Long)
+    private data class RestoredState(
+        val key: String, val pkg: String, val rate: Int, val sinceWall: Long, val sinceElapsed: Long,
+        val lastAt: Long, val carry: Long, val rawPending: Long,
+    )
 
-    /** One-shot restore of the persisted snapshot; discarded when its lastAt is ahead of the monotonic
-     *  clock (post-reboot: elapsedRealtime restarted, so stored stamps belong to a dead boot). */
-    private suspend fun restoreLocked(now: Long): RestoredState? {
-        if (restoreTried) return null
-        restoreTried = true
-        val p = loadState()?.split("|") ?: return null
-        if (p.size != 5) return null
-        val rate = p[1].toIntOrNull() ?: return null
-        val last = p[2].toLongOrNull() ?: return null
-        val c = p[3].toLongOrNull() ?: return null
-        val rp = p[4].toLongOrNull() ?: return null
-        if (now < last) return null
-        return RestoredState(p[0], rate, last, c, rp)
+    /** Lenient parse-from-right: 8-field first (last 6 numeric, head split at its last `|` so a key may
+     *  contain `|`), then the shipped legacy 5-field row (last 4 numeric, pkg = key, since = lastAt). */
+    private fun parseSnapshot(raw: String): RestoredState? {
+        val p = raw.split("|")
+        if (p.size >= 8) {
+            val n = p.takeLast(6).map { it.toLongOrNull() }
+            if (n.all { it != null }) {
+                val head = p.dropLast(6).joinToString("|")
+                val idx = head.lastIndexOf('|')
+                if (idx >= 0) return RestoredState(
+                    head.substring(0, idx), head.substring(idx + 1),
+                    n[0]!!.coerceIn(0, 100).toInt(), n[1]!!, n[2]!!, n[3]!!,
+                    n[4]!!.coerceAtLeast(0), n[5]!!.coerceAtLeast(0),
+                )
+            }
+        }
+        if (p.size >= 5) {
+            val n = p.takeLast(4).map { it.toLongOrNull() }
+            if (n.all { it != null }) {
+                val key = p.dropLast(4).joinToString("|")
+                return RestoredState(
+                    key, key, n[0]!!.coerceIn(0, 100).toInt(), n[1]!!, n[1]!!, n[1]!!,
+                    n[2]!!.coerceAtLeast(0), n[3]!!.coerceAtLeast(0),
+                )
+            }
+        }
+        return null
     }
 
+    /** One-shot restore of the persisted snapshot. Empty-key and post-reboot (`now < lastAt`: stamps
+     *  belong to a dead boot) rows are returned as-is; callers consume them carry-only. */
+    private suspend fun restoreLocked(): RestoredState? {
+        if (restoreTried) return null
+        restoreTried = true
+        if (snapshotSuppressed) return null
+        return parseSnapshot(loadState() ?: return null)
+    }
+
+    /** True when [r] carries no live metering: stopped (empty key) or from a dead boot. */
+    private fun RestoredState.isCarryOnly(now: Long): Boolean = key.isEmpty() || now < lastAt
+
     private suspend fun persistLocked() {
-        val a = active ?: return
-        val c = carry ?: return
-        saveState("${a.key}|${a.ratePct}|${lastAt ?: 0L}|$c|$rawPending")
+        val c = carry ?: return // never clobber an unconsumed snapshot with carry=0
+        val a = active
+        if (a != null) saveState("${a.key}|${a.pkg}|${a.ratePct}|${a.since}|${a.sinceElapsed}|${lastAt ?: 0L}|$c|$rawPending")
+        else saveState("||0|0|0|${lastAt ?: 0L}|$c|0") // empty key = carry-only; clears a stopped meter's snapshot
     }
 
     /** True after 3 straight debit failures: metering is not charging — the guard locks. */
@@ -166,8 +197,11 @@ class MeterEngine(
     private suspend fun advanceLocked(now: Long, interactive: Boolean): Int {
         var a = active
         if (a == null) {
-            val restored = restoreLocked(now) ?: run { lastAt = now; return 0 }
-            a = MeterActive(restored.key, restored.key, restored.rate, restored.lastAt, restored.lastAt)
+            val restored = restoreLocked() ?: run { lastAt = now; return 0 }
+            if (restored.isCarryOnly(now)) { // stopped or dead boot: keep carry, discard active/raw accrual
+                carry = restored.carry; rawPending = 0L; lastAt = now; return 0
+            }
+            a = MeterActive(restored.key, restored.pkg, restored.rate, restored.sinceWall, restored.sinceElapsed)
             active = a
             carry = restored.carry
             rawPending = restored.rawPending
@@ -199,17 +233,24 @@ class MeterEngine(
     /** Starts/keeps counting [target] (null = nothing counts). Keeps the original start when the target is unchanged. */
     suspend fun switchTo(target: MeterActive?, now: Long = elapsedNow()) = mutex.withLock {
         val cur = active
-        // Fresh engine (post-death): resume the persisted snapshot when it names this target,
-        // keeping its lastAt so the interval across death is charged (capped by MAX_STEP_MS).
-        val restored = if (cur == null && target != null)
-            restoreLocked(now)?.takeIf { it.key == target.key && it.rate == target.ratePct } else null
+        // Fresh engine (post-death): consume the snapshot first, also for a null target, so its
+        // carry is adopted and persistLocked below clears a stopped meter's stale snapshot.
+        val restored = if (cur == null) restoreLocked() else null
+        if (restored != null) carry = restored.carry // bank-global and fresher than the debit-tx carry
         // Raw belongs to the app it was seen in.
         if (target?.key != cur?.key) rawPending = 0L
-        active = if (target != null && cur != null && cur.key == target.key && cur.ratePct == target.ratePct) cur else target
-        if (restored != null) {
-            carry = restored.carry
-            rawPending = restored.rawPending
-            lastAt = restored.lastAt
+        val matched = restored?.takeIf {
+            !it.isCarryOnly(now) && target != null && it.key == target.key && it.rate == target.ratePct
+        }
+        active = when {
+            target == null -> null
+            matched != null -> target.copy(pkg = matched.pkg, since = matched.sinceWall, sinceElapsed = matched.sinceElapsed)
+            cur != null && cur.key == target.key && cur.ratePct == target.ratePct -> cur
+            else -> target
+        }
+        if (matched != null) { // keep lastAt so the interval across death is charged (capped by MAX_STEP_MS)
+            rawPending = matched.rawPending
+            lastAt = matched.lastAt
         } else {
             lastAt = now
             if (target != null && carry == null) carry = loadCarry()
@@ -219,17 +260,17 @@ class MeterEngine(
 
     /** Charge up to [now] and stop metering (service stopped, screen off, lock shown). */
     suspend fun stop(now: Long = elapsedNow()): Int = mutex.withLock {
-        val wasActive = active
         try { advanceLocked(now, true) } finally {
             active = null; lastAt = now; rawPending = 0L
-            if (wasActive != null) runCatching {
-                saveState("${wasActive.key}|${wasActive.ratePct}|$now|${carry ?: 0L}|0")
-            }
+            // advanceLocked consumed any pending snapshot, so carry is loaded here; persistLocked's
+            // guard writes nothing when it never was (the meter.carry tx fallback applies next start).
+            runCatching { persistLocked() }
         }
     }
 
-    /** Forgets the cached carry (e.g. after a restore rewrote the persisted value); next advance/switchTo reloads it. */
-    suspend fun invalidateCarry() = mutex.withLock { carry = null }
+    /** Forgets the cached carry (e.g. after a restore rewrote the persisted value); next advance/switchTo reloads it.
+     *  Also suppresses snapshot restore in this process, so a reload racing a cross-process delete cannot resurrect it. */
+    suspend fun invalidateCarry() = mutex.withLock { carry = null; snapshotSuppressed = true }
 }
 
 /**

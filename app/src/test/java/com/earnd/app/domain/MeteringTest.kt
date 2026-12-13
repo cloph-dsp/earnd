@@ -157,7 +157,7 @@ class MeteringTest {
         e1.switchTo(target, clock.now())
         clock.nowMs += 30_000
         assertEquals(0, e1.advance(clock.now())) // 15 s charged, carry+lastAt+raw persisted, no debit yet
-        assertEquals("k|50|${clock.nowMs}|1500000|30000", stored)
+        assertEquals("k|p|50|${clock.nowMs - 30_000}|${clock.nowMs - 30_000}|${clock.nowMs}|1500000|30000", stored)
         // Death: new engine over the same fake settings store; guard re-switches the same target.
         val e2 = dyingEngine()
         e2.switchTo(target, clock.now())
@@ -177,7 +177,7 @@ class MeteringTest {
         e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
         clock.nowMs += 30_000
         assertEquals(0, e.advance(clock.now()))
-        assertEquals(15_000L * 100, e.carryNow()) // only this tick's accrual; stored carry/raw discarded
+        assertEquals(30_000L * 100, e.carryNow()) // post-reboot keeps stored carry (1.5M) + this tick (1.5M); active/raw discarded
     }
 
     @Test fun invalidateCarryDropsStaleCacheSoRestoredCarryReloads() = runTest {
@@ -201,6 +201,175 @@ class MeteringTest {
         assertEquals(7, bank.balance().minutes)
         assertEquals(30_000L * 100, engine.carryNow())
         assertEquals(0L, carry) // the 0-unit tick made no debit call to persist it
+    }
+
+    @Test fun stopClearsPersistedActive() = runTest {
+        earn(10, 1)
+        var stored: String? = null
+        val raws = mutableListOf<Long>()
+        fun eng() = MeterEngine(
+            debit = { m, k, r, c -> raws += r; carry = c; bank.debitMetered(m, k, r, c) },
+            loadCarry = { carry }, elapsedNow = { clock.nowMs },
+            loadState = { stored }, saveState = { stored = it },
+        )
+        val e1 = eng()
+        e1.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e1.advance(clock.now())) // 15 s charged, snapshot persisted
+        assertEquals(0, e1.stop(clock.now()))
+        assertNull(e1.current())
+        assertTrue(stored!!.startsWith("||0|0|0|")) // empty-key carry-only, not the stopped key
+        val e2 = eng()
+        clock.nowMs += 60_000
+        assertEquals(0, e2.advance(clock.now()))
+        assertNull(e2.current()) // death after stop must not resurrect metering
+        assertEquals(1_500_000L, e2.carryNow())
+        assertTrue(raws.isEmpty())
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun switchToNullClearsPersistedActive() = runTest {
+        earn(10, 1)
+        var stored: String? = null
+        fun eng() = MeterEngine(
+            debit = { m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) },
+            loadCarry = { carry }, elapsedNow = { clock.nowMs },
+            loadState = { stored }, saveState = { stored = it },
+        )
+        val e1 = eng()
+        e1.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e1.advance(clock.now()))
+        val e2 = eng()
+        e2.switchTo(null, clock.now())
+        assertNull(e2.current())
+        assertEquals("||0|0|0|${clock.nowMs}|1500000|0", stored)
+        assertEquals(1_500_000L, e2.carryNow()) // carry preserved through the null switch
+        val e3 = eng()
+        clock.nowMs += 60_000
+        assertEquals(0, e3.advance(clock.now()))
+        assertNull(e3.current())
+        assertEquals(10, bank.balance().minutes)
+    }
+
+    @Test fun restartPreservesPkgSince() = runTest {
+        var stored: String? = null
+        fun eng() = MeterEngine(
+            debit = { m, _, _, _ -> m }, loadCarry = { 0L }, elapsedNow = { clock.nowMs },
+            loadState = { stored }, saveState = { stored = it },
+        )
+        val original = MeterActive("k", "realpkg", 50, 111_111L, 222L)
+        val e1 = eng()
+        e1.switchTo(original, clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e1.advance(clock.now()))
+        // Advance-first variant: pkg/since/sinceElapsed are the originals, not lastAt stand-ins.
+        val e2 = eng()
+        assertEquals(0, e2.advance(clock.now()))
+        assertEquals(original, e2.current())
+        // SwitchTo-matched variant: snapshot identity wins over the fresh target's stamps.
+        val e3 = eng()
+        e3.switchTo(MeterActive("k", "otherpkg", 50, 999L, 888L), clock.now())
+        assertEquals(original, e3.current())
+    }
+
+    @Test fun emptyKeySnapshotIsCarryOnly() = runTest {
+        var stored: String? = "||0|0|0|${clock.nowMs}|1500000|0"
+        var debits = 0
+        val e = MeterEngine(
+            debit = { m, _, _, _ -> debits++; m }, loadCarry = { 0L }, elapsedNow = { clock.nowMs },
+            loadState = { stored }, saveState = { stored = it },
+        )
+        assertEquals(0, e.advance(clock.now()))
+        assertNull(e.current()) // carry-only: no active is resurrected
+        assertEquals(1_500_000L, e.carryNow())
+        e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now())) // stored 15 s + fresh 15 s charged: still no minute
+        assertEquals(0, debits)
+        assertEquals(3_000_000L, e.carryNow())
+    }
+
+    @Test fun postRebootKeepsCarryDiscardsActive() = runTest {
+        // Seeded future lastAt (dead boot): carry is bank-global and kept, active/raw are discarded.
+        var stored: String? = "k|p|50|111|222|${clock.nowMs + 60_000}|1500000|30000"
+        val raws = mutableListOf<Long>()
+        fun eng() = MeterEngine(
+            debit = { m, _, r, _ -> if (m > 0) raws += r; m }, loadCarry = { 0L },
+            elapsedNow = { clock.nowMs }, loadState = { stored }, saveState = { stored = it },
+        )
+        val adv = eng()
+        assertEquals(0, adv.advance(clock.now()))
+        assertNull(adv.current())
+        assertEquals(1_500_000L, adv.carryNow())
+
+        val e = eng()
+        e.switchTo(MeterActive("k", "p", 50, clock.now()), clock.now())
+        assertEquals(1_500_000L, e.carryNow()) // kept, not discarded with the dead boot
+        repeat(2) { clock.nowMs += 30_000; assertEquals(0, e.advance(clock.now())) }
+        clock.nowMs += 30_000
+        assertEquals(1, e.advance(clock.now())) // stored 15 s + 45 s fresh charged completes the carried minute
+        assertEquals(listOf(90_000L), raws) // stored rawPending (30 s, dead boot) discarded, not 90+30
+    }
+
+    @Test fun legacyFiveFieldDecodesLenient() = runTest {
+        // Shipped 5-field row: key|rate|lastAt|carry|rawPending.
+        var stored: String? = "k|50|${clock.nowMs}|1500000|30000"
+        val raws = mutableListOf<Long>()
+        val e = MeterEngine(
+            debit = { m, _, r, _ -> if (m > 0) raws += r; m }, loadCarry = { 0L },
+            elapsedNow = { clock.nowMs }, loadState = { stored }, saveState = { stored = it },
+        )
+        assertEquals(0, e.advance(clock.now()))
+        val cur = e.current()
+        assertEquals("k", cur?.pkg) // legacy degrade: pkg = key
+        assertEquals(clock.nowMs, cur?.since)
+        assertEquals(clock.nowMs, cur?.sinceElapsed)
+        clock.nowMs += 300_000 // long gap: resumes capped at MAX_STEP_MS, not 300 s of raw
+        assertEquals(1, e.advance(clock.now()))
+        assertEquals(listOf(150_000L), raws) // restored raw 30 s + capped 120 s
+        assertEquals(8, stored!!.split("|").size) // next persist rewrites the row in 8-field form
+        assertTrue(stored!!.startsWith("k|k|50|"))
+    }
+
+    @Test fun pipeInKeyRoundTrips() = runTest {
+        var stored: String? = null
+        val raws = mutableListOf<Long>()
+        fun eng() = MeterEngine(
+            debit = { m, _, r, _ -> if (m > 0) raws += r; m }, loadCarry = { 0L },
+            elapsedNow = { clock.nowMs }, loadState = { stored }, saveState = { stored = it },
+        )
+        val e1 = eng()
+        e1.switchTo(MeterActive("a|b", "p", 50, 111L, 222L), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e1.advance(clock.now()))
+        assertEquals("a|b|p|50|111|222|${clock.nowMs}|1500000|30000", stored)
+        val e2 = eng()
+        assertEquals(0, e2.advance(clock.now()))
+        assertEquals(MeterActive("a|b", "p", 50, 111L, 222L), e2.current())
+        clock.nowMs += 90_000
+        assertEquals(1, e2.advance(clock.now()))
+        assertEquals(listOf(120_000L), raws)
+    }
+
+    @Test fun invalidateCarrySuppressesSnapshotRestore() = runTest {
+        var stored: String? = "k|50|${clock.nowMs}|1500000|30000" // parsable by the old 5-field reader too
+        fun eng() = MeterEngine(
+            debit = { m, _, _, _ -> m }, loadCarry = { 0L }, elapsedNow = { clock.nowMs },
+            loadState = { stored }, saveState = { stored = it },
+        )
+        val adv = eng()
+        adv.invalidateCarry()
+        assertEquals(0, adv.advance(clock.now()))
+        assertNull(adv.current()) // suppressed: the snapshot does not resurrect metering
+        assertEquals(0L, adv.carryNow())
+
+        val e = eng()
+        e.invalidateCarry()
+        val target = MeterActive("k", "targetpkg", 50, 999L, 888L)
+        e.switchTo(target, clock.now())
+        assertEquals(target, e.current()) // target's own pkg/since, not the snapshot's
+        assertEquals(0L, e.carryNow()) // falls back to loadCarry, snapshot carry suppressed
     }
 
     @Test fun screenOffChargesNothing() = runTest {
