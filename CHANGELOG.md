@@ -175,6 +175,14 @@
   payment failed or the session was too short), the dial shrinks its numeral for long sessions, and
   a live countdown no longer spins its completion alarm after a clock jump.
 
+### Cycle 22 fixes (2026-12-13)
+- Metering survives the app being killed: the in-progress minute is charged after restart instead
+  of forgiven, a repeatedly failing debit stays fail-closed until a debit succeeds, and death
+  mid-alarm-ring no longer silences the ring without a trace.
+- Stats figures fit and sum at any font scale (headlines, bar numerals, borrowed shown as money
+  owed not earned), per-day bars no longer contradict the week, and the duplicated per-source
+  arithmetic is one shared helper.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
