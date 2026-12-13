@@ -54,19 +54,20 @@
     <!-- Stats -->
     <string name="stats_this_week">Last 7 days</string>
     <string name="stats_week_empty">No minutes earned or spent this week yet.</string>
+    <string name="stats_week_nets_zero">Earned and spent cancel out this week — undo/refunds net the daily bars to zero.</string>
     <string name="stats_earned">earned</string>
     <string name="stats_spent">spent</string>
     <string name="stats_check_ins">check-ins</string>
     <string name="stats_tasks">tasks</string>
     <string name="stats_section_earned_spent">Earned and spent</string>
     <string name="stats_section_paid_by">What paid for it</string>
-    <string name="stats_paid_hint">This week\'s banked minutes, by source.</string>
+    <string name="stats_paid_hint">Earned minutes by source. Borrowed credit is an advance, not earned — it is owed back.</string>
     <string name="stats_paid_tasks">Tasks</string>
     <string name="stats_paid_comeback">Comeback</string>
     <string name="stats_paid_alldone">All-done days</string>
-    <string name="stats_paid_borrowed">Borrowed</string>
+    <string name="stats_paid_borrowed">Borrowed (advance · owed)</string>
     <string name="stats_paid_other">Other habits</string>
-    <string name="stats_paid_deleted">Deleted habits</string>
+    <string name="stats_paid_deleted">Habits deleted after earning</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expired unused this week</string>
     <plurals name="stats_exceptions_unlocks">
@@ -93,6 +94,7 @@
     <string name="stats_regularity_line_exact">Median %1$s (last 14 days, %2$d days)</string>
     <string name="stats_screen_time_row">Metered time</string>
     <string name="stats_day_desc">%1$s: earned %2$d min, spent %3$d min</string>
+    <string name="stats_day_desc_today">%1$s (today): earned %2$d min, spent %3$d min</string>
     <string name="stats_screen_time_today">Screen time today</string>
     <string name="stats_usage_access_explain">Allow usage access to see which apps took your time today. It is read on this phone only.</string>
     <string name="stats_allow_usage_access">Allow usage access</string>

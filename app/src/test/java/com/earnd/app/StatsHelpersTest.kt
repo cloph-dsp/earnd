@@ -1,6 +1,7 @@
 package com.earnd.app
 
 import com.earnd.app.data.Settings
+import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
@@ -8,17 +9,26 @@ import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.TimeBank
 import com.earnd.app.i18n.Str
 import com.earnd.app.i18n.TestStr
+import com.earnd.app.ui.stats.SourceNet
+import com.earnd.app.ui.stats.barSpFor
+import com.earnd.app.ui.stats.checkInsByDay
 import com.earnd.app.ui.stats.earnedByDay
 import com.earnd.app.ui.stats.earnedHeadline
 import com.earnd.app.ui.stats.exceptionsRes
 import com.earnd.app.ui.stats.expiredUnused
 import com.earnd.app.ui.stats.habitPaidLines
 import com.earnd.app.ui.stats.paidByWeek
+import com.earnd.app.ui.stats.paidTop
+import com.earnd.app.ui.stats.perSourceNets
 import com.earnd.app.ui.stats.shareWeekText
+import com.earnd.app.ui.stats.showWeekEmpty
+import com.earnd.app.ui.stats.showWeekNetsZero
 import com.earnd.app.ui.stats.spentByDay
 import com.earnd.app.ui.stats.spentNet
 import com.earnd.app.ui.stats.statsSince
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -303,6 +313,87 @@ class StatsHelpersTest {
         assertTrue(lines.isEmpty())
         assertEquals(25, deleted)
         assertEquals(paid.habits, lines.sumOf { it.second } + deleted)
+    }
+
+    /** Locale of the thousands grouping in the full string: a fig tree and a fig leaf. */
+    @Test fun paidByWeekKeepsTheBorrowedAdvanceOutOfEarned() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(row(monday, LedgerKind.BORROW, -30, sourceKind = OwnerKind.HABIT, sourceId = 7))
+        val paid = paidByWeek(rows, days, ::dayOf)
+        assertEquals(30, paid.borrowed)
+        // The exclusion the Paid-by hint now explains: an advance is owed, not earned.
+        assertEquals(0, earnedHeadline(paid))
+        // A repayment row (positive) is not an advance and must not shrink it.
+        assertEquals(30, paidByWeek(rows + row(monday, LedgerKind.BORROW, 10), days, ::dayOf).borrowed)
+    }
+
+    @Test fun paidTopIncludesBorrowed() {
+        // A 600-min advance beside a 10-min habit line: the scale is the top component, so the
+        // borrowed bar is not pinned to full width against a scale that ignores it.
+        assertEquals(600, paidTop(maxHabitLine = 10, deleted = 0, tasks = 0, comeback = 0, lump = 0, borrowed = 600))
+        assertEquals(10, paidTop(maxHabitLine = 10, deleted = 0, tasks = 0, comeback = 0, lump = 0, borrowed = 0))
+        // Never zero: a bar scale of 0 would divide by nothing.
+        assertEquals(1, paidTop(0, 0, 0, 0, 0, 0))
+    }
+
+    @Test fun weekCopyFollowsTheNetsAndTheBars() {
+        // Extends the cross-day construction above (Correction 9) instead of restating the rows:
+        // Mon earn 10 / Tue UNDO -10 leaves a visible Monday bar under a zero headline.
+        val rows = listOf(
+            row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.EARN_HABIT, 10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(at(LocalDateTime.of(2026, 1, 6, 9, 0)), LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        )
+        val earned = earnedHeadline(paidByWeek(rows, days, ::dayOf))
+        val earnedByDay = earnedByDay(rows, days, ::dayOf)
+        val spentByDay = spentByDay(rows, days, ::dayOf)
+        assertEquals(0, earned)
+        assertEquals(10, earnedByDay[weekStart.toEpochDay()])
+        // The bars are not empty, so neither is the copy: "no minutes" under a bar would be a lie.
+        assertFalse(showWeekEmpty(earned, 0, 0, earnedByDay, spentByDay))
+        assertTrue(showWeekNetsZero(earned, 0, 0, earnedByDay, spentByDay))
+        // A week with nothing at all gets the plain empty line, never both.
+        val empty = days.associate { it.toEpochDay() to 0 }
+        assertTrue(showWeekEmpty(0, 0, 0, empty, empty))
+        assertFalse(showWeekNetsZero(0, 0, 0, empty, empty))
+        // Borrowed-only: no bars and nothing earned, but the owed row below explains it.
+        assertFalse(showWeekEmpty(0, 0, 30, empty, empty))
+        assertFalse(showWeekNetsZero(0, 0, 30, empty, empty))
+    }
+
+    @Test fun barNumeralsShrinkWithTheirLength() {
+        assertEquals(12, barSpFor(""))
+        assertEquals(12, barSpFor("5"))
+        assertEquals(10, barSpFor("60"))
+        assertEquals(8, barSpFor("600"))
+        assertEquals(8, barSpFor("1440"))
+    }
+
+    @Test fun checkInsBucketByWhenTheyWereRecorded() {
+        val recorded = CheckInEntity(
+            habitId = 1, epochDay = weekStart.minusDays(1).toEpochDay(),
+            at = at(LocalDateTime.of(2026, 1, 5, 9, 0)), minutesEarned = 10,
+        )
+        // A yesterday-backfill carries Sunday's epochDay but Monday's `at`, like Paid-by buckets it.
+        assertEquals(1, checkInsByDay(listOf(recorded), days, ::dayOf)[weekStart.toEpochDay()])
+        // Sunday is outside the seven days: the key is absent, not a stale count.
+        assertNull(checkInsByDay(listOf(recorded), days, ::dayOf)[weekStart.minusDays(1).toEpochDay()])
+        // A row recorded before the window is out of it entirely.
+        assertEquals(
+            days.associate { it.toEpochDay() to 0 },
+            checkInsByDay(listOf(recorded.copy(at = at(LocalDateTime.of(2026, 1, 4, 9, 0)))), days, ::dayOf),
+        )
+    }
+
+    @Test fun perSourceNetsKeepComebackUndoOffTheHabitLine() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_HABIT, 50, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.COMEBACK, 10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+            row(monday, LedgerKind.UNDO, -10, sourceKind = OwnerKind.HABIT, sourceId = 7),
+        )
+        // The one attribution both week figures now read: undo takes the comeback first.
+        assertEquals(listOf(SourceNet(7, 50, 0)), perSourceNets(rows, days, ::dayOf))
+        assertTrue(perSourceNets(listOf(rows.first().copy(at = at(LocalDateTime.of(2026, 1, 4, 9, 0)))), days, ::dayOf).isEmpty())
     }
 
     @Test fun exceptionsResIsZeroOnlyWhenBothAreZero() {

@@ -54,19 +54,20 @@
     <!-- Stats -->
     <string name="stats_this_week">Últimos 7 dias</string>
     <string name="stats_week_empty">Ainda não foram ganhos nem gastos minutos esta semana.</string>
+    <string name="stats_week_nets_zero">Ganhos e gastos anulam-se esta semana — desfazer/devoluções levam as barras diárias a zero.</string>
     <string name="stats_earned">ganho</string>
     <string name="stats_spent">gasto</string>
     <string name="stats_check_ins">registos</string>
     <string name="stats_tasks">tarefas</string>
     <string name="stats_section_earned_spent">Ganho e gasto</string>
     <string name="stats_section_paid_by">O que pagou</string>
-    <string name="stats_paid_hint">Minutos guardados esta semana, por origem.</string>
+    <string name="stats_paid_hint">Minutos ganhos por fonte. O crédito emprestado é um adiantamento, não foi ganho — tem de ser devolvido.</string>
     <string name="stats_paid_tasks">Tarefas</string>
     <string name="stats_paid_comeback">Regresso</string>
     <string name="stats_paid_alldone">Dias completos</string>
-    <string name="stats_paid_borrowed">Crédito</string>
+    <string name="stats_paid_borrowed">Emprestado (adiantamento · devido)</string>
     <string name="stats_paid_other">Outros hábitos</string>
-    <string name="stats_paid_deleted">Hábitos apagados</string>
+    <string name="stats_paid_deleted">Hábitos apagados após ter ganho</string>
     <string name="stats_paid_min">%1$d min</string>
     <string name="stats_expired_unused">%1$d min expiraram sem uso esta semana</string>
     <plurals name="stats_exceptions_unlocks">
@@ -93,6 +94,7 @@
     <string name="stats_regularity_line_exact">Mediana às %1$s (últimos 14 dias, %2$d dias)</string>
     <string name="stats_screen_time_row">Tempo medido</string>
     <string name="stats_day_desc">%1$s: ganho %2$d min, gasto %3$d min</string>
+    <string name="stats_day_desc_today">%1$s (hoje): ganho %2$d min, gasto %3$d min</string>
     <string name="stats_screen_time_today">Tempo de ecrã hoje</string>
     <string name="stats_usage_access_explain">É necessário permitir o acesso ao uso para ver que apps ocuparam o tempo hoje. Os dados são lidos apenas neste telemóvel.</string>
     <string name="stats_allow_usage_access">Permitir acesso ao uso</string>
