@@ -183,6 +183,17 @@
   owed not earned), per-day bars no longer contradict the week, and the duplicated per-source
   arithmetic is one shared helper.
 
+### Cycle 23 fixes (2026-12-13)
+- The persisted meter snapshot now carries the full metering state (stopping or switching off
+  clears it instead of resurrecting after a kill), alarm recovery re-rings only the remaining
+  time (a dying ring reads as missed), and a failing backup sweep can no longer abort the backup.
+- Restores are tighter: dangling photo proofs are nulled instead of claimed, the remote surface
+  is stripped inside the restore transaction, imported meter snapshots are dropped, legacy
+  backups without a borrow setting restore with credit off, and crafted backups are refused at
+  the codec (size, depth, row caps, unknown enum values).
+- Habits rows show quantity progress and the next-tap reward, timed rows drop the inline undo,
+  and the row announces its name as one TalkBack stop.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
