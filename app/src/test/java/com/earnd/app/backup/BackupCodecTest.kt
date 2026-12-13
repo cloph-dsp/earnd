@@ -96,4 +96,90 @@ class BackupCodecTest {
         val parents = listOf("a" to "b", "b" to "a")
         assertEquals(listOf("a", "b"), BackupCodec.insertOrder(listOf("a", "b"), parents))
     }
+
+    @Test fun deepNestingIsRefusedCleanly() {
+        val deep = "[".repeat(1000) + "]".repeat(1000)
+        try { BackupCodec.decode(deep); fail("accepted 1000-deep nesting") } catch (_: BackupFormatException) {}
+    }
+
+    private val guardColumns = mapOf(
+        "setting" to setOf("key", "value"),
+        "ledger" to setOf("kind", "sourceKind"),
+        "habit" to setOf("scheduleKind", "segment", "checkInMode"),
+        "task" to setOf("priority"),
+        "alarm_config" to setOf("ownerKind", "style", "nagMode"),
+        "app_rule" to setOf("rule"),
+        "focus_session" to setOf("state"),
+    )
+
+    private fun guardData(tables: Map<String, List<Map<String, Any?>>>) = BackupData(7, 0L, tables)
+
+    @Test fun rowCapsRefuseOverCapAndPassAtCap() {
+        val settingRows = { n: Int -> (1..n).map { mapOf<String, Any?>("key" to "s.$it", "value" to "x") } }
+        val ledgerRows = { n: Int -> (1..n).map { mapOf<String, Any?>("kind" to "EARN_HABIT") } }
+        val overSettings = BackupCodec.validate(
+            guardData(mapOf("setting" to settingRows(3))), 7, guardColumns,
+            maxRowsPerTable = 1_000_000, maxSettingRows = 2,
+        )
+        assertTrue("setting over cap: $overSettings", overSettings != null && overSettings.contains("too large"))
+        val overLedger = BackupCodec.validate(
+            guardData(mapOf("ledger" to ledgerRows(3))), 7, guardColumns,
+            maxRowsPerTable = 2, maxSettingRows = 10_000,
+        )
+        assertTrue("ledger over cap: $overLedger", overLedger != null && overLedger.contains("too large"))
+        assertNull(
+            BackupCodec.validate(
+                guardData(mapOf("setting" to settingRows(2), "ledger" to ledgerRows(2))), 7, guardColumns,
+                maxRowsPerTable = 2, maxSettingRows = 2,
+            ),
+        )
+    }
+
+    @Test fun unknownEnumValuesAreRefusedPerColumn() {
+        val bogus = listOf(
+            "ledger" to "kind", "ledger" to "sourceKind",
+            "habit" to "scheduleKind", "habit" to "segment", "habit" to "checkInMode",
+            "task" to "priority",
+            "alarm_config" to "ownerKind", "alarm_config" to "style", "alarm_config" to "nagMode",
+            "app_rule" to "rule", "focus_session" to "state",
+        )
+        bogus.forEach { (table, column) ->
+            val msg = BackupCodec.validate(
+                guardData(mapOf(table to listOf(mapOf(column to "BOGUS")))), 7, guardColumns,
+            )
+            assertTrue("$table.$column bogus accepted", msg != null && msg.contains("$table.$column"))
+        }
+        // A non-String enum value is refused too, not just an unknown name.
+        val numeric = BackupCodec.validate(
+            guardData(mapOf("ledger" to listOf(mapOf<String, Any?>("kind" to 99L)))), 7, guardColumns,
+        )
+        assertTrue("ledger.kind numeric accepted", numeric != null && numeric.contains("ledger.kind"))
+    }
+
+    @Test fun validNullAndMissingEnumValuesPass() {
+        // Null owner kind passes; a missing enum key passes (older-schema row).
+        assertNull(
+            BackupCodec.validate(
+                guardData(mapOf("ledger" to listOf(mapOf<String, Any?>("kind" to "EARN_HABIT", "sourceKind" to null)))),
+                7, guardColumns,
+            ),
+        )
+        assertNull(
+            BackupCodec.validate(
+                guardData(mapOf("ledger" to listOf(mapOf<String, Any?>("sourceKind" to "TASK")))),
+                7, guardColumns,
+            ),
+        )
+        val allValid = guardData(
+            mapOf(
+                "ledger" to listOf(mapOf<String, Any?>("kind" to "EARN_HABIT", "sourceKind" to "TASK")),
+                "habit" to listOf(mapOf("scheduleKind" to "DAILY", "segment" to "NONE", "checkInMode" to "TAP")),
+                "task" to listOf(mapOf("priority" to "HIGH")),
+                "alarm_config" to listOf(mapOf("ownerKind" to "HABIT", "style" to "FULL_SCREEN", "nagMode" to "FIXED")),
+                "app_rule" to listOf(mapOf("rule" to "LEISURE")),
+                "focus_session" to listOf(mapOf("state" to "ACTIVE")),
+            ),
+        )
+        assertNull(BackupCodec.validate(allValid, 7, guardColumns))
+    }
 }

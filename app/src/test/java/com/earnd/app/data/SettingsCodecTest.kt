@@ -28,6 +28,23 @@ class SettingsCodecTest {
     }
 
     @Test
+    fun offDayWeekdaysFiltersOutOfRangeValues() {
+        assertEquals(setOf(1, 7), SettingsCodec.decode(mapOf("offDayWeekdays" to "0,8,99,-3,1,7")).offDayWeekdays)
+        assertEquals(emptySet<Int>(), SettingsCodec.decode(mapOf("offDayWeekdays" to "0,8")).offDayWeekdays)
+    }
+
+    @Test
+    fun wakeStartedAtRejectsImplausibleEpochs() {
+        assertNull(SettingsCodec.decode(mapOf("wakeStartedAt" to Long.MAX_VALUE.toString())).wakeStartedAt)
+        assertNull(SettingsCodec.decode(mapOf("wakeStartedAt" to "-1")).wakeStartedAt)
+        assertNull(SettingsCodec.decode(mapOf("wakeStartedAt" to "0")).wakeStartedAt)
+        assertEquals(1_700_000_000_000L, SettingsCodec.decode(mapOf("wakeStartedAt" to "1700000000000")).wakeStartedAt)
+        assertEquals(946_684_800_000L, SettingsCodec.decode(mapOf("wakeStartedAt" to "946684800000")).wakeStartedAt)
+        assertEquals(4_102_444_800_000L, SettingsCodec.decode(mapOf("wakeStartedAt" to "4102444800000")).wakeStartedAt)
+        assertNull(SettingsCodec.decode(mapOf("wakeStartedAt" to "4102444800001")).wakeStartedAt)
+    }
+
+    @Test
     fun onOffDayHonorsWeekdays() {
         val day = 20_000L
         val weekday = java.time.LocalDate.ofEpochDay(day).dayOfWeek.value
@@ -51,8 +68,10 @@ class SettingsCodecTest {
         assertEquals("30", SettingsCodec.encode(Settings(borrowCapMin = 30))["borrowCapMin"])
         assertEquals(30, SettingsCodec.decode(mapOf("borrowCapMin" to "30")).borrowCapMin)
         assertEquals(15, SettingsCodec.decode(emptyMap()).borrowCapMin)
-        // A document written before borrowing existed has no key: it follows the default, like an empty one.
-        assertEquals(15, SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING")).borrowCapMin)
+        // A legacy document written before borrowing existed has no key: credit stays off until opted in.
+        assertEquals(0, SettingsCodec.decode(mapOf("resetPeriod" to "ROLLING")).borrowCapMin)
+        assertEquals(15, SettingsCodec.decode(mapOf("borrowCapMin" to "15", "resetPeriod" to "ROLLING")).borrowCapMin)
+        assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "0")).borrowCapMin)
         assertEquals(120, SettingsCodec.decode(mapOf("borrowCapMin" to "500")).borrowCapMin)
         assertEquals(0, SettingsCodec.decode(mapOf("borrowCapMin" to "-4")).borrowCapMin)
     }

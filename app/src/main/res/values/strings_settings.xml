@@ -246,6 +246,8 @@
     <string name="backup_err_unknown_schema">Unknown backup schema</string>
     <string name="backup_err_unknown_table">Unknown table \"%1$s\"</string>
     <string name="backup_err_unknown_column">Unknown column \"%1$s\" in %2$s</string>
+    <string name="backup_err_too_large">Backup is too large to import</string>
+    <string name="backup_err_unknown_value">Backup has an unknown %1$s.%2$s value</string>
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Welcome to Earnd</string>

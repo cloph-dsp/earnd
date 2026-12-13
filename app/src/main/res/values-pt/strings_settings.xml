@@ -248,6 +248,8 @@
     <string name="backup_err_unknown_schema">Esquema de cópia de segurança desconhecido</string>
     <string name="backup_err_unknown_table">Tabela desconhecida \"%1$s\"</string>
     <string name="backup_err_unknown_column">Coluna desconhecida \"%1$s\" em %2$s</string>
+    <string name="backup_err_too_large">A cópia de segurança é demasiado grande para importar</string>
+    <string name="backup_err_unknown_value">A cópia de segurança tem um valor %1$s.%2$s desconhecido</string>
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>

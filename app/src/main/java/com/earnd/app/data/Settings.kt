@@ -58,8 +58,10 @@ data class Settings(
      * Rolling mode: minutes the bank may advance when it cannot cover a session. The total owed never
      * exceeds this, and new earnings pay it first. 0 turns borrowing off.
      *
-     * On at 15 by default: the advance is announced (lock screen "open N min", Home debt) and bounded
-     * by this cap, the shortfall and the wake gate, so it is never a silent loan.
+     * Fresh installs default on at 15: the advance is announced (lock screen "open N min", Home debt)
+     * and bounded by this cap, the shortfall and the wake gate, so it is never a silent loan. A legacy
+     * document predating the key decodes off (0) until the user opts in — unlike [reserveMax], which
+     * keeps minutes and so defaults on for existing installs.
      */
     val borrowCapMin: Int = 15,
     /**

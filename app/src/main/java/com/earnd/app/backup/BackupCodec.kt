@@ -1,6 +1,16 @@
 package com.earnd.app.backup
 
 import com.earnd.app.R
+import com.earnd.app.data.entity.AlarmStyle
+import com.earnd.app.data.entity.AppRule
+import com.earnd.app.data.entity.CheckInMode
+import com.earnd.app.data.entity.DaySegment
+import com.earnd.app.data.entity.FocusState
+import com.earnd.app.data.entity.LedgerKind
+import com.earnd.app.data.entity.NagMode
+import com.earnd.app.data.entity.OwnerKind
+import com.earnd.app.data.entity.Priority
+import com.earnd.app.data.entity.ScheduleKind
 import com.earnd.app.i18n.Str
 import com.earnd.app.remote.Json
 
@@ -27,6 +37,28 @@ object BackupCodec {
 
     /** child to parent — keep in step with @ForeignKey */
     private val FK_PARENTS = listOf("habit_checkin" to "habit")
+
+    // Enum columns a crafted/future file could poison: keep in step with Enums.kt (and FocusState).
+    // Adding a value there is what makes a same-schema future document readable again.
+    private val ENUM_COLUMNS: Map<String, Map<String, Set<String>>> = mapOf(
+        "ledger" to mapOf(
+            "kind" to LedgerKind.entries.map { it.name }.toSet(),
+            "sourceKind" to OwnerKind.entries.map { it.name }.toSet(),
+        ),
+        "habit" to mapOf(
+            "scheduleKind" to ScheduleKind.entries.map { it.name }.toSet(),
+            "segment" to DaySegment.entries.map { it.name }.toSet(),
+            "checkInMode" to CheckInMode.entries.map { it.name }.toSet(),
+        ),
+        "task" to mapOf("priority" to Priority.entries.map { it.name }.toSet()),
+        "alarm_config" to mapOf(
+            "ownerKind" to OwnerKind.entries.map { it.name }.toSet(),
+            "style" to AlarmStyle.entries.map { it.name }.toSet(),
+            "nagMode" to NagMode.entries.map { it.name }.toSet(),
+        ),
+        "app_rule" to mapOf("rule" to AppRule.entries.map { it.name }.toSet()),
+        "focus_session" to mapOf("state" to FocusState.entries.map { it.name }.toSet()),
+    )
 
     /**
      * Insert order for a restore: every table after the tables it references, so a foreign key
@@ -101,15 +133,35 @@ object BackupCodec {
      * Checks a decoded backup against the live schema ([columns]: table to its column names).
      * Returns a user-facing problem, or null when it can be imported.
      */
-    fun validate(data: BackupData, currentSchema: Int, columns: Map<String, Set<String>>): String? {
+    fun validate(
+        data: BackupData,
+        currentSchema: Int,
+        columns: Map<String, Set<String>>,
+        maxRowsPerTable: Int = 1_000_000,
+        maxSettingRows: Int = 10_000,
+    ): String? {
         if (data.schemaVersion > currentSchema) return Str.get(R.string.backup_err_newer)
         if (data.schemaVersion < 1) return Str.get(R.string.backup_err_unknown_schema)
         if (data.schemaVersion < MIN_SCHEMA) return Str.get(R.string.backup_err_too_old)
         for ((table, rows) in data.tables) {
             val known = columns[table] ?: return Str.get(R.string.backup_err_unknown_table, table)
+            // The setting table is loaded whole on every settings read, so it gets the tight cap.
+            if (rows.size > if (table == "setting") maxSettingRows else maxRowsPerTable) {
+                return Str.get(R.string.backup_err_too_large)
+            }
+            val enums = ENUM_COLUMNS[table].orEmpty()
             rows.forEach { row ->
                 val extra = row.keys - known
                 if (extra.isNotEmpty()) return Str.get(R.string.backup_err_unknown_column, extra.first(), table)
+                // Missing enum keys pass (older-schema rows fail safe at the insert constraint).
+                for ((column, allowed) in enums) {
+                    if (column in row) {
+                        val v = row[column]
+                        if (v != null && (v !is String || v !in allowed)) {
+                            return Str.get(R.string.backup_err_unknown_value, table, column)
+                        }
+                    }
+                }
             }
         }
         return null
@@ -120,6 +172,8 @@ object BackupCodec {
 internal class JsonParser(private val s: String) {
     private var i = 0
 
+    private companion object { const val MAX_DEPTH = 64 }
+
     fun parseDocument(): Any? {
         val v = value()
         ws()
@@ -129,12 +183,13 @@ internal class JsonParser(private val s: String) {
 
     private fun ws() { while (i < s.length && s[i].isWhitespace()) i++ }
 
-    private fun value(): Any? {
+    private fun value(depth: Int = 0): Any? {
+        require(depth <= MAX_DEPTH) { "nesting too deep at $i" }
         ws()
         require(i < s.length) { "unexpected end" }
         return when (val c = s[i]) {
-            '{' -> obj()
-            '[' -> arr()
+            '{' -> obj(depth)
+            '[' -> arr(depth)
             '"' -> str()
             't' -> lit("true", true)
             'f' -> lit("false", false)
@@ -149,7 +204,7 @@ internal class JsonParser(private val s: String) {
         return v
     }
 
-    private fun obj(): Map<String, Any?> {
+    private fun obj(depth: Int): Map<String, Any?> {
         i++
         val m = LinkedHashMap<String, Any?>()
         ws()
@@ -161,7 +216,7 @@ internal class JsonParser(private val s: String) {
             ws()
             require(peek() == ':') { "expected ':' at $i" }
             i++
-            m[k] = value()
+            m[k] = value(depth + 1)
             ws()
             when (peek()) {
                 ',' -> i++
@@ -171,13 +226,13 @@ internal class JsonParser(private val s: String) {
         }
     }
 
-    private fun arr(): List<Any?> {
+    private fun arr(depth: Int): List<Any?> {
         i++
         val l = ArrayList<Any?>()
         ws()
         if (peek() == ']') { i++; return l }
         while (true) {
-            l.add(value())
+            l.add(value(depth + 1))
             ws()
             when (peek()) {
                 ',' -> i++

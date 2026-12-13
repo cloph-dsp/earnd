@@ -110,7 +110,8 @@ internal object SettingsCodec {
             windDownEnabled = bool("windDownEnabled", d.windDownEnabled),
             themeMode = m["themeMode"]?.let { v -> ThemeMode.entries.find { it.name == v } } ?: d.themeMode,
             unlockCapMin = UnlockCap.canonical(optInt("unlockCapMin", d.unlockCapMin)),
-            borrowCapMin = int("borrowCapMin", d.borrowCapMin).coerceIn(0, 120),
+            // Fresh installs default on; a legacy document predating the key stays off until opted in.
+            borrowCapMin = int("borrowCapMin", if (m.isEmpty()) d.borrowCapMin else 0).coerceIn(0, 120),
             // The purse keeps minutes rather than granting them, so it defaults on for existing installs.
             reserveMax = int("reserveMax", d.reserveMax).coerceIn(0, 30),
             removalPuzzle = m["removalPuzzle"]?.let { v -> PuzzleKind.entries.find { it.name == v } } ?: d.removalPuzzle,
@@ -125,10 +126,10 @@ internal object SettingsCodec {
             alarmVolumePct = int("alarmVolumePct", d.alarmVolumePct).coerceIn(10, 100),
             gentleStart = bool("gentleStart", d.gentleStart),
             offDayEpochDay = saneDay(optLong("offDayEpochDay", d.offDayEpochDay)),
-            offDayWeekdays = m["offDayWeekdays"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet() ?: d.offDayWeekdays,
+            offDayWeekdays = m["offDayWeekdays"]?.split(",")?.mapNotNull { it.toIntOrNull() }?.filter { it in 1..7 }?.toSet() ?: d.offDayWeekdays,
             nagCapPerDay = optInt("nagCapPerDay", d.nagCapPerDay)?.coerceIn(0, 20),
             wakeStartDay = saneDay(optLong("wakeStartDay", d.wakeStartDay)),
-            wakeStartedAt = optLong("wakeStartedAt", d.wakeStartedAt),
+            wakeStartedAt = optLong("wakeStartedAt", d.wakeStartedAt)?.takeIf { it in 946_684_800_000L..4_102_444_800_000L },
             // An absent key means the document predates the gate (a new install saves nothing): an
             // upgrade must not put a full-screen question in front of someone who never chose it.
             wakeGate = bool("wakeGate", if (m.isEmpty()) d.wakeGate else false),
