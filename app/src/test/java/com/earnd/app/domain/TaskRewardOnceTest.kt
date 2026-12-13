@@ -12,6 +12,7 @@ import com.earnd.app.data.entity.TaskEntity
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 
@@ -91,5 +92,20 @@ class TaskRewardOnceTest {
 
         service.complete(id)
         assertEquals(30, netFor(id))
+    }
+
+    @Test fun newTaskExplicitNoDefaultStaysRewardless() = runTest {
+        settings.update { it.copy(defaultTaskRewardMin = 9) }
+        val id = service.save(
+            TaskEntity(title = "No reward", rewardMinutes = null, createdAt = clock.now()),
+            applyDefaultReward = false,
+        )
+        assertNull(tasks.get(id)?.rewardMinutes)
+    }
+
+    @Test fun newTaskDefaultStillApplies() = runTest {
+        settings.update { it.copy(defaultTaskRewardMin = 9) }
+        val id = service.save(TaskEntity(title = "Default reward", rewardMinutes = null, createdAt = clock.now()))
+        assertEquals(9, tasks.get(id)?.rewardMinutes)
     }
 }

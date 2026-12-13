@@ -67,12 +67,23 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmSub by remember { mutableStateOf<Long?>(null) }
     val newSubtasks = remember { mutableStateListOf<String>() }
+    var subDone by remember { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
+    var subDeleted by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var initial by remember { mutableStateOf<TaskEntity?>(null) }
+    var initialAlarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     LaunchedEffect(taskId) {
-        task = (if (taskId > 0) sl.taskService.get(taskId) else null) ?: TaskEntity(
+        val loaded = (if (taskId > 0) sl.taskService.get(taskId) else null) ?: TaskEntity(
             title = "", createdAt = sl.clock.now(),
             rewardMinutes = sl.settings.current().defaultTaskRewardMin,
         )
-        alarm = AlarmConfigs.custom(OwnerKind.TASK, taskId)
+        val loadedAlarm = AlarmConfigs.custom(OwnerKind.TASK, taskId)
+        task = loaded
+        alarm = loadedAlarm
+        initial = loaded
+        initialAlarm = loadedAlarm
+        subDone = emptyMap()
+        subDeleted = emptySet()
+        newSubtasks.clear()
     }
     val taskDefaultReward = remember { sl.settings.settings }.collectAsState(initial = com.earnd.app.data.Settings()).value.defaultTaskRewardMin
     val t = task ?: return
@@ -82,21 +93,28 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     val subtasks by remember(t.id) { if (t.id > 0) sl.taskService.observeSubtasks(t.id) else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
 
-    val save: () -> Unit = {
+    val save: (() -> Unit) -> Unit = { then ->
         launchUi {
-            val id = sl.taskService.save(t.copy(title = t.title.trim()))
+            val id = sl.taskService.save(t.copy(title = t.title.trim()), applyDefaultReward = false)
+            subDeleted.forEach { subId ->
+                AlarmConfigs.clear(OwnerKind.TASK, subId)
+                sl.taskService.delete(subId)
+            }
+            subDone.forEach { (subId, done) ->
+                if (done) sl.taskService.complete(subId) else sl.taskService.uncomplete(subId)
+            }
             newSubtasks.filter { it.isNotBlank() }.forEachIndexed { i, s ->
                 sl.taskService.save(TaskEntity(parentId = id, title = s.trim(), sortOrder = subtasks.size + i, createdAt = sl.clock.now()))
             }
             AlarmConfigs.apply(OwnerKind.TASK, id, alarm)
-            onDone()
+            then()
         }
     }
 
     EditScaffold(stringResource(if (isNew) R.string.tasks_edit_new else if (isSub) R.string.tasks_edit_subtask else R.string.tasks_edit_task), onBack = onDone, bottomBar = {
         // Pinned: this form is long enough that an in-content save lands below the fold.
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).imePadding()) {
-            Button(onClick = save, enabled = t.title.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Button(onClick = { save(onDone) }, enabled = t.title.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.tasks_save))
             }
         }
@@ -134,10 +152,14 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             }
 
             SectionTitle(stringResource(R.string.tasks_section_subtasks))
-            subtasks.forEach { s ->
+            subtasks.filter { it.id !in subDeleted }.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(s.completedAt != null, { c -> launchUi { if (c) sl.taskService.complete(s.id) else sl.taskService.uncomplete(s.id) } })
-                    TextButton(onClick = { onOpenTask(s.id) }, modifier = Modifier.weight(1f)) { Text(s.title, modifier = Modifier.fillMaxWidth()) }
+                    Checkbox(subDone[s.id] ?: (s.completedAt != null), { c -> subDone = subDone + (s.id to c) })
+                    TextButton(onClick = {
+                        val dirty = t != initial || alarm != initialAlarm || subDone.isNotEmpty() ||
+                            subDeleted.isNotEmpty() || newSubtasks.any { it.isNotBlank() }
+                        if (dirty) save { onOpenTask(s.id) } else onOpenTask(s.id)
+                    }, modifier = Modifier.weight(1f)) { Text(s.title, modifier = Modifier.fillMaxWidth()) }
                     IconButton(onClick = { confirmSub = s.id }) { Icon(Icons.Outlined.Delete, stringResource(R.string.tasks_delete)) }
                 }
             }
@@ -192,7 +214,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             confirmButton = {
                 TextButton(onClick = {
                     confirmSub = null
-                    launchUi { AlarmConfigs.clear(OwnerKind.TASK, id); sl.taskService.delete(id) }
+                    subDeleted = subDeleted + id
                 }) { Text(stringResource(R.string.tasks_delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmSub = null }) { Text(stringResource(R.string.tasks_keep)) } },

@@ -36,12 +36,12 @@ open class TaskService(
     suspend fun get(id: Long): TaskEntity? = tasks.get(id)
 
     /** Inserts or updates. New top-level tasks without a reward get the default reward. */
-    suspend fun save(t: TaskEntity): Long = tx.run {
+    suspend fun save(t: TaskEntity, applyDefaultReward: Boolean = true): Long = tx.run {
         var toSave = t
         if (t.repeats && t.repeatAnchorEpochDay == null && t.dueEpochDay != null) {
             toSave = toSave.copy(repeatAnchorEpochDay = t.dueEpochDay)
         }
-        if (t.id == 0L && t.rewardMinutes == null && t.parentId == null) {
+        if (t.id == 0L && t.rewardMinutes == null && t.parentId == null && applyDefaultReward) {
             toSave = toSave.copy(rewardMinutes = settings.current().defaultTaskRewardMin)
         }
         val id = tasks.upsert(toSave).let { if (t.id != 0L) t.id else it }
