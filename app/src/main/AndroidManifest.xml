@@ -63,7 +63,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="earnd" android:host="task" />
                 <data android:scheme="earnd" android:host="add-task" />
                 <data android:scheme="earnd" android:host="checkin" />

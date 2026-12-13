@@ -47,7 +47,9 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.today
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Resizable habit widget (1x1 default): one chosen habit's progress today; tap to check in. */
 class HabitWidget : GlanceAppWidget() {
@@ -173,33 +175,44 @@ class HabitWidget : GlanceAppWidget() {
 /** Quick check-in from the widget; photo habits are sent to the app's check-in screen instead. */
 class HabitCheckInAction : ActionCallback {
     override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val id = parameters[HABIT_ID] ?: return
-        val habit = ServiceLocator.db.habitDao().get(id)
-        if (habit == null || habit.archived) return
-        // A stale widget may still show a rest day: never earn for one, even if the tap lands.
-        if (ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()).none { it.habit.id == id }) return
-        val s = ServiceLocator.settings.current()
-        if (com.earnd.app.domain.TimedHabit.isTimed(habit)) {
-            // A widget tick records the check-in like the app's tick does; the timer only runs
-            // from an explicit Start. Several durations can't be asked here, so the habit's own
-            // reward is used.
-            val reward = com.earnd.app.domain.TimedHabit.options(habit, s).firstOrNull()?.reward
-            ServiceLocator.habitService.checkInWithBonus(id, rewardOverride = reward)
+        if (!inFlight.compareAndSet(false, true)) return
+        try {
+            val id = parameters[HABIT_ID] ?: return
+            val habit = ServiceLocator.db.habitDao().get(id)
+            if (habit == null || habit.archived) return
+            // A stale widget may still show a rest day: never earn for one, even if the tap lands.
+            val entry = ServiceLocator.habitService.daySummary(ServiceLocator.clock.today())
+                .firstOrNull { it.habit.id == id } ?: return
+            if (!HabitProgress.tapAllowed(entry, true)) {
+                WidgetRefresher.updateAll(context)
+                return
+            }
+            val s = ServiceLocator.settings.current()
+            if (com.earnd.app.domain.TimedHabit.isTimed(habit)) {
+                // A widget tick records the check-in like the app's tick does; the timer only runs
+                // from an explicit Start. Several durations can't be asked here, so the habit's own
+                // reward is used.
+                val reward = com.earnd.app.domain.TimedHabit.options(habit, s).firstOrNull()?.reward
+                ServiceLocator.habitService.checkInWithBonus(id, rewardOverride = reward)
+                WidgetRefresher.updateAll(context)
+                return
+            }
+            if (ServiceLocator.habitService.photoRequired(habit, s)) {
+                // Background activity starts are blocked on Android 14+: re-render so the next tap
+                // uses actionStartActivity for the photo check-in.
+                WidgetRefresher.updateAll(context)
+                return
+            }
+            ServiceLocator.habitService.checkIn(id)
             WidgetRefresher.updateAll(context)
-            return
+        } finally {
+            inFlight.set(false)
         }
-        if (ServiceLocator.habitService.photoRequired(habit, s)) {
-            // Background activity starts are blocked on Android 14+: re-render so the next tap
-            // uses actionStartActivity for the photo check-in.
-            WidgetRefresher.updateAll(context)
-            return
-        }
-        ServiceLocator.habitService.checkIn(id)
-        WidgetRefresher.updateAll(context)
     }
 
     companion object {
         val HABIT_ID = ActionParameters.Key<Long>("widgets_habit_checkin_id")
+        val inFlight = AtomicBoolean(false)
     }
 }
 

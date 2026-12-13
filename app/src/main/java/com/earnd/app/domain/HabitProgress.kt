@@ -66,5 +66,8 @@ object HabitProgress {
         return minOf(perCheckIn, (cap - extraSoFar).coerceAtLeast(0))
     }
 
+    fun tapAllowed(day: HabitDay?, allowOverflow: Boolean): Boolean =
+        day != null && (!day.complete || (allowOverflow && !isQuantity(day.habit) && day.habit.overTargetReward))
+
     fun photoRequired(h: HabitEntity, s: Settings): Boolean = h.photoRequired ?: s.photoRequiredDefault
 }

@@ -5,6 +5,7 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.AlarmStyle
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.domain.DailyWindow
+import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.today
 import kotlinx.coroutines.sync.Mutex
@@ -100,6 +101,13 @@ class AlarmActions(private val context: Context) {
                 OwnerKind.TASK -> ServiceLocator.taskService.get(id).let { it == null || it.completedAt != null }
             }
         }.getOrDefault(false)
+        if (kind == OwnerKind.HABIT) {
+            val summary = runCatching { ServiceLocator.habitService.daySummary(clock.today()) }.getOrNull()
+            if (summary != null) {
+                val entry = summary.firstOrNull { it.habit.id == id }
+                if (!HabitProgress.tapAllowed(entry, false)) return finishDone(kind, id)
+            }
+        }
         if (!gone && needsApp(kind, id)) return refreshed(false)
         val saved = gone || runCatching {
             when (kind) {

@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import com.earnd.app.data.entity.HabitEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -8,6 +9,47 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CountingTest {
+    // ---- tapAllowed ----
+
+    private fun tapHabit(target: Double? = null, over: Boolean = true) = HabitEntity(
+        name = "h", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+        targetQuantity = target, overTargetReward = over,
+    )
+
+    private fun tapDay(h: HabitEntity, done: Int, required: Int = 1) = HabitDay(h, done, required)
+
+    @Test fun tapAllowedNullIsFalse() {
+        assertFalse(HabitProgress.tapAllowed(null, true))
+        assertFalse(HabitProgress.tapAllowed(null, false))
+    }
+
+    @Test fun tapAllowedIncompleteIsTrue() {
+        val counted = tapDay(tapHabit(), done = 0, required = 2)
+        val quantity = tapDay(tapHabit(target = 2.0), done = 0, required = 1)
+        assertTrue(HabitProgress.tapAllowed(counted, true))
+        assertTrue(HabitProgress.tapAllowed(counted, false))
+        assertTrue(HabitProgress.tapAllowed(quantity, true))
+        assertTrue(HabitProgress.tapAllowed(quantity, false))
+    }
+
+    @Test fun tapAllowedCompleteCountedOverTargetOnlyWithOverflow() {
+        val day = tapDay(tapHabit(over = true), done = 1, required = 1)
+        assertTrue(HabitProgress.tapAllowed(day, true))
+        assertFalse(HabitProgress.tapAllowed(day, false))
+    }
+
+    @Test fun tapAllowedCompleteQuantityIsFalseBoth() {
+        val day = tapDay(tapHabit(target = 2.0, over = true), done = 1, required = 1)
+        assertFalse(HabitProgress.tapAllowed(day, true))
+        assertFalse(HabitProgress.tapAllowed(day, false))
+    }
+
+    @Test fun tapAllowedCompleteCountedOverTargetOffIsFalseBoth() {
+        val day = tapDay(tapHabit(over = false), done = 1, required = 1)
+        assertFalse(HabitProgress.tapAllowed(day, true))
+        assertFalse(HabitProgress.tapAllowed(day, false))
+    }
+
     // ---- zero prediction ----
 
     @Test fun zeroPredictionScalesWithRate() {

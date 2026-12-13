@@ -15,8 +15,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.domain.FocusOption
+import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TimedHabit
+import com.earnd.app.domain.today
 import kotlinx.coroutines.launch
 
 /**
@@ -36,7 +38,12 @@ fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
             HabitService.CheckInKind.FOCUS -> askDuration = h to TimedHabit.options(h, s)
             HabitService.CheckInKind.PHOTO -> onNeedsPhoto()
             HabitService.CheckInKind.AMOUNT -> askAmount = h
-            HabitService.CheckInKind.TAP -> { ServiceLocator.habitService.checkIn(habitId); onDone() }
+            HabitService.CheckInKind.TAP -> {
+                val summary = runCatching { ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()) }.getOrNull()
+                val entry = summary?.firstOrNull { it.habit.id == habitId }
+                if (summary != null && !HabitProgress.tapAllowed(entry, true)) onDone()
+                else { ServiceLocator.habitService.checkIn(habitId); onDone() }
+            }
         }
     }
     askAmount?.let { h ->
