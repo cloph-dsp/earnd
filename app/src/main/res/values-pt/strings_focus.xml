@@ -17,6 +17,7 @@
     <string name="focus_so_far">+%1$d min até agora</string>
     <string name="focus_when_done">+%1$d min ao terminar</string>
     <string name="focus_of_total">de %1$d min</string>
+    <string name="focus_reward_all_done">recompensa só quando estiver tudo feito</string>
     <string name="focus_still_works">O que continua a funcionar?</string>
     <string name="focus_still_works_body">As outras apps esperam até o temporizador terminar. Chamadas, SMS e mapas continuam a funcionar; chamadas pela internet (ex.: WhatsApp) só se essa app estiver em Sempre abertas.</string>
     <string name="focus_screen_stays_on">Ecrã sempre ligado</string>

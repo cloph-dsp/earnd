@@ -61,5 +61,8 @@
     <string name="wake_gate_body">Habits with a clock time stay quiet until you start the day. Habits set after waking count from that moment.</string>
     <string name="wake_gate_start">Start the day</string>
     <string name="wake_gate_later">Not now</string>
+    <string name="blocking_meter_degraded">Counting is broken — leisure stays locked</string>
+    <string name="blocking_plus_minutes_debt">+%1$d min — %2$d min pays down debt</string>
+    <string name="blocking_scale_label">scale to %1$d min</string>
     <string name="wake_gate_note">You can put it off. This screen returns on unlock.</string>
 </resources>

@@ -61,5 +61,8 @@
     <string name="wake_gate_body">Os hábitos com hora ficam calados até começares o dia. Os definidos a partir do acordar contam desse momento.</string>
     <string name="wake_gate_start">Começar o dia</string>
     <string name="wake_gate_later">Agora não</string>
+    <string name="blocking_meter_degraded">A contagem está avariada — o lazer fica bloqueado</string>
+    <string name="blocking_plus_minutes_debt">+%1$d min — %2$d min abate a dívida</string>
+    <string name="blocking_scale_label">escala até %1$d min</string>
     <string name="wake_gate_note">Podes adiar. Este ecrã volta ao desbloquear.</string>
 </resources>

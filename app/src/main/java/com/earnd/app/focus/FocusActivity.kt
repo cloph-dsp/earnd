@@ -3,6 +3,7 @@ package com.earnd.app.focus
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -11,7 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -88,7 +89,8 @@ class FocusActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() { askCancel = true }
         })
-        askCancel = savedInstanceState == null && intent.getBooleanExtra(EXTRA_ASK_CANCEL, false)
+        askCancel = savedInstanceState?.getBoolean(KEY_ASK_CANCEL, false)
+            ?: intent.getBooleanExtra(EXTRA_ASK_CANCEL, false)
         setContent {
             EarndTheme {
                 val session by remember { ServiceLocator.focus.observe() }.collectAsState(initial = LOADING)
@@ -116,6 +118,11 @@ class FocusActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_ASK_CANCEL, askCancel)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -124,6 +131,7 @@ class FocusActivity : ComponentActivity() {
 
     companion object {
         private const val EXTRA_ASK_CANCEL = "com.earnd.app.focus.ASK_CANCEL"
+        private const val KEY_ASK_CANCEL = "com.earnd.app.focus.ASK_CANCEL_STATE"
         private val LOADING = FocusSessionEntity(id = -1, habitId = -1, startedAt = 0, durationMs = 0)
 
         fun intent(context: Context, askCancel: Boolean = false): Intent =
@@ -147,10 +155,25 @@ private fun FocusScreen(
     val p = Earnd.palette
     val clock = ServiceLocator.clock
     var now by remember { mutableLongStateOf(clock.now()) }
+    var monoNow by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    // Display anchor captured at first sight of this session, saveable across rotation.
+    // shortcut: a process-death restore re-derives it from wall (wall-only fallback, like the
+    // manager's missing pair); refine only if a jump is seen landing before first composition.
+    var pairFor by rememberSaveable { mutableLongStateOf(0L) }
+    var pairStartElapsed by rememberSaveable { mutableLongStateOf(0L) }
+    LaunchedEffect(s.startedAt) {
+        if (pairFor != s.startedAt) {
+            pairFor = s.startedAt
+            pairStartElapsed = (SystemClock.elapsedRealtime() - (clock.now() - s.startedAt).coerceAtLeast(0L)).coerceAtLeast(0L)
+        }
+    }
+    // Virtual wall "now" paired with monotonic time: every dial read below consumes this.
+    val shownNow = s.startedAt + FocusMath.displayElapsed(s.startedAt, pairStartElapsed, now, monoNow)
     LaunchedEffect(s) {
         while (s.state == FocusState.ACTIVE) {
-            now = clock.now()
-            if (FocusMath.isDue(s, now)) { ServiceLocator.focus.completeIfDue(); break }
+            now = clock.now(); monoNow = SystemClock.elapsedRealtime()
+            val virtualNow = s.startedAt + FocusMath.displayElapsed(s.startedAt, pairStartElapsed, now, monoNow)
+            if (FocusMath.isDue(s, virtualNow)) { ServiceLocator.focus.completeIfDue(); break }
             delay(250)
         }
     }
@@ -161,7 +184,7 @@ private fun FocusScreen(
     }
     val done = s.state == FocusState.DONE
     val total = s.durationMs / 60_000L
-    val progress = if (done) 1f else FocusMath.progress(s, now)
+    val progress = if (done) 1f else FocusMath.progress(s, shownNow)
     var habit by remember { mutableStateOf<com.earnd.app.data.entity.HabitEntity?>(null) }
     LaunchedEffect(s.taskId, s.habitId) {
         habit = if (s.taskId != null) null else ServiceLocator.db.habitDao().get(s.habitId)
@@ -203,12 +226,12 @@ private fun FocusScreen(
     }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     val reward = s.rewardMinutes ?: habit?.minutesPerCheckIn
-    var askFinish by remember { mutableStateOf(false) }
+    var askFinish by rememberSaveable { mutableStateOf(false) }
     val minSession = habit?.let { com.earnd.app.domain.TimedHabit.minSession(it) } ?: 0
-    LaunchedEffect(s.stopwatch) { while (s.stopwatch && s.state == FocusState.ACTIVE) { now = clock.now(); delay(500) } }
+    LaunchedEffect(s.stopwatch) { while (s.stopwatch && s.state == FocusState.ACTIVE) { now = clock.now(); monoNow = SystemClock.elapsedRealtime(); delay(500) } }
 
     Column(
-        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(p.bg).safeDrawingPadding().verticalScroll(rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) })
             .padding(horizontal = 24.dp, vertical = 32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -233,12 +256,13 @@ private fun FocusScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val dialText = when {
                     done -> stringResource(R.string.focus_minutes, total)
-                    s.stopwatch -> FocusMath.clock(FocusMath.elapsedMs(s, now))
-                    else -> FocusMath.clock(FocusMath.remainingMs(s, now))
+                    s.stopwatch -> FocusMath.clockFloor(FocusMath.elapsedMs(s, shownNow))
+                    else -> FocusMath.clockCeil(FocusMath.remainingMs(s, shownNow))
                 }
                 Text(
                     dialText,
                     style = NumberStyle.copy(fontSize = FocusMath.dialSpFor(dialText).sp, lineHeight = 56.sp), color = if (done) p.amber else p.text,
+                    maxLines = 1, softWrap = false,
                 )
                 val subline = when {
                     done -> displayOutcome?.let { o ->
@@ -252,7 +276,7 @@ private fun FocusScreen(
                         }
                     } ?: stringResource(R.string.focus_result_finished)
                     s.stopwatch -> habit?.let { h ->
-                        val r = com.earnd.app.domain.TimedHabit.stopwatchReward(h, FocusMath.elapsedMs(s, now))
+                        val r = com.earnd.app.domain.TimedHabit.stopwatchReward(h, FocusMath.elapsedMs(s, shownNow))
                         if (r == null) stringResource(R.string.focus_min_to_count, minSession)
                         else when (val expected = expectedFor(r)) {
                             null -> stringResource(R.string.focus_so_far, r)
@@ -277,6 +301,7 @@ private fun FocusScreen(
                                 stringResource(R.string.focus_when_done_bonus, expected)
                             else stringResource(R.string.focus_when_done, expected)
                             day?.complete == true -> stringResource(R.string.focus_already_counted)
+                            settings?.rewardMode == RewardMode.ALL_DONE -> stringResource(R.string.focus_reward_all_done)
                             else -> stringResource(R.string.focus_of_total, total)
                         }
                     }
@@ -291,7 +316,7 @@ private fun FocusScreen(
         }
         if (!s.stopwatch && !done && total > 0) {
             com.earnd.app.ui.theme.DrainRuler(
-                ((FocusMath.remainingMs(s, now) + 59_999L) / 60_000L).toInt(), total.toInt(),
+                ((FocusMath.remainingMs(s, shownNow) + 59_999L) / 60_000L).toInt(), total.toInt(),
                 Modifier.padding(top = 24.dp),
             )
         }
@@ -316,7 +341,7 @@ private fun FocusScreen(
             }
             if (s.stopwatch) {
                 com.earnd.app.ui.theme.Button(
-                    onClick = { if (FocusMath.elapsedMs(s, now) / 60_000L < minSession) askFinish = true else onFinish() },
+                    onClick = { if (FocusMath.elapsedMs(s, shownNow) / 60_000L < minSession) askFinish = true else onFinish() },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                         containerColor = p.amberFill, contentColor = p.onAmber,

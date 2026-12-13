@@ -6,6 +6,7 @@ import com.earnd.app.ServiceLocator
 import com.earnd.app.data.dao.SessionDao
 import com.earnd.app.domain.BlockCause
 import com.earnd.app.domain.HabitDay
+import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.RewardMode
 import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.domain.RefuseReason
@@ -51,6 +52,10 @@ data class LockedUi(
     val items: List<EarnItem> = emptyList(),
     /** Lock-screen shows today (NO_BALANCE/BEDTIME only); information only, charges nothing. */
     val attemptsToday: Int = 0,
+    /** Rolling debt new earnings repay first; 0 in DAILY or when clear. */
+    val debtMinutes: Int = 0,
+    /** A lock action is in flight; buttons disable so a double-tap cannot launch twice. */
+    val busy: Boolean = false,
 )
 
 /** Day-keyed attempt count, process-lifetime (one shared instance in [LockedViewModel]'s companion). */
@@ -99,6 +104,17 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _busy = MutableStateFlow(false)
+
+    /** One lock action at a time: a re-entry while busy returns immediately. */
+    private fun launchBusy(block: suspend () -> Unit) {
+        if (_busy.value) return
+        _busy.value = true
+        viewModelScope.launch {
+            try { block() } finally { _busy.value = false }
+        }
+    }
+
     /** Emits true once leisure apps are open again (session started or unlock reward). */
     private val _unlocked = MutableStateFlow(false)
     val unlocked: StateFlow<Boolean> = _unlocked.asStateFlow()
@@ -131,16 +147,18 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
             graceMin = s.bedtimeGraceMin, allDoneUnlock = s.allDoneUnlock, graceUsed = graceUsed,
             attemptsToday = tries,
+            debtMinutes = if (s.resetPeriod == ResetPeriod.ROLLING) bal.debt else 0,
         )
     }
+        .combine(_busy) { ui, busy -> ui.copy(busy = busy) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
 
     // RefuseReason.OTHER deliberately has no dedicated string; LockedScreen.refuseText maps it (like any unknown reason) to the generic try-again text.
-    fun startDay() = viewModelScope.launch {
+    fun startDay() = launchBusy {
         runGuarded({ ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) } }, onError = { _message.value = RefuseReason.OTHER })
     }
 
-    fun checkIn(habitId: Long) = viewModelScope.launch {
+    fun checkIn(habitId: Long) = launchBusy {
         runGuarded({
             clearMessage()
             habits.checkIn(habitId)
@@ -148,21 +166,21 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
         }, onError = { _message.value = RefuseReason.OTHER })
     }
 
-    fun completeTask(taskId: Long) = viewModelScope.launch {
+    fun completeTask(taskId: Long) = launchBusy {
         runGuarded({
             clearMessage()
             tasks.complete(taskId)
         }, onError = { _message.value = RefuseReason.OTHER })
     }
 
-    fun startSession(minutes: Int) = viewModelScope.launch {
+    fun startSession(minutes: Int) = launchBusy {
         runGuarded({
             clearMessage()
             handle(bank.open(minutes))
         }, onError = { _message.value = RefuseReason.OTHER })
     }
 
-    fun startGrace() = viewModelScope.launch {
+    fun startGrace() = launchBusy {
         runGuarded({
             clearMessage()
             handle(bank.startBedtimeGrace())

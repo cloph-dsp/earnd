@@ -33,6 +33,17 @@ object FocusMath {
     fun minutesLost(s: FocusSessionEntity, now: Long): Int =
         ((if (s.stopwatch) elapsedMs(s, now) else s.durationMs - remainingMs(s, now)) / 60_000L).toInt()
 
+    /**
+     * Displayed elapsed: the smaller of wall and monotonic progress, so a wall-clock jump
+     * cannot run the dial ahead of (or behind) the monotonic payout.
+     */
+    fun displayElapsed(startWallMs: Long, startElapsedMs: Long, wallNowMs: Long, elapsedNowMs: Long): Long {
+        val wall = (wallNowMs - startWallMs).coerceAtLeast(0L)
+        // legacy restored session without monotonic anchor: wall only
+        if (startElapsedMs <= 0L) return wall
+        return minOf(wall, (elapsedNowMs - startElapsedMs).coerceAtLeast(0L))
+    }
+
     /** Dial font size by rendered length: the 260dp ring at 52sp holds ~6 chars. */
     fun dialSpFor(text: String): Int = when { text.length >= 8 -> 40; text.length == 7 -> 44; else -> 52 }
 
@@ -42,12 +53,19 @@ object FocusMath {
         return maxOf(endAt(s), wallNow + (pair + s.durationMs - elapsedNow).coerceAtLeast(0L))
     }
 
-    /** mm:ss, or h:mm:ss from one hour up. Rounds up so the last second shows 00:01, not 00:00. */
-    fun clock(ms: Long): String {
-        val total = (ms + 999) / 1000
-        val h = total / 3600; val m = (total % 3600) / 60; val sec = total % 60
+    private fun clockOf(totalSeconds: Long): String {
+        val h = totalSeconds / 3600; val m = (totalSeconds % 3600) / 60; val sec = totalSeconds % 60
         return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%02d:%02d".format(m, sec)
     }
+
+    /** Countdown clock: rounds up so the last second shows 00:01, not 00:00. */
+    fun clockCeil(ms: Long): String = clockOf((ms + 999) / 1000)
+
+    /** Stopwatch clock: floors, so 0.2s elapsed still reads 00:00. */
+    fun clockFloor(ms: Long): String = clockOf(ms / 1000)
+
+    /** mm:ss, or h:mm:ss from one hour up. Rounds up (countdown behaviour, kept for existing callers). */
+    fun clock(ms: Long): String = clockCeil(ms)
 }
 
 /** What may stay in front while a focus session runs; everything else goes back to the timer. */

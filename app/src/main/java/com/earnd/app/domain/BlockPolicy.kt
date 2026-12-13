@@ -20,7 +20,7 @@ sealed interface BlockDecision {
  * FOCUS: a timed focus habit is running; the guard shows the focus timer instead of the lock screen.
  * CONFIRM: not a lock; the gate asking to start counting a metered leisure app.
  */
-enum class BlockCause { NO_BALANCE, BEDTIME, HARD_MODE, FOCUS, CONFIRM }
+enum class BlockCause { NO_BALANCE, BEDTIME, HARD_MODE, FOCUS, CONFIRM, METER_DEGRADED }
 
 /** Everything [BlockRules.decide] needs, already resolved. */
 data class BlockFacts(

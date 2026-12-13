@@ -30,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -134,9 +136,10 @@ private const val DRAIN_SEGMENTS = 10
 
 /** Scale under a [DrainRuler]: 0, half and full, in minutes, so the shape can be read as a quantity. */
 @Composable
-fun DrainScale(full: Int, modifier: Modifier = Modifier) {
+fun DrainScale(full: Int, modifier: Modifier = Modifier, semanticsLabel: String? = null) {
     val style = NumberStyle.copy(fontSize = 12.sp)
-    Row(modifier.fillMaxWidth().padding(top = 4.dp)) {
+    Row(modifier.fillMaxWidth().padding(top = 4.dp)
+        .then(if (semanticsLabel == null) Modifier else Modifier.semantics { contentDescription = semanticsLabel })) {
         // Three equal cells put the middle numeral on the ruler's 50% mark,
         // where the quantity it names actually is; SpaceBetween would centre
         // it in the leftover space instead.

@@ -4,8 +4,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalContext
 import com.earnd.app.ui.theme.DrainRuler
@@ -47,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,14 +123,15 @@ fun LockedScreen(
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }).safeDrawingPadding().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (confirm) GateHeader(target, gate!!, ui.balanceMinutes, if (ui.hardMode) 0 else ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode, ui.allDoneUnlock)
+            if (confirm) GateHeader(target, gate!!, shownBalance, if (ui.hardMode) 0 else ui.creditMinutes)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode, ui.allDoneUnlock, debtMinutes = ui.debtMinutes)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
-                    style = MaterialTheme.typography.bodyMedium)
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
             }
             if ((cause == BlockCause.NO_BALANCE || cause == BlockCause.BEDTIME) && ui.attemptsToday > 1) {
                 Text(stringResource(R.string.blocking_attempts_session, ui.attemptsToday),
@@ -136,7 +140,7 @@ fun LockedScreen(
             if (bedtime) {
                 // A zero grace window has nothing to offer: "0 min to wrap up" must never render.
                 if (ui.graceMin > 0 && !ui.graceUsed && message != RefuseReason.GRACE_USED) {
-                    FilledTonalButton(onGrace, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
+                    FilledTonalButton(onGrace, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !ui.busy) { Text(stringResource(R.string.blocking_grace, ui.graceMin)) }
                 } else if (ui.graceMin > 0 && ui.graceUsed && message != RefuseReason.GRACE_USED) {
                     Text(stringResource(R.string.blocking_grace_used),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,16 +152,17 @@ fun LockedScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 // The gate itself is the one way out until the day starts (credit is refused), so it
                 // sits above the earn row rather than below it.
-                if (wakeOnly) Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = amberColors) {
+                if (wakeOnly) Button(onStartDay, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !ui.busy, colors = amberColors) {
                     Text(stringResource(R.string.blocking_start_day))
                 }
                 // Exactly one earn row; with nothing to earn, one muted line replaces it.
                 when (val e = earn) {
                     is EarnItem.Habit -> EarnRow(e.day.habit.name, habitDetail(e), e.minutes,
-                        photo = e.needsPhoto) { onCheckIn(e) }
+                        photo = e.needsPhoto, debtMinutes = ui.debtMinutes, enabled = !ui.busy) { onCheckIn(e) }
                     is EarnItem.Task -> EarnRow(e.title,
                         if (e.overdue) stringResource(R.string.blocking_task_overdue) else
-                            stringResource(R.string.blocking_task_today), e.minutes, photo = false) { onTask(e) }
+                            stringResource(R.string.blocking_task_today), e.minutes, photo = false,
+                        debtMinutes = ui.debtMinutes, enabled = !ui.busy) { onTask(e) }
                     null -> Text(stringResource(when {
                         ui.hardMode && ui.allDoneUnlock -> R.string.blocking_hard_mode_done_closed
                         ui.hardMode -> R.string.blocking_hard_mode_done_locked
@@ -176,11 +181,11 @@ fun LockedScreen(
                         }
                     }
                     wakeOnly -> Unit
-                    enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = neutralColors) {
+                    enough -> Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !ui.busy, colors = neutralColors) {
                         Text(stringResource(R.string.blocking_open_pass, target, need))
                     }
                     borrowOnly -> {
-                        Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), colors = neutralColors) {
+                        Button({ onStartSession(need) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !ui.busy, colors = neutralColors) {
                             Text(stringResource(R.string.blocking_open_on_credit, need, shortfall))
                         }
                         Text(stringResource(R.string.blocking_credit_receipt, ui.creditMinutes),
@@ -232,9 +237,10 @@ private fun habitDetail(item: EarnItem.Habit): String =
     item.day.habit.reminderMessage?.takeIf { it.isNotBlank() } ?: progress(item)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false, allDoneUnlock: Boolean = false) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false, allDoneUnlock: Boolean = false, debtMinutes: Int = 0) {
     val p = Earnd.palette
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.Start) {
+    val degraded = cause == BlockCause.METER_DEGRADED
+    Column(Modifier.fillMaxWidth().padding(top = 24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.Start) {
         Row(
             Modifier.background(p.red, Chamfer).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -253,6 +259,7 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
         Spacer(Modifier.height(16.dp))
         Text(
             when {
+                degraded -> stringResource(R.string.blocking_meter_degraded)
                 cause == BlockCause.BEDTIME -> stringResource(R.string.blocking_bedtime_headline)
                 // Hard mode opens by finishing habits, not by minutes: a need headline would promise an exchange that is refused.
                 // With the all-done unlock off, finishing habits opens nothing: say so instead of promising the exchange.
@@ -272,16 +279,19 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
         } else {
             // The headline already states the balance when there is enough; only add it when it is the shortfall.
             // Hard mode has its own headline: a banked-minutes line would contradict "opens by finishing habits".
-            if (!enough && !hardMode) {
+            if (!enough && !hardMode && !degraded) {
                 Text(pluralStringResource(R.plurals.blocking_balance, balance, balance),
                     style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
             }
+            if (debtMinutes > 0 && !degraded) {
+                Num(stringResource(R.string.home_bank_debt, debtMinutes), color = p.secondary)
+            }
             // A zero balance draws only an empty bar: the headline and "N minutes banked" already say it.
-            if (!hardMode && (!wakePending || enough) && balance > 0) {
+            if (!hardMode && !degraded && (!wakePending || enough) && balance > 0) {
                 DrainRuler(balance, need, Modifier.padding(top = 4.dp))
                 // Same ruler shape as Today, so it needs the same scale caption to say what "full" means here.
-                DrainScale(need)
+                DrainScale(need, semanticsLabel = stringResource(R.string.blocking_scale_label, need))
             }
         }
     }
@@ -333,7 +343,7 @@ private fun SessionChoices(ui: LockedUi, onStart: (Int) -> Unit, title: String =
                 SectionTitle(title)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     shown.forEach { m ->
-                        QuietButton({ onStart(m) }, Modifier.weight(1f)) {
+                        QuietButton({ onStart(m) }, Modifier.weight(1f), enabled = !ui.busy) {
                             Text(stringResource(R.string.blocking_minutes_short, m))
                         }
                     }
@@ -344,10 +354,10 @@ private fun SessionChoices(ui: LockedUi, onStart: (Int) -> Unit, title: String =
 }
 
 @Composable
-private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean, onClick: () -> Unit) {
+private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean, debtMinutes: Int = 0, enabled: Boolean = true, onClick: () -> Unit) {
     val p = Earnd.palette
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}.clickable(onClick = onClick).padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {}.clickable(onClick = onClick, enabled = enabled).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (photo) {
@@ -363,7 +373,11 @@ private fun EarnRow(title: String, detail: String, minutes: Int, photo: Boolean,
             Text(detail, style = MaterialTheme.typography.bodySmall, color = p.secondary)
         }
         // ALL_DONE reward rows carry no minutes: "+0 min" would read as a paid reward.
-        if (minutes > 0) Num(stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber)
+        // With rolling debt the gross minutes repay it first, so the row says so instead of promising the full amount.
+        if (minutes > 0) Num(
+            if (debtMinutes > 0) stringResource(R.string.blocking_plus_minutes_debt, minutes, debtMinutes)
+            else stringResource(R.string.blocking_plus_minutes, minutes), color = p.amber,
+        )
     }
 }
 

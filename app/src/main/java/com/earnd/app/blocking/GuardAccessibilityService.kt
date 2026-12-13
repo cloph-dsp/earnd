@@ -350,13 +350,13 @@ class GuardAccessibilityService : AccessibilityService() {
             attempt { ServiceLocator.meterEngine.advance(elapsed, prevAllowed && !idleNow()) }
             if (ServiceLocator.meterEngine.degraded()) {
                 pauseCounting(now, elapsed)
-                if (foregroundPkg == pkg) showLock(pkg, url, BlockDecision.Block(BlockCause.NO_BALANCE, null))
+                if (foregroundPkg == pkg) showLock(pkg, url, BlockDecision.Block(BlockCause.METER_DEGRADED, null))
                 return
             }
             prevAllowed = env.allowed
             // A broken DB must not silently turn the guard off: fail closed.
             val decision = attempt { ServiceLocator.blockPolicy.decide(pkg, url, now) }
-                .getOrDefault(BlockDecision.Block(BlockCause.NO_BALANCE, null))
+                .getOrDefault(BlockDecision.Block(BlockCause.METER_DEGRADED, null))
             val ruleKey = (decision as? BlockDecision.Metered)?.key
             grantKey?.let { if (it != ruleKey) ServiceLocator.grants.leave(it, now) }
             grantKey = ruleKey

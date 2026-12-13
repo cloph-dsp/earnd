@@ -41,6 +41,42 @@ class FocusMathTest {
         )
     }
 
+    // ---- displayElapsed: dial follows min(wall, monotonic), like the payout ----
+
+    @Test fun displayElapsedWallJumpForwardUsesMonotonic() {
+        // Wall jumped +60s while only 5s really passed: the dial must show 5s, not 65s.
+        assertEquals(5_000L, FocusMath.displayElapsed(1_000_000L, 500_000L, 1_065_000L, 505_000L))
+    }
+
+    @Test fun displayElapsedMonotonicOnlyCaseUsesSmaller() {
+        // Monotonic ran ahead; the smaller (wall) side wins, matching the minOf payout.
+        assertEquals(5_000L, FocusMath.displayElapsed(1_000_000L, 500_000L, 1_005_000L, 565_000L))
+    }
+
+    @Test fun displayElapsedLegacyAnchorZeroFallsBackToWall() {
+        assertEquals(90_000L, FocusMath.displayElapsed(1_000_000L, 0L, 1_090_000L, 10_000L))
+    }
+
+    @Test fun displayElapsedNeverNegative() {
+        assertEquals(0L, FocusMath.displayElapsed(1_000_000L, 500_000L, 900_000L, 505_000L))
+        assertEquals(0L, FocusMath.displayElapsed(1_000_000L, 500_000L, 1_005_000L, 400_000L))
+    }
+
+    // ---- L6: stopwatch floors, countdown ceils ----
+
+    @Test fun clockFloorShowsWholeSecondsElapsed() {
+        assertEquals("00:00", FocusMath.clockFloor(200L))
+        assertEquals("00:59", FocusMath.clockFloor(59_999L))
+        assertEquals("01:00", FocusMath.clockFloor(60_000L))
+    }
+
+    @Test fun clockCeilKeepsLastSecondVisible() {
+        assertEquals("00:00", FocusMath.clockCeil(0L))
+        assertEquals("00:01", FocusMath.clockCeil(200L))
+        assertEquals("01:00", FocusMath.clockCeil(59_001L))
+        assertEquals("00:01", FocusMath.clock(200L))
+    }
+
     @Test fun rearmAgedPairUsesWallEnd() {
         // Pair has aged past the duration: monotonic remaining is 0, so the wall end wins.
         assertEquals(
