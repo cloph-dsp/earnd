@@ -7,4 +7,5 @@
     <string name="photo_failed">That photo didn\'t save. Want to try again?</string>
     <string name="photo_permission_title">Camera access</string>
     <string name="photo_permission_body">Earnd uses the camera only for check-in photos. They stay on this device.</string>
+    <string name="photo_open_settings">Open settings</string>
 </resources>

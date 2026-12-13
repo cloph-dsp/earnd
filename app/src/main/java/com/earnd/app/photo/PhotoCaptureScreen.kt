@@ -1,7 +1,10 @@
 package com.earnd.app.photo
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageCapture
@@ -39,7 +42,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.earnd.app.R
+import com.earnd.app.ui.onboarding.findActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,8 +59,10 @@ import java.io.File
 fun PhotoCaptureScreen(
     onCaptured: (fileName: String) -> Unit,
     onCancel: () -> Unit,
+    captureEnabled: Boolean = true,
 ) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
     val store = remember { PhotoStore(context) }
     var granted by remember {
         mutableStateOf(
@@ -68,13 +76,31 @@ fun PhotoCaptureScreen(
         asked = true
     }
     LaunchedEffect(Unit) { if (!granted) launcher.launch(Manifest.permission.CAMERA) }
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_RESUME) {
+                granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
+                    PackageManager.PERMISSION_GRANTED
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val permanentlyDenied = asked && !granted &&
+        context.findActivity()?.shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) == false
 
     Surface(Modifier.fillMaxSize()) {
         when {
-            granted -> CameraContent(store, onCaptured, onCancel)
+            granted -> CameraContent(store, onCaptured, onCancel, captureEnabled)
             asked -> PermissionNeeded(
                 onRetry = { launcher.launch(Manifest.permission.CAMERA) },
                 onCancel = onCancel,
+                permanentDenied = permanentlyDenied,
+                onOpenSettings = {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")),
+                    )
+                },
             )
             else -> Box(Modifier.fillMaxSize())
         }
@@ -82,7 +108,7 @@ fun PhotoCaptureScreen(
 }
 
 @Composable
-private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCancel: () -> Unit) {
+private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCancel: () -> Unit, captureEnabled: Boolean) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -141,10 +167,10 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
                 Spacer(Modifier.height(8.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedButton(onClick = onCancel, enabled = !busy) {
+                OutlinedButton(onClick = onCancel, enabled = !busy && captureEnabled) {
                     Text(stringResource(R.string.photo_cancel))
                 }
-                Button(onClick = ::capture, enabled = !busy) {
+                Button(onClick = ::capture, enabled = !busy && captureEnabled) {
                     Text(stringResource(if (busy) R.string.photo_saving else R.string.photo_take))
                 }
             }
@@ -153,7 +179,7 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
 }
 
 @Composable
-private fun PermissionNeeded(onRetry: () -> Unit, onCancel: () -> Unit) {
+private fun PermissionNeeded(onRetry: () -> Unit, onCancel: () -> Unit, permanentDenied: Boolean, onOpenSettings: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -165,7 +191,11 @@ private fun PermissionNeeded(onRetry: () -> Unit, onCancel: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             OutlinedButton(onClick = onCancel) { Text(stringResource(R.string.photo_cancel)) }
-            Button(onClick = onRetry) { Text(stringResource(R.string.photo_allow)) }
+            if (permanentDenied) {
+                Button(onClick = onOpenSettings) { Text(stringResource(R.string.photo_open_settings)) }
+            } else {
+                Button(onClick = onRetry) { Text(stringResource(R.string.photo_allow)) }
+            }
         }
     }
 }

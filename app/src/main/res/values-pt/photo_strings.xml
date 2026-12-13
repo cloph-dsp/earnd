@@ -7,4 +7,5 @@
     <string name="photo_failed">A foto não foi guardada. Tentar novamente?</string>
     <string name="photo_permission_title">Acesso à câmara</string>
     <string name="photo_permission_body">O Earnd usa a câmara apenas para fotos de registo. Ficam neste dispositivo.</string>
+    <string name="photo_open_settings">Abrir as definições</string>
 </resources>

@@ -41,12 +41,13 @@ fun PhotoCheckInRoute(habitId: Long, onDone: () -> Unit) {
                     } catch (e: CancellationException) { settling = false; throw e }
                     catch (e: Exception) {
                         runCatching { ServiceLocator.photoStore.delete(path) }
+                        settling = false // failure is final (file deleted) - re-Take allowed during snackbar
                         snackbar.showSnackbar(context.getString(R.string.home_check_in_failed))
-                        settling = false // only after snackbar returns - re-Take during it stays blocked
                     }
                 }
             },
             onCancel = { if (!settling) onDone() },
+            captureEnabled = !settling,
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
     }
