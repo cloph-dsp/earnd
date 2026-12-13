@@ -20,6 +20,8 @@ class AlarmActions(private val context: Context) {
     /** An item's due time arrived. */
     suspend fun onDue(kind: OwnerKind, id: Long) {
         // Reconcile marks it pending if it is still open. If it fails, ring anyway: a late alarm beats a silent one.
+        // A nag needs no gate of its own here: rearmAll() reconciles first and returns when the state is gone,
+        // and a deleted config makes styleOf NOTIFICATION, so the fallback cannot full-screen ring.
         val reconciled = runCatching { AlarmsModule.planner.rearmAll() }
             .onFailure { android.util.Log.e("Earnd", "Re-arm before ringing failed", it) }.isSuccess
         if (reconciled && db.nagStateDao().get(kind, id) == null) return

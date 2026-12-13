@@ -163,10 +163,7 @@ class AlarmPlanner(
         for (st in nagStates.all()) {
             val stillPending = when (st.ownerKind) {
                 OwnerKind.TASK -> tasks.get(st.ownerId)?.let { t ->
-                    val cfg = cfgs[OwnerKind.TASK to st.ownerId]
-                    val due = AlarmTimes.taskDueAt(t, s, clock)
-                    cfg != null && (cfg.atDue || AlarmTimes.offsets(cfg).isNotEmpty()) &&
-                        t.completedAt == null && due != null && due <= now && due == st.dueAt
+                    AlarmTimes.taskNagPending(t, cfgs[OwnerKind.TASK to st.ownerId], s, clock, now, st.dueAt)
                 } ?: false
                 OwnerKind.HABIT -> {
                     val h = habits.get(st.ownerId)
