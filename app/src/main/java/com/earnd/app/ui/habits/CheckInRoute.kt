@@ -1,6 +1,7 @@
 package com.earnd.app.ui.habits
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -12,15 +13,16 @@ import com.earnd.app.ServiceLocator
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import com.earnd.app.R
 import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.domain.FocusOption
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TimedHabit
 import com.earnd.app.domain.today
-import kotlinx.coroutines.launch
+import com.earnd.app.ui.common.launchUi
 
 /**
  * Target of earnd://checkin?habitId=: tap habits are checked in at once, photo habits open the camera,
@@ -30,7 +32,7 @@ import kotlinx.coroutines.launch
 fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
     var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
     var askDuration by remember { mutableStateOf<Pair<HabitEntity, List<FocusOption>>?>(null) }
-    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
     LaunchedEffect(habitId) {
         val h = ServiceLocator.db.habitDao().get(habitId)
         if (h == null || h.archived) return@LaunchedEffect onDone()
@@ -51,15 +53,19 @@ fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
     askAmount?.let { h ->
         AmountDialog(h, onDismiss = onDone) { amount ->
             askAmount = null
-            scope.launch { ServiceLocator.habitService.checkIn(h.id, quantity = amount); onDone() }
+            launchUi({ ServiceLocator.habitService.checkIn(h.id, quantity = amount); onDone() }) {
+                Toast.makeText(ctx, R.string.home_check_in_failed, Toast.LENGTH_SHORT).show(); onDone()
+            }
         }
     }
     askDuration?.let { (h, opts) ->
         DurationDialog(h, opts, onDismiss = onDone) { _, reward ->
             askDuration = null
-            scope.launch {
+            launchUi({
                 ServiceLocator.habitService.checkInWithBonus(h.id, rewardOverride = reward)
                 onDone()
+            }) {
+                Toast.makeText(ctx, R.string.home_check_in_failed, Toast.LENGTH_SHORT).show(); onDone()
             }
         }
     }

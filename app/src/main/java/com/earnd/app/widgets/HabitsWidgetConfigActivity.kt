@@ -29,7 +29,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,8 +41,8 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.theme.EarndTheme
-import kotlinx.coroutines.launch
 
 /** Chooses which habits the Habits strip shows, and their order. Opened on placement and on reconfigure. */
 class HabitsWidgetConfigActivity : ComponentActivity() {
@@ -59,7 +58,6 @@ class HabitsWidgetConfigActivity : ComponentActivity() {
         setContent {
             EarndTheme {
                 val habits by ServiceLocator.db.habitDao().observeActive().collectAsState(emptyList())
-                val scope = rememberCoroutineScope()
                 // Selected ids in display order; null until the saved choice has loaded.
                 var selected by remember { mutableStateOf<List<Long>?>(null) }
                 LaunchedEffect(Unit) {
@@ -108,7 +106,11 @@ class HabitsWidgetConfigActivity : ComponentActivity() {
                             }
                         }
                         Button(
-                            onClick = { scope.launch { save(appWidgetId, sel) } },
+                            onClick = {
+                                launchUi({ save(appWidgetId, sel) }) {
+                                    setResult(RESULT_CANCELED, result(appWidgetId)); finish()
+                                }
+                            },
                             enabled = selected != null,
                             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         ) { Text(stringResource(R.string.widgets_habits_pick_save)) }

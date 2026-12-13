@@ -26,7 +26,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,8 +37,8 @@ import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.theme.EarndTheme
-import kotlinx.coroutines.launch
 
 /** Picks the habit shown by one 1x1 habit widget. Opened on placement and from "tap to choose". */
 class HabitWidgetConfigActivity : ComponentActivity() {
@@ -56,7 +55,6 @@ class HabitWidgetConfigActivity : ComponentActivity() {
         setContent {
             EarndTheme {
                 val habits by ServiceLocator.db.habitDao().observeActive().collectAsState(emptyList())
-                val scope = rememberCoroutineScope()
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Column(Modifier.fillMaxSize().padding(16.dp)) {
                         Text(
@@ -75,7 +73,11 @@ class HabitWidgetConfigActivity : ComponentActivity() {
                             items(habits, key = { it.id }) { h ->
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
-                                        .clickable { scope.launch { choose(appWidgetId, h.id) } }
+                                        .clickable {
+                                            launchUi({ choose(appWidgetId, h.id) }) {
+                                                setResult(RESULT_CANCELED, result(appWidgetId)); finish()
+                                            }
+                                        }
                                         .padding(vertical = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {

@@ -13,6 +13,7 @@ import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
+import com.earnd.app.ui.common.runGuarded
 import com.earnd.app.ui.habits.HabitRules
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -133,29 +134,38 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LockedUi())
 
+    // "other" has no RefuseReason entry; LockedScreen.refuseText maps unknown reasons to the generic try-again text.
     fun startDay() = viewModelScope.launch {
-        ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) }
+        runGuarded({ ServiceLocator.settings.update { WakeDay.start(it, ServiceLocator.clock) } }, onError = { _message.value = "other" })
     }
 
     fun checkIn(habitId: Long) = viewModelScope.launch {
-        clearMessage()
-        habits.checkIn(habitId)
-        tryAllDone()
+        runGuarded({
+            clearMessage()
+            habits.checkIn(habitId)
+            tryAllDone()
+        }, onError = { _message.value = "other" })
     }
 
     fun completeTask(taskId: Long) = viewModelScope.launch {
-        clearMessage()
-        tasks.complete(taskId)
+        runGuarded({
+            clearMessage()
+            tasks.complete(taskId)
+        }, onError = { _message.value = "other" })
     }
 
     fun startSession(minutes: Int) = viewModelScope.launch {
-        clearMessage()
-        handle(bank.open(minutes))
+        runGuarded({
+            clearMessage()
+            handle(bank.open(minutes))
+        }, onError = { _message.value = "other" })
     }
 
     fun startGrace() = viewModelScope.launch {
-        clearMessage()
-        handle(bank.startBedtimeGrace())
+        runGuarded({
+            clearMessage()
+            handle(bank.startBedtimeGrace())
+        }, onError = { _message.value = "other" })
     }
 
     fun clearMessage() { _message.value = null }

@@ -1,5 +1,6 @@
 package com.earnd.app.ui.habits
 
+import android.util.Log
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.RowDivider
+import kotlinx.coroutines.CancellationException
 
 /**
  * Habits tab: every active habit (not just today's) with schedule, today's progress and streak.
@@ -92,7 +94,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
                 ?: context.getString(R.string.habits_earned_banked, paid)
             else -> cue?.takeIf { it.isNotBlank() } ?: context.getString(R.string.home_checked_in)
         }
-        if (msg != null) snackbar.showSnackbar(msg)
+        if (msg != null) try { snackbar.showSnackbar(msg) } catch (e: CancellationException) { throw e } catch (e: Throwable) { Log.e("Earnd", "Check-in announce failed", e) }
     }
     val doCheck: (HabitDay) -> Unit = { hd ->
         val h = hd.habit

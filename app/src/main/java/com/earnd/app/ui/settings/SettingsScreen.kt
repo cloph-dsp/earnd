@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -60,7 +59,7 @@ import com.earnd.app.ui.common.SwitchRow
 import com.earnd.app.ui.common.TimeField
 import com.earnd.app.ui.common.formatMinuteOfDay
 import com.earnd.app.ui.common.launchUi
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import java.time.DayOfWeek
 import androidx.compose.ui.Alignment
 import androidx.annotation.StringRes
@@ -95,7 +94,6 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     var refresh by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val somethingFailed = stringResource(R.string.common_something_failed)
-    val scope = rememberCoroutineScope()
     var page by rememberSaveable { mutableStateOf<Page?>(null) }
     LaunchedEffect(s, refresh) { pendingAt = sl.settings.pendingWeakeningAt()?.takeIf { it > 0 } }
     val context = LocalContext.current
@@ -118,8 +116,10 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
         launchUi(snackbar, somethingFailed) {
             val at = sl.settings.requestWeakening(transform)
             refresh++
-            if (at > sl.clock.now()) scope.launch {
-                snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+            if (at > sl.clock.now()) {
+                try {
+                    snackbar.showSnackbar(context.getString(R.string.settings_hard_mode_applies_at, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+                } catch (e: CancellationException) { throw e } catch (e: Throwable) { Log.e("Earnd", "Hard-mode announce failed", e) }
             }
         }
     }

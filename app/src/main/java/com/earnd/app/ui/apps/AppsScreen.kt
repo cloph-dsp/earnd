@@ -1,5 +1,6 @@
 package com.earnd.app.ui.apps
 
+import android.util.Log
 import com.earnd.app.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
@@ -41,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,7 +69,7 @@ import com.earnd.app.ui.stats.UsageReport
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.RowDivider
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 private val TABS = listOf(R.string.apps_tab_leisure, R.string.apps_tab_websites, R.string.apps_tab_always_open)
 
@@ -86,7 +86,6 @@ fun AppsScreen(onBack: () -> Unit) {
     val rules by remember { sl.db.appRuleDao().observeAll() }.collectAsState(initial = emptyList())
     val snackbar = remember { SnackbarHostState() }
     val failedMsg = stringResource(R.string.common_something_failed)
-    val scope = rememberCoroutineScope()
     val gate = rememberPuzzleGate()
     LaunchedEffect(Unit) { sl.essentialApps.refresh(); apps = InstalledApps.load(context) }
     LaunchedEffect(Unit) {
@@ -99,8 +98,10 @@ fun AppsScreen(onBack: () -> Unit) {
 
     val announce: (Long) -> Unit = { at ->
         reload++
-        if (at > sl.clock.now()) scope.launch {
-            snackbar.showSnackbar(context.getString(R.string.apps_hard_mode_effect, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+        if (at > sl.clock.now()) launchUi {
+            try {
+                snackbar.showSnackbar(context.getString(R.string.apps_hard_mode_effect, formatMinuteOfDay(sl.clock.minuteOfDay(at))))
+            } catch (e: CancellationException) { throw e } catch (e: Throwable) { Log.e("Earnd", "Apps announce failed", e) }
         }
     }
 
