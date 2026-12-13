@@ -19,6 +19,7 @@
     <string name="tasks_edit_task">Task</string>
     <string name="tasks_save">Save</string>
     <string name="tasks_field_title">Title</string>
+    <string name="tasks_title_required">Title required.</string>
     <string name="tasks_field_notes">Notes</string>
     <string name="tasks_section_due">Due</string>
     <string name="tasks_section_priority">Priority</string>

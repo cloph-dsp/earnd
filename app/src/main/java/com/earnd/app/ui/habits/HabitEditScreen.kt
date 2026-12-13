@@ -1,8 +1,10 @@
 package com.earnd.app.ui.habits
 
 import com.earnd.app.ui.theme.Earnd
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,18 +17,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import com.earnd.app.ui.theme.Button
 import androidx.compose.material3.Icon
@@ -47,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import com.earnd.app.R
 import com.earnd.app.i18n.Str
 import androidx.compose.ui.unit.dp
@@ -67,6 +71,7 @@ import com.earnd.app.ui.alarms.AlarmConfigEditor
 import com.earnd.app.ui.alarms.AlarmConfigs
 import com.earnd.app.ui.common.ChoiceChips
 import com.earnd.app.ui.common.NumberField
+import com.earnd.app.ui.common.earndFieldColors
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.SwitchRow
 import com.earnd.app.ui.common.WeekdayPicker
@@ -78,6 +83,8 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
     val sl = ServiceLocator
     var habit by remember { mutableStateOf<HabitEntity?>(null) }
     var alarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
+    var initial by remember { mutableStateOf<HabitEntity?>(null) }
+    var initialAlarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var hardBlocked by remember { mutableStateOf(false) }
     LaunchedEffect(habitId) {
@@ -87,6 +94,8 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             sortOrder = sl.db.habitDao().nextSortOrder(), rewardMinutes = null,
         )
         alarm = AlarmConfigs.custom(OwnerKind.HABIT, habitId)
+        initial = habit
+        initialAlarm = alarm
     }
     val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
     val h = habit ?: return
@@ -95,6 +104,11 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
 
     var more by remember(h.id) { mutableStateOf(false) }
     var saveFailed by remember(h.id) { mutableStateOf(false) }
+    val dirty = h != initial || alarm != initialAlarm
+    var confirmDiscard by remember(h.id) { mutableStateOf(false) }
+    var nameTouched by remember(h.id) { mutableStateOf(false) }
+    val requestBack: () -> Unit = { if (dirty) confirmDiscard = true else onDone() }
+    BackHandler(enabled = dirty) { confirmDiscard = true }
     var savedId by rememberSaveable(habitId) { mutableStateOf(0L) }
     val save: () -> Unit = {
         launchUi({
@@ -114,7 +128,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         topBar = {
             androidx.compose.material3.TopAppBar(
                 title = { Text(stringResource(if (isNew) R.string.habits_new else R.string.habits_edit_title), style = com.earnd.app.ui.theme.ScreenTitleStyle) },
-                navigationIcon = { androidx.compose.material3.IconButton(onClick = onDone) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.habits_back)) } },
+                navigationIcon = { androidx.compose.material3.IconButton(onClick = requestBack) { Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.habits_back)) } },
             )
         },
         bottomBar = {
@@ -126,7 +140,10 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
     androidx.compose.foundation.layout.Column(
         Modifier.fillMaxSize().padding(pad).consumeWindowInsets(pad).imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        OutlinedTextField(h.name, { set(h.copy(name = it)) }, label = { Text(stringResource(R.string.habits_name)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(h.name, { nameTouched = true; set(h.copy(name = it)) }, label = { Text(stringResource(R.string.habits_name)) }, singleLine = true,
+            isError = nameTouched && h.name.isBlank(),
+            supportingText = if (nameTouched && h.name.isBlank()) ({ Text(stringResource(R.string.habits_name_required)) }) else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), colors = earndFieldColors(), modifier = Modifier.fillMaxWidth())
 
         SectionTitle(stringResource(R.string.habits_section_when))
         ChoiceChips(ScheduleKind.values().toList(), h.scheduleKind, {
@@ -163,7 +180,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             label = { Text(stringResource(R.string.habits_cue_label)) },
             placeholder = { Text(h.name) },
             supportingText = { Text(stringResource(R.string.habits_cue_hint)) },
-            singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            singleLine = true, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), colors = earndFieldColors(), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         )
         SwitchRow(stringResource(R.string.habits_custom_reminder), alarm != null, { on ->
             if (!on) alarm = null else launchUi { alarm = AlarmConfigs.defaults(OwnerKind.HABIT).copy(ownerId = h.id) }
@@ -171,7 +188,8 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         alarm?.let { a -> AlarmConfigEditor(a, settings.wakeGate) { alarm = it } }
 
         androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp).clickable { more = !more },
+            Modifier.fillMaxWidth().padding(top = 20.dp).heightIn(min = 48.dp).clickable { more = !more }
+                .semantics(mergeDescendants = true) { role = Role.Button },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
@@ -188,7 +206,8 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
                 val on = key == h.iconKey
                 // 48dp touch target around the 40dp visual, as QuietChip does.
                 Box(
-                    Modifier.minimumInteractiveComponentSize().clickable { set(h.copy(iconKey = key)) },
+                    Modifier.minimumInteractiveComponentSize()
+                        .selectable(selected = on, role = Role.RadioButton) { set(h.copy(iconKey = key)) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -240,10 +259,10 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
                     else HabitRules.parseAmount(t)?.let { set(h.copy(targetQuantity = it)) }
                 },
                 label = { Text(stringResource(R.string.habits_target)) }, singleLine = true, modifier = Modifier.weight(1f),
-                isError = targetError,
-                supportingText = if (targetError) ({ Text(stringResource(R.string.habits_check_value)) }) else null,
+                isError = targetError, colors = earndFieldColors(),
+                supportingText = if (targetError) ({ Text(stringResource(R.string.habits_check_value), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }) else null,
             )
-            OutlinedTextField(h.unit.orEmpty(), { set(h.copy(unit = it.ifBlank { null })) }, label = { Text(stringResource(R.string.habits_unit)) }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(h.unit.orEmpty(), { set(h.copy(unit = it.ifBlank { null })) }, label = { Text(stringResource(R.string.habits_unit)) }, singleLine = true, colors = earndFieldColors(), modifier = Modifier.weight(1f))
         }
 
         SectionTitle(stringResource(R.string.habits_section_focus))
@@ -271,12 +290,12 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
                     rateText,
                     { t -> rateText = t.take(5); t.replace(',', '.').toDoubleOrNull()?.takeIf { it in com.earnd.app.domain.TimedHabit.RATE_RANGE }?.let { set(h.copy(stopwatchRate = it)) } },
                     label = { Text(stringResource(R.string.habits_earned_per_min)) }, singleLine = true, modifier = Modifier.weight(1f),
-                    isError = rateError,
-                    supportingText = if (rateError) ({ Text(stringResource(R.string.habits_check_value)) }) else null,
+                    isError = rateError, colors = earndFieldColors(),
+                    supportingText = if (rateError) ({ Text(stringResource(R.string.habits_check_value), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }) else null,
                 )
                 NumberField(stringResource(R.string.habits_minimum_min), h.stopwatchMinMin ?: com.earnd.app.domain.TimedHabit.DEFAULT_MIN_SESSION,
                     { set(h.copy(stopwatchMinMin = (it ?: 0).coerceIn(0, 240))) }, Modifier.weight(1f))
-                NumberField(stringResource(R.string.habits_cap_min), h.stopwatchCapMin, { set(h.copy(stopwatchCapMin = it?.coerceIn(1, 1440))) }, Modifier.weight(1f))
+                NumberField(stringResource(R.string.habits_cap_min), h.stopwatchCapMin, { set(h.copy(stopwatchCapMin = it?.coerceIn(1, 1440))) }, Modifier.weight(1f), imeAction = ImeAction.Done)
             }
         }
 
@@ -332,7 +351,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
 
         if (!isNew) {
             SectionTitle(stringResource(R.string.habits_section_manage))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { launchUi({ if (sl.habitService.hardModeBlocks(sl.db.habitDao().get(h.id) ?: h)) hardBlocked = true else { sl.habitService.archive(h.id); onDone() } }) { saveFailed = true } }) { Text(stringResource(R.string.habits_archive)) }
                 OutlinedButton(onClick = { launchUi { if (sl.habitService.hardModeBlocks(sl.db.habitDao().get(h.id) ?: h)) hardBlocked = true else confirmDelete = true } }) { Text(stringResource(R.string.habits_delete)) }
             }
@@ -352,6 +371,17 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             onDismissRequest = { hardBlocked = false },
             text = { Text(stringResource(R.string.habits_hard_mode_blocked)) },
             confirmButton = { TextButton(onClick = { hardBlocked = false }) { Text(stringResource(R.string.habits_hard_mode_ok)) } },
+        )
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.common_discard_title)) },
+            text = { Text(stringResource(R.string.common_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDone() }) { Text(stringResource(R.string.common_discard_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.habits_keep)) } },
         )
     }
     if (confirmDelete) {
@@ -392,8 +422,8 @@ private fun HabitRuleEditor(h: HabitEntity, set: (HabitEntity) -> Unit) {
             val days = daysOf(v)
             if (days.isNotEmpty()) save(RRule(RRule.Freq.MONTHLY, byMonthDay = days))
         }, label = { Text(stringResource(R.string.habits_rule_days_of_month_label)) }, singleLine = true,
-            isError = monthlyError,
-            supportingText = if (monthlyError) ({ Text(stringResource(R.string.habits_check_value)) }) else null)
+            isError = monthlyError, colors = earndFieldColors(),
+            supportingText = if (monthlyError) ({ Text(stringResource(R.string.habits_check_value), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }) else null)
     } else {
         NumberField(stringResource(R.string.habits_rule_every_how_many_weeks), rule.interval, { save(rule.copy(interval = (it ?: 1).coerceIn(1, 52))) })
         WeekdayPicker(RRule.daysToMask(rule.byDay.map { it.day })) { m ->

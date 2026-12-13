@@ -6,6 +6,9 @@
     <string name="common_cancel">Cancel</string>
     <string name="common_add">Add</string>
     <string name="common_done">Done</string>
+    <string name="common_discard_title">Discard changes?</string>
+    <string name="common_discard_body">You have unsaved changes — discard them?</string>
+    <string name="common_discard_confirm">Discard</string>
     <string name="common_something_failed">Couldn\'t finish saving. Check and try again.</string>
 
     <!-- Navigation -->

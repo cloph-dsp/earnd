@@ -99,6 +99,7 @@
     <string name="habits_new">Novo hábito</string>
     <string name="habits_edit_title">Editar hábito</string>
     <string name="habits_name">Nome</string>
+    <string name="habits_name_required">Nome obrigatório.</string>
     <string name="habits_section_when">Quando</string>
     <string name="habits_kind_daily">Todos os dias</string>
     <string name="habits_kind_weekdays">Alguns dias</string>

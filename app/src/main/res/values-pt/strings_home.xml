@@ -6,6 +6,9 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_add">Adicionar</string>
     <string name="common_done">Feito</string>
+    <string name="common_discard_title">Descartar alterações?</string>
+    <string name="common_discard_body">Tens alterações não guardadas — descartá-las?</string>
+    <string name="common_discard_confirm">Descartar</string>
     <string name="common_something_failed">Não foi possível concluir a gravação. Verifica e tenta de novo.</string>
 
     <!-- Navigation -->

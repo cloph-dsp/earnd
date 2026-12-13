@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +22,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.earnd.app.R
 import com.earnd.app.data.entity.AlarmConfigEntity
@@ -35,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import com.earnd.app.domain.today
 import com.earnd.app.i18n.Str
 import com.earnd.app.ui.common.NumberField
+import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.SwitchRow
 import com.earnd.app.ui.common.TimeField
 
@@ -74,10 +77,10 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
                 )
             }
         } else {
-            Text(stringResource(R.string.alarmsui_reminders), style = MaterialTheme.typography.labelLarge)
+            SectionTitle(stringResource(R.string.alarmsui_reminders))
             ReminderChips(cfg, onChange)
         }
-        Text(stringResource(R.string.alarmsui_style), style = MaterialTheme.typography.labelLarge)
+        SectionTitle(stringResource(R.string.alarmsui_style))
         Row(Modifier.fillMaxWidth()) {
             AlarmStyle.values().forEach { st ->
                 val on = cfg.style == st
@@ -99,13 +102,14 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
             }
         }
         var advanced by remember { mutableStateOf(false) }
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { advanced = !advanced }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { advanced = !advanced }
+            .semantics(mergeDescendants = true) { role = Role.Button }, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.alarmsui_advanced), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text(stringResource(if (advanced) R.string.alarmsui_hide else R.string.alarmsui_show), style = MaterialTheme.typography.labelLarge, color = com.earnd.app.ui.theme.Earnd.palette.secondary)
         }
         AnimatedVisibility(advanced) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.alarmsui_if_no_response), style = MaterialTheme.typography.labelLarge)
+        SectionTitle(stringResource(R.string.alarmsui_if_no_response))
         ChoiceChips(NagMode.values().toList(), cfg.nagMode, ::nagLabel) { onChange(cfg.copy(nagMode = it)) }
         if (cfg.nagMode == NagMode.FIXED) {
             NumberField(stringResource(R.string.alarmsui_nag_every), cfg.nagEveryMin, { onChange(cfg.copy(nagEveryMin = (it ?: 1).coerceIn(1, 1440))) })
@@ -114,21 +118,25 @@ fun AlarmConfigEditor(cfg: AlarmConfigEntity, wakeGate: Boolean = true, onChange
             NumberField(stringResource(R.string.alarmsui_nag_max), cfg.nagMaxCount, { onChange(cfg.copy(nagMaxCount = it?.coerceIn(1, 100))) })
         }
         SwitchRow(stringResource(R.string.alarmsui_vibrate), cfg.vibrate, { onChange(cfg.copy(vibrate = it)) })
-        Row {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { pickSound = true }
+                .semantics(mergeDescendants = true) { role = Role.Button },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
                 stringResource(R.string.alarmsui_sound, com.earnd.app.alarms.AlarmSounds.nameOf(cfg.soundUri, soundOptions)),
-                modifier = Modifier.weight(1f).align(androidx.compose.ui.Alignment.CenterVertically),
+                modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { pickSound = true }) { Text(stringResource(R.string.alarmsui_choose)) }
+            Text(stringResource(R.string.alarmsui_choose), style = MaterialTheme.typography.labelLarge, color = com.earnd.app.ui.theme.Earnd.palette.secondary)
         }
-        Text(stringResource(R.string.alarmsui_ring_for), style = MaterialTheme.typography.labelLarge)
+        SectionTitle(stringResource(R.string.alarmsui_ring_for))
         RingForPicker(cfg.ringSec, withDefault = true) { onChange(cfg.copy(ringSec = it)) }
-        Text(stringResource(R.string.alarmsui_volume), style = MaterialTheme.typography.labelLarge)
+        SectionTitle(stringResource(R.string.alarmsui_volume))
         ChoiceChips(listOf<Int?>(null, 25, 50, 75, 100), cfg.volumePct, { if (it == null) Str.get(R.string.alarmsui_default) else Str.get(R.string.alarmsui_percent, it) }) {
             onChange(cfg.copy(volumePct = it))
         }
         if (cfg.style == AlarmStyle.FULL_SCREEN) {
-            NumberField(stringResource(R.string.alarmsui_snoozes_allowed), cfg.snoozeMaxCount, { onChange(cfg.copy(snoozeMaxCount = (it ?: 0).coerceIn(0, 20))) })
+            NumberField(stringResource(R.string.alarmsui_snoozes_allowed), cfg.snoozeMaxCount, { onChange(cfg.copy(snoozeMaxCount = (it ?: 0).coerceIn(0, 20))) }, imeAction = ImeAction.Done)
         }
             }
         }

@@ -2,14 +2,17 @@ package com.earnd.app.ui.tasks
 
 import com.earnd.app.R
 import androidx.compose.ui.res.stringResource
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
@@ -24,16 +27,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.entity.AlarmConfigEntity
@@ -51,6 +59,7 @@ import com.earnd.app.ui.common.ChoiceChips
 import com.earnd.app.ui.common.EarndChip
 import com.earnd.app.ui.common.DateField
 import com.earnd.app.ui.common.EditScaffold
+import com.earnd.app.ui.common.earndFieldColors
 import com.earnd.app.ui.common.NumberField
 import com.earnd.app.ui.common.SectionTitle
 import com.earnd.app.ui.common.SwitchRow
@@ -60,6 +69,7 @@ import com.earnd.app.ui.common.launchUi
 import com.earnd.app.ui.theme.OutlinedButton
 import kotlinx.coroutines.flow.flowOf
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit) {
     val sl = ServiceLocator
@@ -67,13 +77,34 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     var alarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmSub by remember { mutableStateOf<Long?>(null) }
-    val newSubtasks = remember { mutableStateListOf<String>() }
-    var subDone by remember { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
-    var subDeleted by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    // Staged subtask edits survive process death; loadedFor stops the load effect clearing a restore.
+    val newSubtasks = rememberSaveable(taskId, saver = listSaver<SnapshotStateList<String>, String>(
+        save = { it.toList() },
+        restore = { mutableStateListOf<String>().apply { addAll(it) } },
+    )) { mutableStateListOf<String>() }
+    // Delegated state needs the saver over the MutableState itself; mapSaver's value form alone cannot delegate in 1.6.
+    val subDoneSaver = object : Saver<MutableState<Map<Long, Boolean>>, Map<String, Any?>> {
+        override fun androidx.compose.runtime.saveable.SaverScope.save(value: MutableState<Map<Long, Boolean>>): Map<String, Any?> =
+            value.value.entries.associate { it.key.toString() to it.value }
+        override fun restore(savedValue: Map<String, Any?>): MutableState<Map<Long, Boolean>> =
+            mutableStateOf(savedValue.entries.associate { it.key.toLong() to (it.value as Boolean) })
+    }
+    val subDoneState: MutableState<Map<Long, Boolean>> =
+        rememberSaveable(taskId, saver = subDoneSaver) { mutableStateOf<Map<Long, Boolean>>(emptyMap()) }
+    var subDone by subDoneState
+    val subDeletedSaver = object : Saver<MutableState<Set<Long>>, List<Long>> {
+        override fun androidx.compose.runtime.saveable.SaverScope.save(value: MutableState<Set<Long>>): List<Long> = value.value.toList()
+        override fun restore(savedValue: List<Long>): MutableState<Set<Long>> = mutableStateOf(savedValue.toSet())
+    }
+    val subDeletedState: MutableState<Set<Long>> =
+        rememberSaveable(taskId, saver = subDeletedSaver) { mutableStateOf<Set<Long>>(emptySet()) }
+    var subDeleted by subDeletedState
+    var loadedFor by rememberSaveable(taskId) { mutableStateOf(Long.MIN_VALUE) }
     var initial by remember { mutableStateOf<TaskEntity?>(null) }
     var initialAlarm by remember { mutableStateOf<AlarmConfigEntity?>(null) }
     var savedId by rememberSaveable(taskId) { mutableStateOf(0L) }
     LaunchedEffect(taskId) {
+        val restored = loadedFor == taskId
         val loaded = (if (taskId > 0) sl.taskService.get(taskId) else null) ?: TaskEntity(
             title = "", createdAt = sl.clock.now(),
             rewardMinutes = sl.settings.current().defaultTaskRewardMin,
@@ -83,9 +114,12 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
         alarm = loadedAlarm
         initial = loaded
         initialAlarm = loadedAlarm
-        subDone = emptyMap()
-        subDeleted = emptySet()
-        newSubtasks.clear()
+        if (!restored) {
+            subDone = emptyMap()
+            subDeleted = emptySet()
+            newSubtasks.clear()
+            loadedFor = taskId
+        }
     }
     val taskDefaultReward = remember { sl.settings.settings }.collectAsState(initial = com.earnd.app.data.Settings()).value.defaultTaskRewardMin
     val t = task ?: return
@@ -96,6 +130,12 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     val subtaskOwner = if (savedId > 0L) savedId else t.id
     val subtasks by remember(subtaskOwner) { if (subtaskOwner > 0) sl.taskService.observeSubtasks(subtaskOwner) else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
+    val dirty = t != initial || alarm != initialAlarm || subDone.isNotEmpty() ||
+        subDeleted.isNotEmpty() || newSubtasks.any { it.isNotBlank() }
+    var confirmDiscard by remember(t.id) { mutableStateOf(false) }
+    var titleTouched by remember(t.id) { mutableStateOf(false) }
+    val requestBack: () -> Unit = { if (dirty) confirmDiscard = true else onDone() }
+    BackHandler(enabled = dirty) { confirmDiscard = true }
 
     val save: (() -> Unit) -> Unit = { then ->
         launchUi({
@@ -119,7 +159,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
         }) { saveFailed = true }
     }
 
-    EditScaffold(stringResource(if (isNew) R.string.tasks_edit_new else if (isSub) R.string.tasks_edit_subtask else R.string.tasks_edit_task), onBack = onDone, bottomBar = {
+    EditScaffold(stringResource(if (isNew) R.string.tasks_edit_new else if (isSub) R.string.tasks_edit_subtask else R.string.tasks_edit_task), onBack = requestBack, bottomBar = {
         // Pinned: this form is long enough that an in-content save lands below the fold.
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).imePadding()) {
             Button(onClick = { save(onDone) }, enabled = t.title.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
@@ -127,8 +167,11 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             }
         }
     }) {
-        OutlinedTextField(t.title, { set(t.copy(title = it)) }, label = { Text(stringResource(R.string.tasks_field_title)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(t.notes, { set(t.copy(notes = it)) }, label = { Text(stringResource(R.string.tasks_field_notes)) }, minLines = 2, modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+        OutlinedTextField(t.title, { titleTouched = true; set(t.copy(title = it)) }, label = { Text(stringResource(R.string.tasks_field_title)) }, singleLine = true,
+            isError = titleTouched && t.title.isBlank(),
+            supportingText = if (titleTouched && t.title.isBlank()) ({ Text(stringResource(R.string.tasks_title_required)) }) else null,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), colors = earndFieldColors(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(t.notes, { set(t.copy(notes = it)) }, label = { Text(stringResource(R.string.tasks_field_notes)) }, minLines = 2, colors = earndFieldColors(), modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
 
         if (!isSub) {
             SectionTitle(stringResource(R.string.tasks_section_due))
@@ -156,25 +199,27 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
                 set(t.copy(focusMinutes = if (on) 20 else null))
             })
             t.focusMinutes?.let { m ->
-                NumberField(stringResource(R.string.tasks_focus_minutes_label), m, { set(t.copy(focusMinutes = (it ?: 1).coerceIn(com.earnd.app.focus.FocusMath.MINUTES_RANGE))) })
+                NumberField(stringResource(R.string.tasks_focus_minutes_label), m, { set(t.copy(focusMinutes = (it ?: 1).coerceIn(com.earnd.app.focus.FocusMath.MINUTES_RANGE))) }, imeAction = ImeAction.Done)
             }
 
             SectionTitle(stringResource(R.string.tasks_section_subtasks))
-            Text(stringResource(R.string.tasks_subtasks_staged), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
             subtasks.filter { it.id !in subDeleted }.forEach { s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(subDone[s.id] ?: (s.completedAt != null), { c -> subDone = subDone + (s.id to c) })
                     TextButton(onClick = {
-                        val dirty = t != initial || alarm != initialAlarm || subDone.isNotEmpty() ||
-                            subDeleted.isNotEmpty() || newSubtasks.any { it.isNotBlank() }
                         if (dirty) save { onOpenTask(s.id) } else onOpenTask(s.id)
-                    }, modifier = Modifier.weight(1f)) { Text(s.title, modifier = Modifier.fillMaxWidth()) }
+                    }, modifier = Modifier.weight(1f)) {
+                        Text(
+                            if (dirty) "${s.title} · ${stringResource(R.string.tasks_subtasks_staged)}" else s.title,
+                            modifier = Modifier.fillMaxWidth(), maxLines = 2,
+                        )
+                    }
                     IconButton(onClick = { confirmSub = s.id }) { Icon(Icons.Outlined.Delete, stringResource(R.string.tasks_delete)) }
                 }
             }
             newSubtasks.forEachIndexed { i, s ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(s, { newSubtasks[i] = it }, singleLine = true, placeholder = { Text(stringResource(R.string.tasks_edit_subtask)) }, modifier = Modifier.weight(1f))
+                    OutlinedTextField(s, { newSubtasks[i] = it }, singleLine = true, placeholder = { Text(stringResource(R.string.tasks_edit_subtask)) }, colors = earndFieldColors(), modifier = Modifier.weight(1f))
                     IconButton(onClick = { newSubtasks.removeAt(i) }) { Icon(Icons.Outlined.Close, stringResource(R.string.tasks_remove)) }
                 }
             }
@@ -193,7 +238,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
         if (!isNew) {
             // Neutral, never red: the dialog guards the act. Red is locked state, debt and permission failures;
             // the one primary action on a screen is amberFill (DESIGN.md:21).
-            Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.tasks_delete)) }
                 if (t.repeats && !isSub && t.completedAt == null) {
                     OutlinedButton(onClick = { launchUi({ sl.taskService.skip(t.id); onDone() }) { saveFailed = true } }) { Text(stringResource(R.string.tasks_skip_this_one)) }
@@ -206,6 +251,17 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             onDismissRequest = { saveFailed = false },
             text = { Text(stringResource(R.string.common_something_failed)) },
             confirmButton = { TextButton(onClick = { saveFailed = false }) { Text(stringResource(R.string.common_ok)) } },
+        )
+    }
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text(stringResource(R.string.common_discard_title)) },
+            text = { Text(stringResource(R.string.common_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = { confirmDiscard = false; onDone() }) { Text(stringResource(R.string.common_discard_confirm)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.tasks_keep)) } },
         )
     }
     if (confirmDelete) {

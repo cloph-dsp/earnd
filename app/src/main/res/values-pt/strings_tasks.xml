@@ -19,6 +19,7 @@
     <string name="tasks_edit_task">Tarefa</string>
     <string name="tasks_save">Guardar</string>
     <string name="tasks_field_title">Título</string>
+    <string name="tasks_title_required">Título obrigatório.</string>
     <string name="tasks_field_notes">Notas</string>
     <string name="tasks_section_due">Prazo</string>
     <string name="tasks_section_priority">Prioridade</string>

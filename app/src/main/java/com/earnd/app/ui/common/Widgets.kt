@@ -25,6 +25,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
@@ -183,14 +185,20 @@ fun WeekdayPicker(mask: Int, onChange: (Int) -> Unit) {
     }
 }
 
+/** Field hairline at control strength: the theme outline is the dimmer muted, chips use edge. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier) {
+fun earndFieldColors() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Earnd.palette.edge)
+
+@Composable
+fun NumberField(label: String, value: Int?, onChange: (Int?) -> Unit, modifier: Modifier = Modifier, imeAction: ImeAction = ImeAction.Next) {
     OutlinedTextField(
         value = value?.toString() ?: "",
         onValueChange = { t -> onChange(t.takeWhile(Char::isDigit).take(5).toIntOrNull()) },
         label = { Text(label, maxLines = 2) },
         singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = imeAction),
+        colors = earndFieldColors(),
         modifier = modifier,
     )
 }
@@ -212,6 +220,7 @@ fun TimeField(label: String, minuteOfDay: Int?, onChange: (Int?) -> Unit, modifi
             label = { Text(label) },
             placeholder = { Text(timeHint()) },
             trailingIcon = { Icon(Icons.Outlined.Schedule, null, tint = Earnd.palette.muted) },
+            colors = earndFieldColors(),
             singleLine = true,
             // TalkBack reads the overlay instead: hide this read-only field as a second target.
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
@@ -270,6 +279,7 @@ fun DateField(label: String, epochDay: Long?, onChange: (Long?) -> Unit, modifie
             label = { Text(label) },
             placeholder = placeholder?.let { { Text(it) } },
             trailingIcon = { Icon(Icons.Outlined.DateRange, null, tint = Earnd.palette.muted) },
+            colors = earndFieldColors(),
             singleLine = true,
             // TalkBack reads the overlay instead: hide this read-only field as a second target.
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},
