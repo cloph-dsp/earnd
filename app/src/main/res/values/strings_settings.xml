@@ -90,7 +90,7 @@
     <string name="settings_bank_reset_daily">Daily</string>
     <string name="settings_bank_reset_weekly">Weekly</string>
     <string name="settings_bank_reset_rolling">Rolling</string>
-    <string name="settings_flip_debt_blocked">Can\'t switch to daily yet: %1$d min of debt remains</string>
+    <string name="settings_flip_debt_blocked">Can\'t switch to daily yet: %1$d min of debt remains. Switch to rolling and earn there to clear it.</string>
     <string name="settings_bank_expire_after">Minutes expire after: %1$d h</string>
     <string name="settings_bank_expire_label">Minutes expire after</string>
     <string name="settings_bank_rolling_helper">Each earned entry expires this long after you earned it. Spending uses the oldest minutes first.</string>

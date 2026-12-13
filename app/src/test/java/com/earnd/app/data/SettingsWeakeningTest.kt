@@ -103,7 +103,7 @@ class SettingsWeakeningTest {
         assertFalse("windDown off->on", w(Settings(windDownEnabled = false), Settings(windDownEnabled = true)))
         assertTrue("ringSec down", w(Settings(ringSec = 60), Settings(ringSec = 30)))
         assertFalse("ringSec up", w(Settings(ringSec = 30), Settings(ringSec = 60)))
-        // Every weakening field must be named: a 43rd or a missing label fails here by name.
+        // Every weakening field must be named: the 42 labelled fields are counted, so a missing or extra label fails here.
         val expectedKeys = setOf(
             "hardMode", "blockingEnabled", "allDoneUnlock", "resetPeriod", "rollingExpiryHours",
             "weekStartsOn", "weakenCooldownMin", "bedtimeEnabled", "bedtimeStartMin", "bedtimeEndMin",
