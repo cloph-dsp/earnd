@@ -42,10 +42,13 @@ class BackupStore(private val db: EarndDatabase) {
                 buildMap {
                     while (c.moveToNext()) {
                         if (c.getInt(3) != 1 || c.getString(4) != null || c.getInt(5) != 0) continue
-                        val ty = c.getString(2).uppercase()
-                        put(c.getString(1), when {
-                            "INT" in ty -> 0L; "REAL" in ty || "FLOA" in ty || "DOUB" in ty -> 0.0; else -> ""
-                        })
+                        val ty = c.getString(2)?.uppercase().orEmpty()
+                        val dflt = when {
+                            "INT" in ty -> 0L
+                            "REAL" in ty || "FLOA" in ty || "DOUB" in ty -> 0.0
+                            else -> null
+                        }
+                        if (dflt != null) put(c.getString(1), dflt)
                     }
                 }
             }

@@ -74,6 +74,14 @@ class BackupCodecTest {
         assertEquals(0L, BackupCodec.withRequiredDefaults(row, mapOf("rawMs" to 0L))["rawMs"])
     }
 
+    @Test fun withRequiredDefaultsLeavesMissingTextAlone() {
+        // required holds only the INT default the producer now emits; no TEXT entry to fill.
+        val row = mapOf<String, Any?>("id" to 1L)
+        val result = BackupCodec.withRequiredDefaults(row, mapOf("rawMs" to 0L))
+        assertEquals(0L, result["rawMs"])
+        assertTrue("kind" !in result)
+    }
+
     @Test fun withRequiredDefaultsLeavesPresentValueUntouched() {
         val row = mapOf<String, Any?>("id" to 1L, "rawMs" to 42L)
         assertEquals(42L, BackupCodec.withRequiredDefaults(row, mapOf("rawMs" to 0L))["rawMs"])
