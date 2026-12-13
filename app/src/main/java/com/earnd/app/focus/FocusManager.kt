@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
 import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.alarms.AlarmPermissions
@@ -52,9 +53,15 @@ class FocusManager(
     private val taskDao: TaskDao,
     private val tasks: TaskService,
     private val failureLog: (String, Throwable) -> Unit = { msg, e -> runCatching { Log.e("Earnd", msg, e) } },
+    /** Monotonic clock paired with wall [FocusSessionEntity.startedAt] at start; injectable so JVM tests can fake elapsed time. */
+    private val elapsedNow: () -> Long = { SystemClock.elapsedRealtime() },
 ) {
     // Serialises every mutator: a start's check-then-put must not race another start (manager mutex is outer, Tx/settings inside).
     private val mutex = Mutex()
+    // In-memory monotonic start of the live session: pair present ⟹ same boot (a reboot kills this
+    // field), so no elapsed-base-reset hazard. Absent after process death → wall endAt fallback,
+    // exactly as before (a forward jump spanning death still credits; the v17 lane owns that residue).
+    private var startedElapsedMs: Long? = null
 
     fun observe(): Flow<FocusSessionEntity?> = dao.observe()
 
@@ -81,6 +88,7 @@ class FocusManager(
             FocusSessionEntity(habitId = habitId, startedAt = clock.now(), durationMs = opt.minutes * 60_000L, rewardMinutes = opt.reward)
         }
         dao.put(s)
+        startedElapsedMs = elapsedNow()
         if (!s.stopwatch) armAlarm(FocusMath.endAt(s))
         context?.let { FocusNotifier.showOngoing(it, s, h.name) }
         bus.emit(ChangeKind.FOCUS)
@@ -105,6 +113,7 @@ class FocusManager(
             rewardMinutes = minOf(t.rewardMinutes ?: 0, minutes).coerceAtLeast(0),
         )
         dao.put(s)
+        startedElapsedMs = elapsedNow()
         armAlarm(FocusMath.endAt(s))
         context?.let { FocusNotifier.showOngoing(it, s, t.title) }
         bus.emit(ChangeKind.FOCUS)
@@ -116,6 +125,7 @@ class FocusManager(
     private suspend fun cancelLocked(): Boolean {
         val s = running() ?: return false
         if (dao.finish(s.startedAt, FocusState.CANCELLED) == 0) return false
+        startedElapsedMs = null
         cancelAlarm()
         context?.let { FocusNotifier.clearOngoing(it) }
         bus.emit(ChangeKind.FOCUS)
@@ -136,7 +146,10 @@ class FocusManager(
     private suspend fun completeIfDueLocked(): Boolean {
         val s = running() ?: return false
         if (!FocusMath.isDue(s, clock.now())) return false
+        val pair = startedElapsedMs
+        if (pair != null && elapsedNow() - pair < s.durationMs) return false
         if (dao.finish(s.startedAt, FocusState.DONE) == 0) return false
+        startedElapsedMs = null
         cancelAlarm()
         context?.let { FocusNotifier.clearOngoing(it) }
         val minutes = (s.durationMs / 60_000L).toInt()
@@ -168,8 +181,11 @@ class FocusManager(
 
     private suspend fun finishStopwatchLocked(): StopwatchResult? {
         val s = running()?.takeIf { it.stopwatch } ?: return null
-        val elapsed = (clock.now() - s.startedAt).coerceAtLeast(0L)
+        val wallElapsed = (clock.now() - s.startedAt).coerceAtLeast(0L)
+        val pair = startedElapsedMs
+        val elapsed = if (pair != null) minOf(wallElapsed, (elapsedNow() - pair).coerceAtLeast(0L)) else wallElapsed
         if (dao.finishStopwatch(s.startedAt, elapsed) == 0) return null
+        startedElapsedMs = null
         context?.let { FocusNotifier.clearOngoing(it) }
         val h = habitDao.get(s.habitId)
         val reward = h?.let { TimedHabit.stopwatchReward(it, elapsed) }

@@ -143,6 +143,8 @@ class BackupStore(private val db: EarndDatabase) {
         ChangeKind.entries.forEach { ServiceLocator.changeBus.emit(it) }
         runCatching { com.earnd.app.alarms.AlarmsModule.planner.rearmAll() }
             .onFailure { android.util.Log.e("Earnd", "Restore: alarm rearm failed", it) }
+        runCatching { ServiceLocator.focus.restore() }
+            .onFailure { android.util.Log.e("Earnd", "Restore: focus restore failed", it) }
     }
 
     private fun row(c: Cursor): Map<String, Any?> = LinkedHashMap<String, Any?>().apply {

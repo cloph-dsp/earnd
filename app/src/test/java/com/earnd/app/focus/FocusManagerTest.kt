@@ -161,6 +161,13 @@ class FocusManagerTest {
         taskDao = taskDao,
         tasks = tasks,
         failureLog = { _, _ -> },
+        elapsedNow = { clock.nowMs },
+    )
+
+    private fun pairManager(elapsedNow: () -> Long) = FocusManager(
+        context = null, dao = focusDao, habitDao = habitDao, habits = habits,
+        clock = clock, bus = bus, settings = settings, taskDao = taskDao, tasks = tasks,
+        failureLog = { _, _ -> }, elapsedNow = elapsedNow,
     )
 
     @Test
@@ -250,6 +257,7 @@ class FocusManagerTest {
         val fmDefault = FocusManager(
             context = null, dao = focusDao, habitDao = habitDao, habits = habits,
             clock = clock, bus = bus, settings = settings, taskDao = taskDao, tasks = tasks,
+            elapsedNow = { clock.nowMs },
         )
         val h = HabitEntity(name = "Read", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), rewardMinutes = 5, createdAt = clock.now(), focusMinutes = 10)
         val hid = habitDao.upsert(h)
@@ -268,6 +276,7 @@ class FocusManagerTest {
         val racing = FocusManager(
             context = null, dao = DelayingFocusDao(focusDao), habitDao = habitDao, habits = habits,
             clock = clock, bus = bus, settings = settings, taskDao = taskDao, tasks = tasks,
+            elapsedNow = { clock.nowMs },
         )
         val a = async { racing.start(hid, 10) }
         val b = async { racing.startTask(tid, 20) }
@@ -289,5 +298,46 @@ class FocusManagerTest {
         assertNotNull(result)
         assertNull(result!!.earned)
         assertEquals(0, result.bonus)
+    }
+
+    @Test
+    fun forwardJumpDoesNotCompleteCountdownEarly() = runTest {
+        var elapsed = 0L
+        val fmPair = pairManager { elapsed }
+        val id = taskDao.upsert(TaskEntity(title = "Write", rewardMinutes = 7, focusMinutes = 25, createdAt = clock.now()))
+        fmPair.startTask(id, 25)
+        clock.nowMs += 26 * 60_000L // wall jumps past the end
+        elapsed += 1 * 60_000L // only 1m really passed
+        assertFalse(fmPair.completeIfDue())
+        assertEquals(FocusState.ACTIVE, focusDao.get()!!.state)
+        elapsed += 24 * 60_000L // monotonic reaches 25m
+        assertTrue(fmPair.completeIfDue())
+    }
+
+    @Test
+    fun forwardJumpDoesNotInflateStopwatchCredit() = runTest {
+        var elapsed = 0L
+        val fmPair = pairManager { elapsed }
+        val h = HabitEntity(name = "Practice", iconKey = "book", colorArgb = 0, anchorEpochDay = clock.today().toEpochDay(), createdAt = clock.now(), stopwatch = true, stopwatchMinMin = 5, stopwatchRate = 0.5)
+        val hid = habitDao.upsert(h)
+        fmPair.start(hid)
+        clock.nowMs += 2 * 3_600_000L
+        elapsed += 12 * 60_000L
+        val result = fmPair.finishStopwatch()
+        assertNotNull(result)
+        assertEquals(12, result!!.minutes)
+        assertEquals(12 * 60_000L, focusDao.get()!!.durationMs)
+    }
+
+    @Test
+    fun pairAbsentFallbackCompletesOnWallTime() = runTest {
+        var elapsed = 0L
+        val fmPair = pairManager { elapsed }
+        val id = taskDao.upsert(TaskEntity(title = "Write", rewardMinutes = 7, focusMinutes = 25, createdAt = clock.now()))
+        fmPair.startTask(id, 25)
+        clock.nowMs += 26 * 60_000L
+        elapsed += 1 * 60_000L
+        val restarted = pairManager { elapsed } // fresh manager: pair absent, as after process death
+        assertTrue(restarted.completeIfDue())
     }
 }
