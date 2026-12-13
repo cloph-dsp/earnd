@@ -224,6 +224,19 @@
   a ledger load no longer log as load failures, and an empty day stops claiming leisure is
   unlocked while a focus session runs. REQUIREMENTS and ARCHITECTURE return to code truth
   (27 divergences closed, two user-facing strings corrected).
+
+### Cycle 27 fixes (2026-12-13)
+- The Apps screen is operable end to end: whole rows toggle with the app named to
+  TalkBack, the charging-rate picker shows its affordance and marks the current rate,
+  making a leisure app always-open warns that its rate will be lost, an essential app
+  with a dead leisure rule can finally drop it, rules for uninstalled apps are counted
+  and removable, rows stop jumping when toggled, long Portuguese names and tab labels
+  wrap instead of truncating, and an invalid site keeps its text with an error instead
+  of vanishing silently.
+- A week-quota habit no longer loses strength for the week still running, calendar
+  cells announce their state as one stop, and history figures join the spoken row.
+  The test fakes now mirror their SQL ordering, locales restore after every class,
+  and the remote service gates are pinned against the real services.
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
