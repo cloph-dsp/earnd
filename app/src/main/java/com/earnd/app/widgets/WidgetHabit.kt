@@ -23,6 +23,7 @@ internal object WidgetHabit {
         val required: Int,
         val photo: Boolean,
         val quantity: Boolean,
+        val overTarget: Boolean = true,
         /** Several focus durations: the tap opens the app's picker. */
         val choice: Boolean = false,
         /** Scheduled today; a rest day shows no progress and never earns from the widget. */
@@ -62,6 +63,7 @@ internal object WidgetHabit {
                         required = HabitProgress.required(h),
                         photo = ServiceLocator.habitService.photoRequired(h, s),
                         quantity = HabitProgress.isQuantity(h),
+                        overTarget = h.overTargetReward,
                         choice = com.earnd.app.domain.TimedHabit.needsChoice(h, s),
                         due = due.any { it.habit.id == habitId },
                     )
@@ -105,6 +107,7 @@ internal object WidgetHabit {
         required = HabitProgress.required(h),
         photo = ServiceLocator.habitService.photoRequired(h, s),
         quantity = HabitProgress.isQuantity(h),
+        overTarget = h.overTargetReward,
         choice = com.earnd.app.domain.TimedHabit.needsChoice(h, s),
         due = due,
     )
@@ -114,7 +117,7 @@ internal object WidgetHabit {
 
     fun tapOf(s: State): Tap = when {
         !s.due -> Tap.HOME
-        s.complete && (s.quantity || s.choice) -> Tap.HOME
+        s.complete && (s.quantity || s.choice || s.photo || !s.overTarget) -> Tap.HOME
         s.photo || s.quantity || s.choice -> Tap.APP_CHECKIN
         else -> Tap.WIDGET_CHECKIN
     }

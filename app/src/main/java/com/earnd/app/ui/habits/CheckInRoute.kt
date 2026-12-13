@@ -1,5 +1,6 @@
 package com.earnd.app.ui.habits
 
+import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
@@ -39,10 +40,11 @@ fun CheckInRoute(habitId: Long, onNeedsPhoto: () -> Unit, onDone: () -> Unit) {
             HabitService.CheckInKind.PHOTO -> onNeedsPhoto()
             HabitService.CheckInKind.AMOUNT -> askAmount = h
             HabitService.CheckInKind.TAP -> {
-                val summary = runCatching { ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()) }.getOrNull()
+                val summary = runCatching { ServiceLocator.habitService.daySummary(ServiceLocator.clock.today()) }
+                    .onFailure { Log.e("Earnd", "Check-in summary load failed", it) }.getOrNull()
                 val entry = summary?.firstOrNull { it.habit.id == habitId }
-                if (summary != null && !HabitProgress.tapAllowed(entry, true)) onDone()
-                else { ServiceLocator.habitService.checkIn(habitId); onDone() }
+                // Unknown tap gate never pays: this route is a pure earn entry (deep link/widget). Contrast AlarmActions.done, where not paying strands a ringing nag.
+                if (summary != null && HabitProgress.tapAllowed(entry, true)) { ServiceLocator.habitService.checkIn(habitId); onDone() } else onDone()
             }
         }
     }

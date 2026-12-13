@@ -14,6 +14,7 @@ class WidgetHabitRulesTest {
         required: Int = 1,
         photo: Boolean = false,
         quantity: Boolean = false,
+        overTarget: Boolean = true,
         choice: Boolean = false,
     ) = WidgetHabit.State(
         id = 1L,
@@ -23,6 +24,7 @@ class WidgetHabitRulesTest {
         required = required,
         photo = photo,
         quantity = quantity,
+        overTarget = overTarget,
         choice = choice,
         due = due,
     )
@@ -50,6 +52,26 @@ class WidgetHabitRulesTest {
     fun plainDueHabitChecksInInPlace() {
         assertEquals(WidgetHabit.Tap.WIDGET_CHECKIN, WidgetHabit.tapOf(state(done = 0)))
         assertEquals(WidgetHabit.Tap.WIDGET_CHECKIN, WidgetHabit.tapOf(state(done = 1, required = 2)))
+    }
+
+    @Test
+    fun completeCountedOverTargetOffOpensToday() {
+        assertEquals(WidgetHabit.Tap.HOME, WidgetHabit.tapOf(state(done = 1, overTarget = false)))
+    }
+
+    @Test
+    fun completeCountedOverTargetOnChecksInInPlaceForOverflow() {
+        assertEquals(WidgetHabit.Tap.WIDGET_CHECKIN, WidgetHabit.tapOf(state(done = 1, overTarget = true)))
+    }
+
+    @Test
+    fun completePhotoOpensTodayInsteadOfReopeningCamera() {
+        assertEquals(WidgetHabit.Tap.HOME, WidgetHabit.tapOf(state(done = 1, photo = true)))
+    }
+
+    @Test
+    fun incompleteOverTargetOffChecksInInPlace() {
+        assertEquals(WidgetHabit.Tap.WIDGET_CHECKIN, WidgetHabit.tapOf(state(done = 0, overTarget = false)))
     }
 
     @Test
