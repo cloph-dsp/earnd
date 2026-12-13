@@ -26,17 +26,6 @@ internal object AlarmKeys {
     const val NOTIF_GUARD_OFF = 4102
     const val NOTIF_MISSED = 4103
 
-    /**
-     * Start of the per-item upcoming band, 95 000 above the highest scalar id above (4302).
-     * Not a hash base: the old `4200 + ((ordinal * 100_003 + id) % 100_000)` overlapped the four-digit
-     * ids (task 1 -> 4201 = focus ongoing) and collided with itself (task 5 and habit 2 -> 4205).
-     * Keep the band and the stride; a modulo here re-introduces both defects.
-     */
-    const val NOTIF_UPCOMING_BASE = 100_000
-
-    /** Room autoincrements; a kind's ids never reach this. 10k items of one kind is beyond any dataset. */
-    const val NOTIF_KIND_STRIDE = 10_000
-
     /** Distinct data URI per alarm slot so PendingIntents never collide. */
     fun uri(kind: OwnerKind?, id: Long, slot: String): Uri =
         Uri.parse("earnd-alarm://${kind?.name ?: "ANY"}/$id/$slot")

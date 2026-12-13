@@ -9,20 +9,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NotificationIdsTest {
-    @Test fun upcomingBandIsClearOfEveryScalarId() {
-        val lo = UpcomingNotifier.notifId(OwnerKind.TASK, 0)
-        val hi = UpcomingNotifier.notifId(OwnerKind.HABIT, 9_999)
-        val scalar = listOf(AlarmKeys.NOTIF_PENDING, AlarmKeys.NOTIF_RING, AlarmKeys.NOTIF_GUARD_OFF,
-            AlarmKeys.NOTIF_MISSED, FocusNotifier.ID_ONGOING, FocusNotifier.ID_DONE,
-            NotifyChannels.ID_MORNING, NotifyChannels.ID_REPORT)
-        assertEquals(scalar.size, scalar.toSet().size)          // the 8 are pairwise distinct
-        assertTrue(scalar.none { it in lo..hi })
-    }
-
-    @Test fun upcomingIdsAreUniquePerItem() {                    // kills the old *100_003 modulo
-        val ids = OwnerKind.values().flatMap { k -> (0L..9_999L).map { UpcomingNotifier.notifId(k, it) } }
-        assertEquals(20_000, ids.toSet().size)
-        assertNotEquals(UpcomingNotifier.notifId(OwnerKind.TASK, 5), UpcomingNotifier.notifId(OwnerKind.HABIT, 2))
+    @Test fun upcomingTagsAreUniquePerItem() {                   // kills both the *100_003 modulo and the 10k stride
+        val ids = OwnerKind.values().flatMap { k ->
+            ((0L..9_999L) + 10_000L + 1_000_000_000L).map { UpcomingNotifier.upcomingTag(k, it) }
+        }
+        assertEquals(OwnerKind.values().size * 10_002, ids.toSet().size)
+        assertNotEquals(UpcomingNotifier.upcomingTag(OwnerKind.TASK, 5), UpcomingNotifier.upcomingTag(OwnerKind.HABIT, 2))
+        // The old band collided at exactly these: notifId(TASK, 10_000) == notifId(HABIT, 0).
+        assertNotEquals(UpcomingNotifier.upcomingTag(OwnerKind.TASK, 10_000), UpcomingNotifier.upcomingTag(OwnerKind.HABIT, 0))
     }
 
     @Test fun scalarIdsKeepTheirCensus() {                       // a renumber has to be deliberate
@@ -34,7 +28,10 @@ class NotificationIdsTest {
         assertEquals(4202, FocusNotifier.ID_DONE)
         assertEquals(4301, NotifyChannels.ID_MORNING)
         assertEquals(4302, NotifyChannels.ID_REPORT)
-        assertEquals(100_000, AlarmKeys.NOTIF_UPCOMING_BASE)
-        assertEquals(10_000, AlarmKeys.NOTIF_KIND_STRIDE)
+        val scalar = listOf(AlarmKeys.NOTIF_PENDING, AlarmKeys.NOTIF_RING, AlarmKeys.NOTIF_GUARD_OFF,
+            AlarmKeys.NOTIF_MISSED, FocusNotifier.ID_ONGOING, FocusNotifier.ID_DONE,
+            NotifyChannels.ID_MORNING, NotifyChannels.ID_REPORT)
+        assertEquals(scalar.size, scalar.toSet().size)           // the 8 are pairwise distinct
+        assertTrue(scalar.none { it == 0 })                      // 0 is the id slot of every tag notify/cancel
     }
 }
