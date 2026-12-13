@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.telephony.TelephonyManager
+import android.util.Log
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -60,9 +61,9 @@ class GuardAccessibilityService : AccessibilityService() {
     private var lastTouch: Long? = null
     private var lastUrl: String? = null
     private var lastCheckKey: String? = null
-    private var lastCheckAt = 0L
-    private var lastUrlScanAt = 0L
-    private var lastWinAt = 0L
+    private var lastCheckAt = SystemClock.elapsedRealtime()
+    private var lastUrlScanAt = SystemClock.elapsedRealtime()
+    private var lastWinAt = SystemClock.elapsedRealtime()
     private var pending: Job? = null
     private var running = false
     private var pendingForce = false
@@ -92,7 +93,7 @@ class GuardAccessibilityService : AccessibilityService() {
     private var lastTickAdvance = 0L
     private var lastExtraLockAt = 0L
     private var screenReceiver: BroadcastReceiver? = null
-    private var lastAppSwitchAt = 0L
+    private var lastAppSwitchAt = SystemClock.elapsedRealtime()
 
     private class Env(val screenUsable: Boolean, val inCall: Boolean) {
         val allowed get() = screenUsable && !inCall
@@ -146,6 +147,7 @@ class GuardAccessibilityService : AccessibilityService() {
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Throwable) {
+        Log.e("Earnd", "Guard operation failed", e)
         Result.failure(e)
     }
 
@@ -188,7 +190,7 @@ class GuardAccessibilityService : AccessibilityService() {
         event ?: return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
             // A picture-in-picture or split-screen window may have appeared or gone.
-            val now = System.currentTimeMillis()
+            val now = elapsedNow()
             if (now - lastWinAt >= WINDOWS_MS) { lastWinAt = now; schedule(force = true) }
             return
         }
@@ -227,7 +229,7 @@ class GuardAccessibilityService : AccessibilityService() {
                 if (idleEndArmed) scheduleIdleEnd()
                 if (BrowserUrls.isBrowser(pkg)) lastUrl = BrowserUrls.extract(rootInActiveWindow, pkg)
                 schedule()
-                val t = System.currentTimeMillis()
+                val t = elapsedNow()
                 if (t - lastAppSwitchAt >= SAME_KEY_MS) {
                     lastAppSwitchAt = t
                     scope.launch { AlarmsModule.actions.nagPass(NagTrigger.APP_SWITCH) }
@@ -235,7 +237,7 @@ class GuardAccessibilityService : AccessibilityService() {
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 if (pkg != foregroundPkg || !BrowserUrls.isBrowser(pkg)) return
-                val now = System.currentTimeMillis()
+                val now = elapsedNow()
                 if (now - lastUrlScanAt < URL_SCAN_MS) return
                 lastUrlScanAt = now
                 val url = BrowserUrls.extract(rootInActiveWindow, pkg)
@@ -331,9 +333,9 @@ class GuardAccessibilityService : AccessibilityService() {
         }
         val url = lastUrl
         val key = "$pkg|${url?.let { BrowserUrls.hostOf(it) }}"
-        if (!force && key == lastCheckKey && now - lastCheckAt < SAME_KEY_MS) return
+        if (!force && key == lastCheckKey && elapsed - lastCheckAt < SAME_KEY_MS) return
         lastCheckKey = key
-        lastCheckAt = now
+        lastCheckAt = elapsed
         // A cancelled pass applied nothing, so the next one must not be skipped as a duplicate of it.
         try {
             val env = envNow

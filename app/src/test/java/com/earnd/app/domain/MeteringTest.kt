@@ -131,30 +131,37 @@ class MeteringTest {
 
     @Test fun carryIsPersistedAndReloaded() = runTest {
         earn(10, 1)
-        use(50, 60)
+        engine.switchTo(act(100), clock.now())
+        clock.nowMs += 90_000
+        assertEquals(1, engine.advance(clock.now())) // debited, 30 s remainder persisted in the tx
         assertEquals(30_000L * 100, carry)
         val fresh = MeterEngine({ m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) }, { carry })
-        fresh.switchTo(act(50), clock.now())
-        clock.nowMs += 60_000
+        fresh.switchTo(act(100), clock.now())
+        clock.nowMs += 30_000
         assertEquals(1, fresh.advance(clock.now()))
     }
 
     @Test fun invalidateCarryDropsStaleCacheSoRestoredCarryReloads() = runTest {
         earn(10, 1)
-        assertEquals(0, use(100, 30)) // 30 s accrued, no debit yet
+        engine.switchTo(act(100), clock.now())
+        clock.nowMs += 90_000
+        assertEquals(1, engine.advance(clock.now())) // 1 debited, 30 s remainder cached and persisted
         assertEquals(30_000L * 100, carry)
         carry = 0 // simulated restore rewrites the persisted carry
         // Control: without invalidate the stale cache debits a minute.
-        assertEquals(1, use(100, 30))
-        assertEquals(9, bank.balance().minutes)
+        clock.nowMs += 30_000
+        assertEquals(1, engine.advance(clock.now()))
+        assertEquals(8, bank.balance().minutes)
 
-        assertEquals(0, use(100, 30)) // accrue another 30 s
+        clock.nowMs += 90_000
+        assertEquals(1, engine.advance(clock.now())) // another remainder cached and persisted
         carry = 0 // simulated restore again
         engine.invalidateCarry()
-        assertEquals(0, use(100, 30)) // reloads 0, so still no debit
-        assertEquals(9, bank.balance().minutes)
+        clock.nowMs += 30_000
+        assertEquals(0, engine.advance(clock.now())) // reloads 0, so still no debit
+        assertEquals(7, bank.balance().minutes)
         assertEquals(30_000L * 100, engine.carryNow())
-        assertEquals(30_000L * 100, carry)
+        assertEquals(0L, carry) // the 0-unit tick made no debit call to persist it
     }
 
     @Test fun screenOffChargesNothing() = runTest {
@@ -186,6 +193,30 @@ class MeteringTest {
         }
         assertEquals(listOf(1), minutes)
         assertEquals(listOf(120_000L), raw)
+    }
+
+    @Test fun advanceBelowOneMinuteDoesNotCallDebit() = runTest {
+        var calls = 0
+        val e = MeterEngine({ m, _, _, _ -> calls++; m }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now()))
+        assertEquals(0, calls)
+        assertEquals(30_000L * 100, e.carryNow())
+    }
+
+    @Test fun accumulatedCarryDebitsOnceAtWholeMinute() = runTest {
+        var calls = 0
+        val carries = mutableListOf<Long>()
+        val e = MeterEngine({ m, _, _, c -> calls++; carries += c; m }, { 0L })
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now()))
+        assertEquals(0, calls)
+        clock.nowMs += 45_000 // 75 s charged in total: one whole minute plus a 15 s remainder
+        assertEquals(1, e.advance(clock.now()))
+        assertEquals(1, calls)
+        assertEquals(listOf(15_000L * 100), carries)
     }
 
     @Test fun engineRetriesDebitAndRecordAfterThrow() = runTest {

@@ -142,9 +142,12 @@ class MeterEngine(
         // Beyond the cap the service wasn't verifying, so it isn't usage.
         val raw = rawPending + (now - from).coerceIn(0, MeterMath.MAX_STEP_MS)
         // Debit first: lastAt, carry and rawPending commit only once the tx returns, so a throw/cancellation
-        // loses nothing and the next tick recomputes this interval. Called even at 0 units so the fractional
-        // carry persists inside the tx (D9 form skips it and would drop sub-minute carry until the next debit).
-        val taken = debit(step.units, a.key, raw, step.carry)
+        // loses nothing and the next tick recomputes this interval.
+        // 0-unit ticks stay in memory: the fractional carry persists with the next
+        // whole-minute debit (meterCarry joins that tx). Process death between
+        // whole minutes loses <1 virtual minute of carry — bounded by UNIT_MS,
+        // same forgiveness class as MAX_STEP_MS.
+        val taken = if (step.units <= 0) 0 else debit(step.units, a.key, raw, step.carry)
         lastAt = now
         carry = step.carry
         rawPending = if (taken > 0) 0L else raw
