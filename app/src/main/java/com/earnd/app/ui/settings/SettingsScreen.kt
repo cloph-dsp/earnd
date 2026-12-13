@@ -146,11 +146,8 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
             if (refused != null) {
                 snackbar.showSnackbar(context.getString(R.string.settings_flip_debt_blocked, refused.residualMinutes), duration = SnackbarDuration.Long)
             } else if (SettingsChanges.isWeakening(cur, target)) {
-                // Banner-style naming for the puzzle dialog: first two labels, then "+N".
-                val keys = SettingsChanges.weakeningKeys(cur, target)
-                val named = keys.take(2).map { context.getString(SettingsChanges.WEAKENING_LABELS.getValue(it)) }
-                val overflow = keys.size - named.size
-                val loosens = (named + if (overflow > 0) listOf("+$overflow") else emptyList()).joinToString(", ").takeIf { it.isNotEmpty() }
+                val loosens = SettingsChanges.namedKeys(SettingsChanges.weakeningKeys(cur, target)) { context.getString(it) }
+                    .takeIf { it.isNotEmpty() }
                 gate(loosens) { weaken(transform) }
             } else sl.settings.update(transform)
         }
@@ -160,11 +157,8 @@ fun SettingsScreen(onOpenApps: () -> Unit, onOpenPermissions: () -> Unit) {
     val banner: @Composable () -> Unit = {
         pendingAt?.let { at ->
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                val named = pendingKeys.filter { it in SettingsChanges.WEAKENING_LABELS }.take(2)
-                    .map { stringResource(SettingsChanges.WEAKENING_LABELS.getValue(it)) }
-                val overflow = pendingKeys.count { it in SettingsChanges.WEAKENING_LABELS } - named.size
-                val parts = named + if (overflow > 0) listOf("+$overflow") else emptyList()
-                val queued = if (parts.isNotEmpty()) " " + stringResource(R.string.settings_looser_queued, parts.joinToString(", ")) else ""
+                val named = SettingsChanges.namedKeys(pendingKeys) { stringResource(it) }
+                val queued = if (named.isNotEmpty()) " " + stringResource(R.string.settings_looser_queued, named) else ""
                 val offset = SettingsChanges.bannerDayOffset(at, sl.clock.today(), sl.clock.zone())
                 val time = formatMinuteOfDay(sl.clock.minuteOfDay(at))
                 val whenText = when (offset) {

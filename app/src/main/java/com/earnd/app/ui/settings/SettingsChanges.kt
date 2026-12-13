@@ -58,6 +58,14 @@ object SettingsChanges {
             .keys.sorted()
     }
 
+    /** First two labelled keys named by [label] plus "+N" for the rest, comma-joined; "" when none is labelled. */
+    inline fun namedKeys(keys: List<String>, label: (Int) -> String): String {
+        val labelled = keys.filter { it in WEAKENING_LABELS }
+        val named = labelled.take(2).map { label(WEAKENING_LABELS.getValue(it)) }
+        val overflow = labelled.size - named.size
+        return (named + if (overflow > 0) listOf("+$overflow") else emptyList()).joinToString(", ")
+    }
+
     /** Whole local days from [today] to the day containing [atMs] in [zone] (0 = today, 1 = tomorrow). */
     fun bannerDayOffset(atMs: Long, today: LocalDate, zone: ZoneId): Long =
         Instant.ofEpochMilli(atMs).atZone(zone).toLocalDate().toEpochDay() - today.toEpochDay()

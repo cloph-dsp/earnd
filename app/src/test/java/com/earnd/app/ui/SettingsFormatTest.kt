@@ -1,5 +1,6 @@
 package com.earnd.app.ui
 
+import com.earnd.app.R
 import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.ThemeMode
 import com.earnd.app.ui.settings.SettingsChanges
@@ -47,4 +48,33 @@ class SettingsFormatTest {
 
     @Test fun weakeningKeysDropsUnlabelledChanges() =
         assertEquals(emptyList<String>(), SettingsChanges.weakeningKeys(Settings(themeMode = ThemeMode.LIGHT), Settings(themeMode = ThemeMode.DARK)))
+
+    private val fakeLabel: (Int) -> String = { res ->
+        when (res) {
+            R.string.settings_blocking_hard_mode -> "L-hardMode"
+            R.string.settings_blocking_lock_leisure -> "L-blockingEnabled"
+            else -> "L-other"
+        }
+    }
+
+    @Test fun namedKeysEmptyIsBlank() =
+        assertEquals("", SettingsChanges.namedKeys(emptyList(), fakeLabel))
+
+    @Test fun namedKeysUnlabelledIsBlank() =
+        assertEquals("", SettingsChanges.namedKeys(listOf("themeMode"), fakeLabel))
+
+    @Test fun namedKeysOneKeyNamesIt() =
+        assertEquals("L-hardMode", SettingsChanges.namedKeys(listOf("hardMode"), fakeLabel))
+
+    @Test fun namedKeysTwoKeysJoinInOrder() =
+        assertEquals("L-hardMode, L-blockingEnabled", SettingsChanges.namedKeys(listOf("hardMode", "blockingEnabled"), fakeLabel))
+
+    @Test fun namedKeysFourKeysAddsOverflowCount() =
+        assertEquals(
+            "L-hardMode, L-blockingEnabled, +2",
+            SettingsChanges.namedKeys(listOf("hardMode", "blockingEnabled", "allDoneUnlock", "resetPeriod"), fakeLabel),
+        )
+
+    @Test fun namedKeysCountsOnlyLabelledForOverflow() =
+        assertEquals("L-hardMode, L-blockingEnabled, +1", SettingsChanges.namedKeys(listOf("hardMode", "themeMode", "blockingEnabled", "allDoneUnlock"), fakeLabel))
 }

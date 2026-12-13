@@ -53,6 +53,15 @@ android {
     packaging { resources { excludes += '/META-INF/{AL2.0,LGPL2.1}' } }
 }
 
+// An unsigned release is not shippable: fail the task graph instead of silently emitting one.
+gradle.taskGraph.whenReady { graph ->
+    def releasing = graph.allTasks.any { it.path == ':app:assembleRelease' || it.path == ':app:bundleRelease' }
+    if (releasing && !System.getenv("EARND_STORE_FILE")) {
+        throw new GradleException(
+            "Release build is unsigned: set EARND_STORE_FILE, EARND_STORE_PASSWORD, EARND_KEY_ALIAS and EARND_KEY_PASSWORD.")
+    }
+}
+
 ksp {
     arg('room.schemaLocation', "$projectDir/schemas")
 }
