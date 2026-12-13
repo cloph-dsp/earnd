@@ -1,7 +1,6 @@
 package com.earnd.app.blocking
 
 import com.earnd.app.ServiceLocator
-import com.earnd.app.domain.SpendResult
 
 /** Summary of the lock for widgets, notifications and remote reads. */
 data class LockState(
@@ -18,9 +17,6 @@ object LockControl {
         val s = bank.activeSession(now)
         return LockState(s != null, s?.plannedEndAt, s?.reason, bank.balance(now).minutes)
     }
-
-    /** Starts a paid unlock session; respects hard mode and balance. */
-    suspend fun unlockFor(minutes: Int): SpendResult = ServiceLocator.timeBank.open(minutes)
 
     /** Ends the current session early (TimeBank refunds unused whole minutes). */
     suspend fun lockNow() = ServiceLocator.timeBank.endSession()

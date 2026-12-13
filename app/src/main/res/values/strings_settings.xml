@@ -112,7 +112,7 @@
     <string name="settings_spec_overflow">Extra counted check-ins past the day\'s target can earn overflow up to +50%% of the day\'s reward, if the habit allows it.</string>
     <string name="settings_spec_expiry">Earned minutes expire after %1$d h (rolling mode).</string>
     <string name="settings_spec_reserve">Reserve: 1 of every 3 minutes that would expire is kept, up to %1$d min and a third of the last 7 days\' earnings; it drains to zero by the end of your week.</string>
-    <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode, and with the day gate on, until you start the day.</string>
+    <string name="settings_spec_credit">Credit: the bank may advance up to %1$d min, repaid first from new earnings; refused in hard mode, and with the day gate on, until you start the day (not on a day off or on vacation).</string>
     <string name="settings_spec_comeback_on">Comeback bonus on: after a gap, the first earning check-in earns an extra bonus no larger than the habit\'s base reward.</string>
     <string name="settings_spec_comeback_off">Comeback bonus off: returning after a gap earns no extra bonus.</string>
     <string name="settings_spec_alldone_on">All-done unlock on: finishing today\'s habits opens leisure apps for the next %1$d minutes.</string>
@@ -126,7 +126,7 @@
     <string name="settings_sched_later_weekend_hint">"On Saturday and Sunday, habit reminders and nags move later by the difference. Tasks with a set time don't move."</string>
     <string name="settings_sched_day_starts_weekends">Day starts (weekends)</string>
     <string name="settings_sched_quiet_section">Quiet hours</string>
-    <string name="settings_sched_quiet_helper">No nagging in this window. A reminder you set inside it still rings, and on weekends it ends later by the same shift.</string>
+    <string name="settings_sched_quiet_helper">No nagging in this window. A reminder you set inside it still fires on time, and on weekends it ends later by the same shift.</string>
     <string name="settings_sched_bedtime_section">Bedtime</string>
     <string name="settings_sched_bedtime_lock">Lock leisure apps at night</string>
     <string name="settings_sched_bedtime_grace">One-off grace (minutes)</string>

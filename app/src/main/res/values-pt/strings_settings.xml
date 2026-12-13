@@ -112,7 +112,7 @@
     <string name="settings_spec_overflow">Registos extra além da meta do dia podem ganhar um excesso até +50%% da recompensa do dia, se o hábito o permitir.</string>
     <string name="settings_spec_expiry">Os minutos ganhos expiram após %1$d h (modo contínuo).</string>
     <string name="settings_spec_reserve">Reserva: 1 em cada 3 minutos que expirariam ficam guardados, até %1$d min e um terço dos ganhos dos últimos 7 dias; esgota no fim da tua semana.</string>
-    <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e, se pedires para começar o dia, até o começares.</string>
+    <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e, se pedires para começar o dia, até o começares (exceto num dia de folga ou em férias).</string>
     <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
     <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
     <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer nos próximos %1$d minutos.</string>
@@ -126,7 +126,7 @@
     <string name="settings_sched_later_weekend_hint">Ao sábado e ao domingo, os lembretes de hábitos e as insistências são adiados pela diferença. As tarefas com hora definida não mudam.</string>
     <string name="settings_sched_day_starts_weekends">Início do dia (fins de semana)</string>
     <string name="settings_sched_quiet_section">Horas de silêncio</string>
-    <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Um lembrete que marcares dentro dele toca à mesma, e aos fins de semana termina mais tarde pelo mesmo desvio.</string>
+    <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Um lembrete que marcares dentro dele também dispara à hora marcada, e aos fins de semana termina mais tarde pelo mesmo desvio.</string>
     <string name="settings_sched_bedtime_section">Hora de deitar</string>
     <string name="settings_sched_bedtime_lock">Bloquear apps de lazer à noite</string>
     <string name="settings_sched_bedtime_grace">Tolerância pontual (minutos)</string>

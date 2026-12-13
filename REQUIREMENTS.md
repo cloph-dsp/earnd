@@ -69,9 +69,9 @@ tier.
   `counting {pkg, rate, since}`; balance cannot be changed remotely.
 - Rolling expiry is a continuous 1–336 h choice (slider, whole hours); `settings.tighten
   rollingExpiryHours=<lower>` works remotely. There is no fixed menu of hours.
-- Credit (rolling mode, `borrowCapMin`, **default 15**, `0` = off; choices 0/15/30/60/120, raising it is a
-  weakening and the remote can only lower it): the bank may advance unearned minutes when it cannot cover a
-  session, but the credit line never advances past the cap and the
+- Credit (rolling mode, `borrowCapMin`, **default 15**, `0` = off; UI choices 0/15/30/60/120 (the codec
+  accepts any 0..120); raising it is a weakening and the remote can only lower it): the bank may advance
+  unearned minutes when it cannot cover a session, but the credit line never advances past the cap and the
   next earnings pay the debt before anything banks. Undoing a check-in whose minutes were already spent can leave a
   debt larger than the cap (those minutes are clawed back, not forgiven); it blocks new credit until repaid. Credit
   is phone-only (`settings.tighten borrowCapMin=<lower>` allowed, higher refused). A session records
@@ -120,7 +120,7 @@ tier.
   Editor: "Durations" chips plus a reward field per chip.
 - Open-ended focus ("stopwatch", e.g. music practice): a count-up timer with the same full-screen lock
   and blocking rules, with Finish (no penalty) and Cancel (nothing credited). Finish credits one check-in
-  worth floor(counted minutes x rate) (rate per habit, default 0.5 earned min per focused min; counted
+  worth round(counted minutes x rate) (rate per habit, default 0.5 earned min per focused min; counted
   minutes optionally capped). Sessions shorter than the minimum (default 5 min, 0 = none) earn nothing
   and do not check in. Persists across process death/reboot. Rows show a live "Practising · 23:10".
 - Comeback bonus (Settings toggle, default on; turning it on counts as weakening): after N missed

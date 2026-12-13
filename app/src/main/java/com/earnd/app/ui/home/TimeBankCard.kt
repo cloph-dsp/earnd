@@ -231,7 +231,8 @@ private fun CreditBlock(balance: Int, credit: Int, onOpen: (Int) -> Unit) {
     // The smallest use that clears the 5-minute pass; never more than the bank and credit together.
     val m = minOf(10, balance + credit)
     OutlinedButton(onClick = { onOpen(m) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-        Text(stringResource(R.string.home_bank_credit_open, m), style = MaterialTheme.typography.labelLarge)
+        // The borrow is stated on the button itself: with 2 banked and 15 of credit this opens 10 and borrows 8.
+        Text(stringResource(R.string.home_bank_credit_open, m, (m - balance).coerceAtLeast(0)), style = MaterialTheme.typography.labelLarge)
     }
     Num(stringResource(R.string.home_bank_credit_hint, credit), color = Earnd.palette.secondary)
 }

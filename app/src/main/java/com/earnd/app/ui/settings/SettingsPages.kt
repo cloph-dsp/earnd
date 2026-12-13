@@ -179,8 +179,8 @@ fun specRows(s: Settings): List<Pair<Int, Array<out Any>>> = buildList<Pair<Int,
     // Expiry, reserve and credit only exist in rolling mode: no other mode sets lot expiry or sweeps the purse.
     if (s.resetPeriod == ResetPeriod.ROLLING) {
         add(R.string.settings_spec_expiry to arrayOf<Any>(s.rollingExpiryHours))
-        // Both are off by default: a paragraph describing "up to 0 min" is noise above the control
-        // that turns it on.
+        // Both are on by default (15 min each); with one turned off the paragraph would describe
+        // "up to 0 min", so it follows the control that turns it on.
         if (s.reserveMax > 0) add(R.string.settings_spec_reserve to arrayOf<Any>(s.reserveMax))
         if (s.borrowCapMin > 0) add(R.string.settings_spec_credit to arrayOf<Any>(s.borrowCapMin))
     }

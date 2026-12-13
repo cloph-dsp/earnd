@@ -16,8 +16,9 @@ back out of the phone's own database and the rules were re-argued from that evid
 - **The reserve**: a third of the minutes that would expire is kept, capped by a setting and by a
   third of the last seven days of net earnings, spent last, and drained to zero by the end of the
   user's own week.
-- **Credit is off by default**, capped to 15–45 min, refused in hard mode and before the day starts,
-  and only ever advanced into a shortfall the user can see on the screen that offers it.
+- **Credit is on at 15 min by default** (0 = off, up to 120), refused in hard mode and, with the day
+  gate on, until the day starts (not on a day off or on vacation), and only ever advanced into a
+  shortfall the user can see on the screen that offers it.
 
 ### The day
 - **The wake gate is opt-in** and asks instead of assuming: "start the day" anchors the wake time,
