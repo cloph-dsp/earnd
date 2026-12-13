@@ -9,7 +9,7 @@ import com.earnd.app.domain.localDate
  * malformed lines are dropped and never throw. Nothing here touches balance or blocking.
  */
 object NagHistory {
-    private const val KEY = "nag.history"
+    internal const val KEY = "nag.history"
     private const val MAX_DAYS = 7
 
     private data class Day(val prompts: Int, val responses: Int)

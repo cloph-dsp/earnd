@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import com.earnd.app.alarms.AlarmKeys.putOwner
 import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.dao.AlarmConfigDao
@@ -146,7 +147,7 @@ class AlarmPlanner(
         // Persist before arming: a death here is harmless (next cancel NO_CREATE-skips, replan re-arms).
         val uris = planned.map { AlarmKeys.uri(it.ownerKind, it.ownerId, it.slot).toString() }
         settings.rawPut(KEY_ARMED, uris.joinToString("\n"))
-        planned.forEach { runCatching { arm(it) } }
+        planned.forEach { runCatching { arm(it) }.onFailure { Log.e("Earnd", "Alarm arm failed", it) } }
         // Done elsewhere (app, widget, notification) while it is ringing: stop the ring and close the alarm screen.
         AlarmRingService.ringingOwner()?.let { (k, id) ->
             if (nagStates.get(k, id) == null) Ringing.stopAll(context)

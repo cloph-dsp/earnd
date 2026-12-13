@@ -105,8 +105,8 @@ class NagEngine(
         // One write, so a death cannot split the day from its count.
         settings.rawPut("nag.daycount", "${clock.localDate(now).toEpochDay()}:$count")
         // Via the injected settings (not NagHistory's ServiceLocator global) so a prompt pass is JVM-testable.
-        val history = NagHistory.recordPrompt(settings.rawGet("nag.history"), clock.localDate(now).toEpochDay(), 1)
-        settings.rawPut("nag.history", history)
+        val history = NagHistory.recordPrompt(settings.rawGet(NagHistory.KEY), clock.localDate(now).toEpochDay(), 1)
+        settings.rawPut(NagHistory.KEY, history)
     }
 
     /** Full-screen alarm snooze. Returns the new nag time, or null if the snooze limit is reached. */
