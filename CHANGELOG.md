@@ -49,6 +49,22 @@
   is present (focus events were programmatic too often); scrolling, tapping or typing still do.
   Device check pending.
 
+### Cycle 15 fixes (2026-12-13)
+- Restoring an older backup onto a fresh install no longer fails on columns the backup predates:
+  the restore fills NOT NULL columns the rows lack with their type's zero.
+- A task's reward is paid once, across the tick and the focus timer combined (the ledger net caps
+  the second payer). Completing after a partial focus session pays only the rest.
+- The photo check-in screen now waits for the check-in to settle: failure keeps you on the capture
+  screen with a message instead of popping home and discarding the photo. App start also sweeps
+  capture orphans older than a minute.
+- Stats "Paid by" sums to Earned even after a habit is deleted, with its own "Deleted habits" row;
+  the share text gates the expired figure exactly like the screen.
+- Cue consistency now measures the first tap of each day and ignores backfilled rows.
+- Onboarding names the wake gate as opt-in; saved-subtask delete looks like delete (and says so to
+  TalkBack); today's task rows show their due minute.
+- A held schema alignment (v17) is prepared in PLAN-CYCLE15 Lane 1b and lands with its device
+  migration test on Tuesday; until then the restore fill above carries the protection.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
