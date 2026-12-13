@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.alarms.AlarmPermissions
 import com.earnd.app.data.SettingsRepository
@@ -50,6 +51,7 @@ class FocusManager(
     private val settings: SettingsRepository,
     private val taskDao: TaskDao,
     private val tasks: TaskService,
+    private val failureLog: (String, Throwable) -> Unit = { msg, e -> Log.e("Earnd", msg, e) },
 ) {
     // Serialises every mutator: a start's check-then-put must not race another start (manager mutex is outer, Tx/settings inside).
     private val mutex = Mutex()
@@ -144,14 +146,14 @@ class FocusManager(
             val t = taskDao.get(s.taskId)
             val reward = s.rewardMinutes ?: t?.rewardMinutes?.coerceAtLeast(0) ?: 0
             val name = t?.title ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
-            val paid = runCatching { tasks.focusEarn(s.taskId, reward) }.getOrNull()
+            val paid = runCatching { tasks.focusEarn(s.taskId, reward) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull()
             if (paid != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, paid.takeIf { p -> p > 0 }, 0) }
             else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
             paid != null
         } else {
             val h = habitDao.get(s.habitId)
             val name = h?.name ?: ctx?.getString(R.string.focus_fallback_name) ?: ""
-            val r = if (h != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = s.rewardMinutes) }.getOrNull() else null
+            val r = if (h != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = s.rewardMinutes) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull() else null
             if (r != null) ctx?.let { FocusNotifier.showDone(it, name, minutes, r.checkIn.minutesEarned, r.bonus) }
             else ctx?.let { FocusNotifier.showFailed(it, name, minutes) }
             r != null
@@ -171,7 +173,7 @@ class FocusManager(
         context?.let { FocusNotifier.clearOngoing(it) }
         val h = habitDao.get(s.habitId)
         val reward = h?.let { TimedHabit.stopwatchReward(it, elapsed) }
-        val r = if (h != null && reward != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = reward) }.getOrNull() else null
+        val r = if (h != null && reward != null) runCatching { habits.checkInWithBonus(h.id, rewardOverride = reward) }.onFailure { failureLog("Focus pay failed", it) }.getOrNull() else null
         val minutes = (elapsed / 60_000L).toInt()
         val ctx = context
         if (r != null) ctx?.let { FocusNotifier.showDone(it, h?.name ?: it.getString(R.string.focus_fallback_name), minutes, r.checkIn.minutesEarned, r.bonus) }
@@ -204,7 +206,7 @@ class FocusManager(
         runCatching {
             if (AlarmPermissions.canScheduleExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarmIntent())
-        }
+        }.onFailure { failureLog("Focus alarm arm failed", it) }
     }
 
     private fun cancelAlarm() {

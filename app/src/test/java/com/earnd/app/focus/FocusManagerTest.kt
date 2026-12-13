@@ -160,6 +160,7 @@ class FocusManagerTest {
         settings = settings,
         taskDao = taskDao,
         tasks = tasks,
+        failureLog = { _, _ -> },
     )
 
     @Test
