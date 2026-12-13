@@ -163,6 +163,18 @@
   mirrors the wind-down switch, the unlock cap stays visible, a queued loosening names what is
   queued, passes and cap dim under hard mode, and every switch toggles by tapping its whole row.
 
+### Cycle 21 fixes (2026-12-13)
+- Undoing an earn whose expired lot already fed the reserve now claws that share back, a pass
+  bought before midnight refunds nothing phantom into the new period, refunds expire with the
+  earliest lot the pass drew, and debt collection runs on both directions of a mode switch.
+- A task pays its reward once in total (focus minutes on Monday no longer pay again as a
+  completion bonus on Tuesday), a replayed widget tap cannot pay twice (each tap carries a nonce),
+  and three failed meter advances in a row fail closed to the lock screen instead of metering free.
+- The lock screen's earn hint promises only what the tap will pay, the focus promise shows the
+  minutes the pay path will actually grant, the focus receipt names the amount (and says so when
+  payment failed or the session was too short), the dial shrinks its numeral for long sessions, and
+  a live countdown no longer spins its completion alarm after a clock jump.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
