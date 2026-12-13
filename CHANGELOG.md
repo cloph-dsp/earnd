@@ -83,6 +83,28 @@
 - Widgets are readable on every habit color in the light theme; the PT borrow verb is one verb
   everywhere.
 
+### Cycle 17 fixes (2026-12-13)
+- The settings lock (cycle 16) could deadlock process-wide when a period change raced a balance
+  collector holding the bank transaction. Period-change notes now drain from a FIFO queue with no
+  lock held across the listener; the two gate tests fail by timeout on the old code and pass on the
+  fix. Device smoke on the Tuesday list.
+- The `earnd://` deep links no longer open from a browser: only this app's own widgets, lock
+  screen and notifications can fire them now. Every check-in entry point (widget, notification
+  Done, deep link) applies the same due/complete guard as the in-app tick.
+- The nag store, the pending rule-change queue and two rapid focus starts can no longer lose each
+  other's writes; the meter cache reads are volatile.
+- Backup restore and clear-all now run inside the shared transaction, with the hard-mode check
+  re-done inside it.
+- The photo screen disables Take/Cancel visibly while a check-in settles (no more silently
+  discarded second photo), and a permanently denied camera now offers Open settings instead of a
+  retry loop.
+- The habit editor's daily maximum now matches what the ledger pays (quantity habits never showed
+  the phantom +50%; stopwatch habits show no ceiling line); invalid values in the target, rate and
+  monthly-rule fields say so instead of being silently dropped; a timer beating the photo mode is
+  stated where photos are chosen; habit colors announce themselves to TalkBack.
+- Task subtask edits now wait for Save like every other field, and turning a new task's reward off
+  sticks. Onboarding Back leaves the permissions step back to the introduction.
+
 ## 0.2.0 — unreleased (2026-12-13)
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
