@@ -329,6 +329,11 @@ open class HabitService(
     /** Current streak; vacation days are skipped. */
     suspend fun streak(habitId: Long, today: LocalDate): Int {
         val h = habits.get(habitId) ?: return 0
+        return streak(h, today)
+    }
+
+    /** Current streak for a loaded [h] (e.g. the detail screen's archived=false stats view). */
+    suspend fun streak(h: HabitEntity, today: LocalDate): Int {
         val s = settingsNow()
         val counts = unitsByDay(h, today.minusDays(366), today)
         return HabitSchedule.streak(h, today, counts, skip = { s.onVacation(it.toEpochDay()) })
@@ -346,6 +351,11 @@ open class HabitService(
     /** Best streak over the last [days] days; vacation days are skipped. */
     suspend fun bestStreak(habitId: Long, today: LocalDate, days: Long = 3 * 366L): Int {
         val h = habits.get(habitId) ?: return 0
+        return bestStreak(h, today, days)
+    }
+
+    /** Best streak for a loaded [h] (e.g. the detail screen's archived=false stats view). */
+    suspend fun bestStreak(h: HabitEntity, today: LocalDate, days: Long = 3 * 366L): Int {
         val s = settingsNow()
         val from = today.minusDays(days)
         return HabitSchedule.bestStreak(h, from, today, unitsByDay(h, from, today), skip = { s.onVacation(it.toEpochDay()) })

@@ -48,18 +48,30 @@
     <string name="habits_stat_days_done">Dias feitos</string>
     <string name="habits_stat_last7">Últimos 7 dias</string>
     <string name="habits_strength">Força</string>
-    <string name="habits_strength_note">Só registos teus; a força nunca paga minutos.</string>
+    <string name="habits_strength_note">Só registos teus; a força nunca paga minutos. Decai com o tempo; não é uma percentagem de dias feitos.</string>
     <string name="habits_earned_banked">+%1$d min ganhos.</string>
     <string name="habits_earned_cued">+%1$d min ganhos · %2$s</string>
     <string name="habits_horizon_note">Alguns hábitos demoram cerca de 2–5 meses a tornarem-se automáticos. As sequências são informação, não um prazo; um dia falhado não é um reinício.</string>
-    <string name="habits_cue_consistency">Normalmente por volta das %1$s, com uma margem de %2$d min.</string>
+    <string name="habits_cue_consistency">Geralmente por volta das %1$s (±%2$d min, %3$d dias)</string>
+    <string name="habits_archived_stats">Hábito arquivado — estatísticas de sempre (antes de arquivar)</string>
+    <string name="habits_not_found">Este hábito já não existe.</string>
     <string name="habits_archived_note">Arquivado. Restaurar para voltar a ver em Hoje.</string>
     <string name="habits_prev_month">Mês anterior</string>
     <string name="habits_next_month">Mês seguinte</string>
     <string name="habits_last_year_only">Apenas o último ano é mostrado aqui.</string>
     <string name="habits_recent_checkins">Registos recentes</string>
     <string name="habits_no_checkins">Ainda sem registos.</string>
+    <string name="habits_no_checkins_window">Sem registos nos últimos 90 dias. Registos anteriores continuam no calendário acima.</string>
+    <string name="habits_showing_window">A mostrar 30 de %1$d registos neste período</string>
     <string name="habits_undo_checkin">Anular registo</string>
+    <string name="habits_undo_title">Anular este registo?</string>
+    <string name="habits_undo_body">Isto remove o registo de %1$s e repõe os minutos. A sua foto, se existir, é apagada também. Não é possível anular.</string>
+    <string name="habits_undo_checkin_on">Anular registo de %1$s</string>
+    <string name="habits_cal_done">feito</string>
+    <string name="habits_cal_partial">parcialmente feito</string>
+    <string name="habits_cal_missed">não feito</string>
+    <string name="habits_cal_none">não previsto</string>
+    <string name="habits_cal_vacation">de férias</string>
 
     <!-- Day segments -->
     <string name="habits_segment_morning">Manhã</string>

@@ -17,11 +17,21 @@ class ScoreMathTest {
         kind: ScheduleKind = ScheduleKind.DAILY,
         mask: Int = 0b1111111,
         timesPerDay: Int = 1,
+        timesPerWeek: Int = 0,
+        archived: Boolean = false,
     ) = HabitEntity(
         id = 1, name = "h", iconKey = "x", colorArgb = 0, scheduleKind = kind,
-        weekdayMask = mask, timesPerDay = timesPerDay,
+        weekdayMask = mask, timesPerDay = timesPerDay, timesPerWeek = timesPerWeek,
+        archived = archived,
         anchorEpochDay = anchor.toEpochDay(), createdAt = anchor.toEpochDay() * 86_400_000L,
     )
+
+    private val currentMonday: LocalDate get() = today.with(java.time.DayOfWeek.MONDAY)
+    private val tpwAnchor: LocalDate get() = currentMonday.minusWeeks(8)
+
+    /** Mon/Tue/Wed done every week from [from] to today, nothing else. */
+    private fun tpwCounts(from: LocalDate): Map<Long, Int> =
+        counts(from, today) { if (it.dayOfWeek.value <= 3) 1 else 0 }
 
     private fun counts(from: LocalDate, to: LocalDate, done: (LocalDate) -> Int): Map<Long, Int> {
         val out = mutableMapOf<Long, Int>()
@@ -77,5 +87,38 @@ class ScoreMathTest {
             }
         }
         assertEquals(2 to 3, ScoreMath.last7(h, today, c))
+    }
+
+    @Test fun tpwPerfectQuota() {
+        val h = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3)
+        val c = tpwCounts(tpwAnchor)
+        assertEquals(3 to 3, ScoreMath.last7(h, today, c))
+        assertTrue(ScoreMath.strength(h, today, c) >= 0.9)
+    }
+
+    @Test fun tpwZeroDecaysToZero() {
+        val h = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3)
+        val c = counts(tpwAnchor, today) { 0 }
+        assertEquals(0 to 3, ScoreMath.last7(h, today, c))
+        assertEquals(0.0, ScoreMath.strength(h, today, c), 1e-9)
+    }
+
+    @Test fun tpwVacationWeekFreezes() {
+        val h = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3)
+        val vacMon = currentMonday.minusWeeks(2)
+        val skip = { d: LocalDate -> !d.isBefore(vacMon) && d.isBefore(vacMon.plusDays(7)) }
+        val c = counts(tpwAnchor, today) { if (skip(it)) 0 else if (it.dayOfWeek.value <= 3) 1 else 0 }
+        assertEquals(3 to 3, ScoreMath.last7(h, today, c, skip))
+        assertTrue(ScoreMath.strength(h, today, c, skip) >= 0.9)
+        assertTrue(ScoreMath.strength(h, today, c, skip) > ScoreMath.strength(h, today, c))
+    }
+
+    @Test fun tpwArchivedViewIsTheStatsTruth() {
+        val archived = habit(tpwAnchor, kind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3, archived = true)
+        val c = tpwCounts(tpwAnchor)
+        assertEquals(0.0, ScoreMath.strength(archived, today, c), 1e-9)
+        val view = archived.copy(archived = false)
+        assertEquals(3 to 3, ScoreMath.last7(view, today, c))
+        assertTrue(ScoreMath.strength(view, today, c) >= 0.9)
     }
 }

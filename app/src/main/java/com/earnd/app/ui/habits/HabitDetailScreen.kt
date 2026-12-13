@@ -71,8 +71,11 @@ import java.time.YearMonth
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlinx.coroutines.delay
+import com.earnd.app.data.Settings
 import com.earnd.app.domain.HabitProgress
 import com.earnd.app.domain.ScoreMath
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.earnd.app.ui.stats.Regularity
 import com.earnd.app.focus.FocusMath
 import com.earnd.app.ui.theme.OutlinedButton
@@ -95,6 +98,9 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
     var month by remember { mutableStateOf(YearMonth.from(today)) }
     var reload by remember { mutableIntStateOf(0) }
     var confirmArchive by remember { mutableStateOf(false) }
+    var confirmUndo by remember { mutableStateOf<CheckInEntity?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var calendarSettings by remember { mutableStateOf(Settings()) }
     var hardBlocked by remember { mutableStateOf(false) }
     var calibrate by remember { mutableStateOf(false) }
     // Reload whenever today's check-ins change (undo here, or check-in elsewhere).
@@ -103,22 +109,27 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
         habit = sl.db.habitDao().get(habitId)
         val start = today.minusWeeks(WEEKS.toLong()).minusDays(6)
         history = sl.habitService.history(habitId, start, today)
-        streak = sl.habitService.streak(habitId, today)
         val yearStart = today.minusDays(365)
         year = sl.habitService.history(habitId, yearStart, today)
         habit?.let { hh ->
+            // Lifetime stats view: an archived habit's schedule reads unscheduled, so stats
+            // use the archived=false copy; the stored habit and every due list are untouched.
+            val statsHabit = if (hh.archived) hh.copy(archived = false) else hh
             val s = sl.settings.current()
+            calendarSettings = s
             val byDay = year.groupBy { it.epochDay }
-            best = maxOf(streak, sl.habitService.bestStreak(hh.id, today))
+            streak = sl.habitService.streak(statsHabit, today)
+            best = maxOf(streak, sl.habitService.bestStreak(statsHabit, today))
             // Strength/last-7 read completed days (doneUnits), never the reward path.
             val counts = byDay.mapValues { (_, cs) -> HabitProgress.doneUnits(hh, cs) }
             val skip = { d: LocalDate -> s.onVacation(d.toEpochDay()) }
-            strengthScore = ScoreMath.strength(hh, today, counts, skip)
-            last7Pair = ScoreMath.last7(hh, today, counts, skip)
+            strengthScore = ScoreMath.strength(statsHabit, today, counts, skip)
+            last7Pair = ScoreMath.last7(statsHabit, today, counts, skip)
         }
         cueSpread = Regularity.summary(
             year.filter { sl.clock.localDate(it.at).toEpochDay() == it.epochDay }
                 .groupBy { it.epochDay }.mapValues { (_, cs) -> cs.minOf { it.at } }, sl.clock.zone(), today)
+        loaded = true
     }
     val h = habit
     EditScaffold(h?.name ?: "", onBack = onBack, actions = {
@@ -129,9 +140,14 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 IconButton(onClick = { launchUi { if (sl.habitService.hardModeBlocks(h)) hardBlocked = true else confirmArchive = true } }) { Icon(Icons.Outlined.Archive, stringResource(R.string.habits_archive)) }
             }
         }
-        IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, stringResource(R.string.habits_edit)) }
+        if (h != null) {
+            IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, stringResource(R.string.habits_edit)) }
+        }
     }) {
-        if (h == null) return@EditScaffold
+        if (h == null) {
+            if (loaded) Text(stringResource(R.string.habits_not_found), style = MaterialTheme.typography.bodyMedium)
+            return@EditScaffold
+        }
         if (hardBlocked) AlertDialog(
             onDismissRequest = { hardBlocked = false },
             text = { Text(stringResource(R.string.habits_hard_mode_blocked)) },
@@ -144,10 +160,20 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             confirmButton = { TextButton(onClick = { confirmArchive = false; launchUi { sl.habitService.archive(h.id); onBack() } }) { Text(stringResource(R.string.habits_archive)) } },
             dismissButton = { TextButton(onClick = { confirmArchive = false }) { Text(stringResource(R.string.habits_cancel)) } },
         )
+        confirmUndo?.let { c ->
+            AlertDialog(
+                onDismissRequest = { confirmUndo = null },
+                title = { Text(stringResource(R.string.habits_undo_title)) },
+                text = { Text(stringResource(R.string.habits_undo_body, formatDay(c.epochDay))) },
+                confirmButton = { TextButton(onClick = { confirmUndo = null; launchUi { HabitActions.undo(c.id); reload++ } }) { Text(stringResource(R.string.habits_undo_checkin)) } },
+                dismissButton = { TextButton(onClick = { confirmUndo = null }) { Text(stringResource(R.string.habits_cancel)) } },
+            )
+        }
         if (calibrate) CalibrateDialog(
             onDismiss = { calibrate = false },
             onSave = { suggested -> launchUi { sl.habitService.save(h.copy(focusMinutes = suggested)); reload++ } },
         )
+        if (h.archived) Text(stringResource(R.string.habits_archived_stats), style = MaterialTheme.typography.bodySmall, color = Earnd.palette.secondary, modifier = Modifier.padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat(stringResource(R.string.habits_stat_current), "$streak", Modifier.weight(1f), streak > 0)
             Stat(stringResource(R.string.habits_stat_best), "$best", Modifier.weight(1f), best > 0)
@@ -158,7 +184,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
             Text(cue, style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 8.dp))
         }
         cueSpread?.takeIf { it.spreadMin > 0 }?.let { s ->
-            Text(stringResource(R.string.habits_cue_consistency, formatMinuteOfDay(s.medianMinuteOfDay), s.spreadMin),
+            Text(stringResource(R.string.habits_cue_consistency, formatMinuteOfDay(s.medianMinuteOfDay), s.spreadMin, s.days),
                 style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted, modifier = Modifier.padding(top = 4.dp))
         }
         Text(
@@ -190,7 +216,7 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
 
         val byDay = year.groupBy { it.epochDay }
         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.habits_prev_month)) }
+            IconButton(enabled = month > YearMonth.from(today.minusDays(365)), onClick = { month = month.minusMonths(1) }) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, stringResource(R.string.habits_prev_month)) }
             Text(
                 month.month.getDisplayName(TextStyle.FULL, Locale.getDefault()).replaceFirstChar { it.titlecase(Locale.getDefault()) } + " " + month.year,
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), textAlign = TextAlign.Center,
@@ -199,39 +225,41 @@ fun HabitDetailScreen(habitId: Long, onBack: () -> Unit, onEdit: () -> Unit) {
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, stringResource(R.string.habits_next_month))
             }
         }
-        MonthCalendar(month, today, h, byDay, Color(h.colorArgb))
+        val statsHabit = if (h.archived) h.copy(archived = false) else h
+        MonthCalendar(month, today, statsHabit, byDay, Color(h.colorArgb), onVacation = { d -> calendarSettings.onVacation(d.toEpochDay()) })
         if (month < YearMonth.from(today.minusDays(365))) {
             Text(stringResource(R.string.habits_last_year_only), style = MaterialTheme.typography.bodySmall)
         }
 
         SectionTitle(stringResource(R.string.habits_recent_checkins))
-        if (history.isEmpty()) Text(stringResource(R.string.habits_no_checkins), style = MaterialTheme.typography.bodyMedium)
+        if (history.isEmpty()) Text(stringResource(if (year.isEmpty()) R.string.habits_no_checkins else R.string.habits_no_checkins_window), style = MaterialTheme.typography.bodyMedium)
         history.sortedByDescending { it.at }.take(30).forEach { c ->
             val p = Earnd.palette
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 60.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Column(Modifier.weight(1f).padding(vertical = 6.dp).semantics(mergeDescendants = true) {}) {
                     Text(formatDay(c.epochDay), style = MaterialTheme.typography.bodyMedium)
                     Num(
-                        formatMinuteOfDay(sl.clock.minuteOfDay(c.at)) + (c.quantity?.let { " · $it ${h.unit.orEmpty()}" } ?: ""),
+                        formatMinuteOfDay(sl.clock.minuteOfDay(c.at)) + (c.quantity?.let { " · ${HabitRules.formatAmount(it)} ${h.unit.orEmpty()}".trimEnd() } ?: ""),
                         color = p.secondary,
                     )
                 }
                 if (c.minutesEarned > 0) Num("+${c.minutesEarned}", Modifier.padding(start = 10.dp), color = p.amber, style = NumberStyle.copy(fontSize = 14.sp))
                 if (c.photoPath != null) Icon(Icons.Outlined.PhotoCamera, contentDescription = null, Modifier.padding(start = 8.dp).size(16.dp), tint = p.muted)
-                IconButton(onClick = { launchUi { HabitActions.undo(c.id); reload++ } }) {
-                    Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
+                IconButton(onClick = { confirmUndo = c }) {
+                    Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin_on, formatDay(c.epochDay)), tint = p.secondary)
                 }
             }
         }
+        if (history.size > 30) Text(stringResource(R.string.habits_showing_window, history.size), style = MaterialTheme.typography.bodySmall, color = Earnd.palette.muted)
     }
 }
 
 @Composable
 private fun Stat(label: String, value: String, modifier: Modifier = Modifier, active: Boolean) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.CenterHorizontally) {
         // shortcut: fits 360dp; at fontScale >= 1.3 a five-glyph pair ellipsizes - 2x2 grid when large fonts matter.
         Text(
             value, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -244,7 +272,7 @@ private fun Stat(label: String, value: String, modifier: Modifier = Modifier, ac
 
 /** Month grid, Monday first: filled when complete, tinted when partly done, faint when not scheduled. */
 @Composable
-private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, byDay: Map<Long, List<CheckInEntity>>, color: Color) {
+private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, byDay: Map<Long, List<CheckInEntity>>, color: Color, onVacation: (LocalDate) -> Boolean = { false }) {
     val sl = ServiceLocator
     Row(Modifier.fillMaxWidth()) {
         DayOfWeek.entries.forEach {
@@ -261,7 +289,16 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                     if (d != null) {
                         val list = byDay[d.toEpochDay()].orEmpty()
                         val done = HabitRules.dayComplete(h, list)
-                        val faint = d.isAfter(today) || !sl.habitService.isScheduled(h, d)
+                        val partial = list.isNotEmpty() && !done
+                        val vacation = !done && !partial && onVacation(d)
+                        val faint = d.isAfter(today) || !sl.habitService.isScheduled(h, d) || vacation
+                        val state = when {
+                            done -> stringResource(R.string.habits_cal_done)
+                            partial -> stringResource(R.string.habits_cal_partial)
+                            vacation -> stringResource(R.string.habits_cal_vacation)
+                            faint -> stringResource(R.string.habits_cal_none)
+                            else -> stringResource(R.string.habits_cal_missed)
+                        }
                         val p = Earnd.palette
                         // Habit color only for earned days: filled when done, outlined when partly done.
                         // Today is a neutral outline, so color keeps meaning "earned".
@@ -274,6 +311,7 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                         }
                         Box(
                             Modifier.fillMaxSize().background(bg, RectangleShape)
+                                .semantics { stateDescription = state }
                                 .then(if (outline != null) Modifier.border(1.5.dp, outline, RectangleShape) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -284,13 +322,21 @@ private fun MonthCalendar(month: YearMonth, today: LocalDate, h: HabitEntity, by
                                     // 0.179 is the max-contrast crossover: below it white wins, above it black,
                                     // so every swatch keeps >=4.5:1 whatever was picked.
                                     done -> if (color.luminance() > 0.179f) Color.Black else Color.White
-                                    list.isNotEmpty() -> color
+                                    // Partial number in palette text (≥14:1 both themes); the habit-colour
+                                    // outline is decorative — the corner dot + semantics carry the state.
+                                    partial -> p.text
                                     // Future and off-schedule days recede; a missed day stays readable but dim,
                                     // so "not earned" never looks like the brightest cell in the month.
                                     faint -> p.done
                                     else -> p.muted
                                 },
                             )
+                            if (partial) {
+                                Box(
+                                    Modifier.align(Alignment.TopEnd).padding(3.dp).size(6.dp)
+                                        .background(p.text, RoundedCornerShape(50)),
+                                )
+                            }
                         }
                     }
                 }
