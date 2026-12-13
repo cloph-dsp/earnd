@@ -18,12 +18,14 @@ data class DailyWindow(val startMin: Int, val endMin: Int) {
 
     fun contains(at: Long, zone: ZoneId): Boolean = contains(minuteOfDay(at, zone))
 
-    /** Start of the window occurrence containing [at] (epoch ms), or null if outside. */
+    /** Start of the window occurrence containing [at] (epoch ms), or null if outside.
+     *  On a fall-back overlap this is the occurrence's first pass (earlier instant),
+     *  so once-per-occurrence checks keyed on it hold across both passes. */
     fun startOf(at: Long, zone: ZoneId): Long? {
         if (!contains(at, zone)) return null
         val z = Instant.ofEpochMilli(at).atZone(zone)
         val day = if (startMin > endMin && minuteOfDay(at, zone) < endMin) z.toLocalDate().minusDays(1) else z.toLocalDate()
-        return boundInstant(day.atTime(LocalTime.of(startMin / 60, startMin % 60)), zone, at)
+        return boundInstant(day.atTime(LocalTime.of(startMin / 60, startMin % 60)), zone, Long.MIN_VALUE)
     }
 
     /** End of the window occurrence containing [at] (epoch ms), or null if outside. */

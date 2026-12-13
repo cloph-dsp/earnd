@@ -71,6 +71,24 @@ class DailyWindowDstTest {
         assertEquals(atOffset(30, 0), NagSchedule.nextDigestSlot(secondAt, lisbon, quiet))
     }
 
+    // Lisbon fall overlap is 01:00-02:00 (2026-10-25): a 01:00 start occurs twice;
+    // startOf must stay the first (earlier) pass in both passes, so a grace used in
+    // the first pass still satisfies `last.startedAt >= startOf` in the second.
+    @Test fun overlapStartStaysFirstPassOnFallBack() {
+        val bedtime = DailyWindow(60, 7 * 60)
+        fun atOffset(minute: Int, offset: Int) =
+            LocalDateTime.of(2026, 10, 25, 1, minute).atOffset(ZoneOffset.ofHours(offset)).toInstant().toEpochMilli()
+        val firstStart = atOffset(0, 1)
+        val firstUsed = atOffset(15, 1)
+        val secondAt = atOffset(15, 0)
+        assertEquals(firstStart, bedtime.startOf(firstUsed, lisbon)!!)
+        assertEquals(firstStart, bedtime.startOf(secondAt, lisbon)!!)
+        assertTrue(firstUsed >= bedtime.startOf(secondAt, lisbon)!!)
+        // Normal/spring starts unchanged: plain wall start, gap start clamps.
+        assertEquals(at("2026-10-26T01:00"), bedtime.startOf(at("2026-10-26T01:15"), lisbon)!!)
+        assertEquals(at("2026-03-29T02:00"), DailyWindow(90, 7 * 60).startOf(at("2026-03-29T03:15"), lisbon)!!)
+    }
+
     @Test fun digestSlotIsQuietEndWallOnTransitionMornings() {
         val quiet = DailyWindow(0, 8 * 60)
         assertEquals(
