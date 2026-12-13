@@ -90,11 +90,12 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
     val isNew = t.id == 0L
     val isSub = t.parentId != null
     val set: (TaskEntity) -> Unit = { task = it }
+    var saveFailed by remember(t.id) { mutableStateOf(false) }
     val subtasks by remember(t.id) { if (t.id > 0) sl.taskService.observeSubtasks(t.id) else flowOf(emptyList()) }
         .collectAsState(initial = emptyList())
 
     val save: (() -> Unit) -> Unit = { then ->
-        launchUi {
+        launchUi({
             val id = sl.taskService.save(t.copy(title = t.title.trim()), applyDefaultReward = false)
             subDeleted.forEach { subId ->
                 AlarmConfigs.clear(OwnerKind.TASK, subId)
@@ -103,12 +104,15 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             subDone.forEach { (subId, done) ->
                 if (done) sl.taskService.complete(subId) else sl.taskService.uncomplete(subId)
             }
-            newSubtasks.filter { it.isNotBlank() }.forEachIndexed { i, s ->
-                sl.taskService.save(TaskEntity(parentId = id, title = s.trim(), sortOrder = subtasks.size + i, createdAt = sl.clock.now()))
+            // Remove-as-you-go over a snapshot: a retry after a mid-save failure must not re-insert saved subtasks.
+            var inserted = 0
+            newSubtasks.filter { it.isNotBlank() }.toList().forEach { s ->
+                sl.taskService.save(TaskEntity(parentId = id, title = s.trim(), sortOrder = subtasks.size + inserted++, createdAt = sl.clock.now()))
+                newSubtasks.remove(s)
             }
             AlarmConfigs.apply(OwnerKind.TASK, id, alarm)
             then()
-        }
+        }) { saveFailed = true }
     }
 
     EditScaffold(stringResource(if (isNew) R.string.tasks_edit_new else if (isSub) R.string.tasks_edit_subtask else R.string.tasks_edit_task), onBack = onDone, bottomBar = {
@@ -187,10 +191,17 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { confirmDelete = true }) { Text(stringResource(R.string.tasks_delete)) }
                 if (t.repeats && !isSub && t.completedAt == null) {
-                    OutlinedButton(onClick = { launchUi { sl.taskService.skip(t.id); onDone() } }) { Text(stringResource(R.string.tasks_skip_this_one)) }
+                    OutlinedButton(onClick = { launchUi({ sl.taskService.skip(t.id); onDone() }) { saveFailed = true } }) { Text(stringResource(R.string.tasks_skip_this_one)) }
                 }
             }
         }
+    }
+    if (saveFailed) {
+        AlertDialog(
+            onDismissRequest = { saveFailed = false },
+            text = { Text(stringResource(R.string.common_something_failed)) },
+            confirmButton = { TextButton(onClick = { saveFailed = false }) { Text(stringResource(R.string.common_ok)) } },
+        )
     }
     if (confirmDelete) {
         AlertDialog(
@@ -200,7 +211,7 @@ fun TaskEditScreen(taskId: Long, onDone: () -> Unit, onOpenTask: (Long) -> Unit)
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    launchUi { AlarmConfigs.clear(OwnerKind.TASK, t.id); sl.taskService.delete(t.id); onDone() }
+                    launchUi({ AlarmConfigs.clear(OwnerKind.TASK, t.id); sl.taskService.delete(t.id); onDone() }) { saveFailed = true }
                 }) { Text(stringResource(R.string.tasks_delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.tasks_keep)) } },

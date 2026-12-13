@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -92,9 +93,9 @@ class FocusActivity : ComponentActivity() {
                     FocusScreen(
                         s, keepOn, onKeepOn = { keepOn = it },
                         askCancel = askCancel, onAskCancel = { askCancel = it },
-                        onCancel = { launchUi { ServiceLocator.focus.cancel() } },
+                        onCancel = { launchUi({ ServiceLocator.focus.cancel() }) { Toast.makeText(this@FocusActivity, R.string.common_something_failed, Toast.LENGTH_LONG).show() } },
                         result = result,
-                        onFinish = { launchUi { result = ServiceLocator.focus.finishStopwatch() } },
+                        onFinish = { launchUi({ result = ServiceLocator.focus.finishStopwatch() }) { Toast.makeText(this@FocusActivity, R.string.common_something_failed, Toast.LENGTH_LONG).show() } },
                     )
                 }
             }

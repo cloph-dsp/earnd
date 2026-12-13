@@ -46,6 +46,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.earnd.app.R
 import com.earnd.app.ui.onboarding.findActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -134,14 +135,21 @@ private fun CameraContent(store: PhotoStore, onCaptured: (String) -> Unit, onCan
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
                     scope.launch {
-                        val name = store.newFileName()
-                        val ok = withContext(Dispatchers.IO) {
-                            val r = runCatching { PhotoProcessing.downscale(raw, store.path(name)) }
-                            raw.delete()
-                            r.isSuccess
+                        try {
+                            val name = store.newFileName()
+                            val ok = withContext(Dispatchers.IO) {
+                                val r = runCatching { PhotoProcessing.downscale(raw, store.path(name)) }
+                                raw.delete()
+                                r.isSuccess
+                            }
+                            busy = false
+                            if (ok) onCaptured(name) else { store.delete(name); failed = true }
+                        } catch (e: CancellationException) { throw e }
+                        catch (e: Throwable) {
+                            runCatching { raw.delete() }
+                            busy = false
+                            failed = true
                         }
-                        busy = false
-                        if (ok) onCaptured(name) else { store.delete(name); failed = true }
                     }
                 }
 

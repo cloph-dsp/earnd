@@ -93,8 +93,9 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
     val set: (HabitEntity) -> Unit = { habit = it }
 
     var more by remember(h.id) { mutableStateOf(false) }
+    var saveFailed by remember(h.id) { mutableStateOf(false) }
     val save: () -> Unit = {
-        launchUi {
+        launchUi({
             val old = if (isNew) null else sl.db.habitDao().get(h.id)
             if (old != null && sl.habitService.hardModeBlocksEdit(old, h)) { hardBlocked = true; return@launchUi }
             val id = sl.habitService.save(
@@ -102,7 +103,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             )
             AlarmConfigs.apply(OwnerKind.HABIT, id, alarm)
             onDone()
-        }
+        }) { saveFailed = true }
     }
     val summary = moreSummary(h)
     androidx.compose.material3.Scaffold(
@@ -331,12 +332,19 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
         if (!isNew) {
             SectionTitle(stringResource(R.string.habits_section_manage))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { launchUi { if (sl.habitService.hardModeBlocks(sl.db.habitDao().get(h.id) ?: h)) hardBlocked = true else { sl.habitService.archive(h.id); onDone() } } }) { Text(stringResource(R.string.habits_archive)) }
+                OutlinedButton(onClick = { launchUi({ if (sl.habitService.hardModeBlocks(sl.db.habitDao().get(h.id) ?: h)) hardBlocked = true else { sl.habitService.archive(h.id); onDone() } }) { saveFailed = true } }) { Text(stringResource(R.string.habits_archive)) }
                 OutlinedButton(onClick = { launchUi { if (sl.habitService.hardModeBlocks(sl.db.habitDao().get(h.id) ?: h)) hardBlocked = true else confirmDelete = true } }) { Text(stringResource(R.string.habits_delete)) }
             }
         }
 
         }
+    }
+    if (saveFailed) {
+        AlertDialog(
+            onDismissRequest = { saveFailed = false },
+            text = { Text(stringResource(R.string.common_something_failed)) },
+            confirmButton = { TextButton(onClick = { saveFailed = false }) { Text(stringResource(R.string.habits_hard_mode_ok)) } },
+        )
     }
     if (hardBlocked) {
         AlertDialog(
@@ -353,7 +361,7 @@ fun HabitEditScreen(habitId: Long, onDone: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    launchUi { AlarmConfigs.clear(OwnerKind.HABIT, h.id); sl.habitService.delete(h.id); onDone() }
+                    launchUi({ AlarmConfigs.clear(OwnerKind.HABIT, h.id); sl.habitService.delete(h.id); onDone() }) { saveFailed = true }
                 }) { Text(stringResource(R.string.habits_delete)) }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.habits_keep)) } },
