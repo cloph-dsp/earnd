@@ -29,6 +29,9 @@ import kotlinx.coroutines.withContext
  */
 class AlarmRingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    // FIFO IO scope, never cancelled with the service: a kill between persist and clear is
+    // exactly the death this records, and an ordered clear must not land before its persist.
+    private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val handler = Handler(Looper.getMainLooper())
     private var wakeLock: PowerManager.WakeLock? = null
     private var owner: Pair<OwnerKind, Long>? = null
@@ -54,6 +57,7 @@ class AlarmRingService : Service() {
         acquireWakeLock()
         // Safety net until the config is loaded below, which replaces it with the effective duration.
         val timeout = RingPolicy.timeoutMs(intent.getLongExtra(AlarmKeys.EXTRA_TIMEOUT_MS, 0))
+        persistRing(o, System.currentTimeMillis() + timeout)
         handler.removeCallbacksAndMessages(null)
         handler.postDelayed({ onTimeout() }, timeout)
         launchScreen(o)
@@ -76,6 +80,7 @@ class AlarmRingService : Service() {
             if (owner == o && AlarmPermissions.ringVisible(this@AlarmRingService)) {
                 handler.removeCallbacksAndMessages(null)
                 handler.postDelayed({ onTimeout() }, ringMs)
+                persistRing(o, System.currentTimeMillis() + ringMs)
             }
             val left = runCatching { AlarmsModule.actions.snoozesLeft(o.first, o.second) }.getOrDefault(0)
             if (owner == o) runCatching {
@@ -113,7 +118,18 @@ class AlarmRingService : Service() {
         shutdown()
     }
 
+    private fun persistRing(o: Pair<OwnerKind, Long>, deadline: Long) {
+        persistScope.launch {
+            runCatching { ServiceLocator.settings.rawPut(RingRecovery.KEY, RingRecovery.serialize(o.first, o.second, deadline)) }
+        }
+    }
+
+    private fun clearPersistedRing() {
+        persistScope.launch { runCatching { ServiceLocator.settings.rawDelete(RingRecovery.KEY) } }
+    }
+
     private fun shutdown() {
+        clearPersistedRing()
         owner = null
         ringing = null
         handler.removeCallbacksAndMessages(null)
@@ -136,6 +152,7 @@ class AlarmRingService : Service() {
     }
 
     override fun onDestroy() {
+        clearPersistedRing() // stopService paths reach here without shutdown()
         owner = null
         ringing = null
         handler.removeCallbacksAndMessages(null)

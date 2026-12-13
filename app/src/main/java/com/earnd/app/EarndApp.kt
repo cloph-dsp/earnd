@@ -44,6 +44,32 @@ class EarndApp : Application() {
         appScope.launch {                      // the app must not lie about its own state after a restart
             runCatching { com.earnd.app.blocking.GuardWatch.check(this@EarndApp) }.onFailure { Log.e("Earnd", "GuardWatch.check failed", it) }
             com.earnd.app.alarms.AlarmRingService.sweepStaleNotification(this@EarndApp)
+            // A ring interrupted by process death left its deadline persisted: re-ring the
+            // remainder while it is still future, else leave the missed notice it never posted.
+            runCatching {
+                val now = System.currentTimeMillis()
+                val raw = ServiceLocator.settings.rawGet(com.earnd.app.alarms.RingRecovery.KEY)
+                val stored = com.earnd.app.alarms.RingRecovery.parse(raw)
+                val label = stored?.let {
+                    AlarmsModule.actions.labelOf(it.kind, it.id).ifBlank { getString(R.string.alarms_ring_fallback) }
+                }.orEmpty()
+                when (com.earnd.app.alarms.RingRecovery.decide(stored, now)) {
+                    com.earnd.app.alarms.RingRecovery.Decision.RERING -> {
+                        ServiceLocator.settings.rawDelete(com.earnd.app.alarms.RingRecovery.KEY)
+                        if (!com.earnd.app.alarms.AlarmRingService.start(this@EarndApp, stored!!.kind, stored.id, label, stored.deadline - now)) {
+                            com.earnd.app.alarms.AlarmChannels.ensure(this@EarndApp)
+                            com.earnd.app.alarms.Ringing.missed(this@EarndApp, label)
+                        }
+                    }
+                    com.earnd.app.alarms.RingRecovery.Decision.MISSED -> {
+                        com.earnd.app.alarms.AlarmChannels.ensure(this@EarndApp)
+                        com.earnd.app.alarms.Ringing.missed(this@EarndApp, label)
+                        ServiceLocator.settings.rawDelete(com.earnd.app.alarms.RingRecovery.KEY)
+                    }
+                    com.earnd.app.alarms.RingRecovery.Decision.NOOP ->
+                        if (raw != null) ServiceLocator.settings.rawDelete(com.earnd.app.alarms.RingRecovery.KEY)
+                }
+            }.onFailure { Log.e("Earnd", "ring recovery failed", it) }
         }
         appScope.launch { runCatching { ServiceLocator.focus.restore() }.onFailure { Log.e("Earnd", "focus.restore failed", it) } } // finish or re-arm a focus session after restart
         appScope.launch(Dispatchers.IO) { // capture orphans from a force-stop mid-capture; 60s guard spares an in-flight write
