@@ -30,8 +30,8 @@
     <string name="home_bank_minutes_to_open">Minutes available</string>
     <string name="home_bank_pick_all">All</string>
     <string name="home_bank_pick_max">Max %1$d</string>
-    <string name="home_bank_credit_open">Use %1$d min on credit</string>
-    <string name="home_bank_credit_hint">%1$d min of credit left; the next minutes you earn repay it first.</string>
+    <string name="home_bank_credit_open">Open %1$d min</string>
+    <string name="home_bank_credit_hint">%1$d min of credit left; the bank pays first and your next minutes repay the rest.</string>
     <string name="home_bank_meter_hint">Counts as you use it, minute by minute.</string>
     <string name="home_bank_short_hint">A pass needs 5 min; check in a habit to get there.</string>
     <string name="home_bank_unlock_until">Unlock %1$s · until %2$s</string>

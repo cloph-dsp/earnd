@@ -7,10 +7,10 @@
     <string name="focus_minutes">%1$d min</string>
     <string name="focus_result_finished">finished</string>
     <string name="focus_result_too_short">too short · no check-in</string>
-    <string name="focus_result_bonus">checked in · +%1$d +%2$d welcome back</string>
+    <string name="focus_result_bonus">checked in · +%1$d min +%2$d welcome back</string>
     <string name="focus_result_earned">checked in · +%1$d min</string>
     <string name="focus_result_checked_in">checked in</string>
-    <string name="focus_min_to_count">min %1$d min to count</string>
+    <string name="focus_min_to_count">at least %1$d min to count</string>
     <string name="focus_so_far">+%1$d min so far</string>
     <string name="focus_when_done">+%1$d min when done</string>
     <string name="focus_of_total">of %1$d min</string>

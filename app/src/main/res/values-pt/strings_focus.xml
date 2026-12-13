@@ -7,7 +7,7 @@
     <string name="focus_minutes">%1$d min</string>
     <string name="focus_result_finished">terminado</string>
     <string name="focus_result_too_short">demasiado curto · sem registo</string>
-    <string name="focus_result_bonus">registado · +%1$d +%2$d boas-vindas</string>
+    <string name="focus_result_bonus">registado · +%1$d min +%2$d boas-vindas</string>
     <string name="focus_result_earned">registado · +%1$d min</string>
     <string name="focus_result_checked_in">registado</string>
     <string name="focus_min_to_count">mín. %1$d min para contar</string>

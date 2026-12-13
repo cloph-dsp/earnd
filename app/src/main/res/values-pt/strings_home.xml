@@ -30,8 +30,8 @@
     <string name="home_bank_minutes_to_open">Minutos disponíveis</string>
     <string name="home_bank_pick_all">Tudo</string>
     <string name="home_bank_pick_max">Máx. %1$d</string>
-    <string name="home_bank_credit_open">Usar %1$d min a crédito</string>
-    <string name="home_bank_credit_hint">%1$d min de crédito; os próximos minutos que ganhares pagam-no primeiro.</string>
+    <string name="home_bank_credit_open">Abrir %1$d min</string>
+    <string name="home_bank_credit_hint">%1$d min de crédito; o banco paga primeiro e os próximos minutos que ganhares pagam o resto.</string>
     <string name="home_bank_meter_hint">Conta-se ao usar, minuto a minuto.</string>
     <string name="home_bank_short_hint">Um passe precisa de 5 min; regista um hábito para lá chegar.</string>
     <string name="home_bank_unlock_until">Desbloquear %1$s · até %2$s</string>

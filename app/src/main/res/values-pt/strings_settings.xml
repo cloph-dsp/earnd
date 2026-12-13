@@ -112,7 +112,7 @@
     <string name="settings_spec_overflow">Registos extra além da meta do dia podem ganhar um excesso até +50%% da recompensa do dia, se o hábito o permitir.</string>
     <string name="settings_spec_expiry">Os minutos ganhos expiram após %1$d h (modo contínuo).</string>
     <string name="settings_spec_reserve">Reserva: 1 em cada 3 minutos que expirariam ficam guardados, até %1$d min e um terço dos ganhos dos últimos 7 dias; esgota no fim da tua semana.</string>
-    <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e antes de o dia começar.</string>
+    <string name="settings_spec_credit">Crédito: o banco pode adiantar até %1$d min, pagos primeiro pelos novos ganhos; recusado no modo rígido e, se pedires para começar o dia, até o começares.</string>
     <string name="settings_spec_comeback_on">Bónus de regresso ligado: após uma pausa, o primeiro registo que ganha minutos recebe um bónus que nunca passa a recompensa base do hábito.</string>
     <string name="settings_spec_comeback_off">Bónus de regresso desligado: regressar após uma pausa não recebe bónus.</string>
     <string name="settings_spec_alldone_on">Desbloqueio por tudo feito ligado: concluir os hábitos de hoje abre as apps de lazer nos próximos %1$d minutos.</string>
@@ -126,7 +126,7 @@
     <string name="settings_sched_later_weekend_hint">Ao sábado e ao domingo, os lembretes de hábitos e as insistências são adiados pela diferença. As tarefas com hora definida não mudam.</string>
     <string name="settings_sched_day_starts_weekends">Início do dia (fins de semana)</string>
     <string name="settings_sched_quiet_section">Horas de silêncio</string>
-    <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Aos fins de semana termina mais tarde pelo mesmo desvio.</string>
+    <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Um lembrete que marcares dentro dele toca à mesma, e aos fins de semana termina mais tarde pelo mesmo desvio.</string>
     <string name="settings_sched_bedtime_section">Hora de deitar</string>
     <string name="settings_sched_bedtime_lock">Bloquear apps de lazer à noite</string>
     <string name="settings_sched_bedtime_grace">Tolerância pontual (minutos)</string>
@@ -154,7 +154,7 @@
     <string name="settings_rem_volume_helper">Percentagem do volume de alarme do dispositivo. O volume de alarme do sistema não é alterado.</string>
     <string name="settings_rem_gentle">Início suave</string>
     <string name="settings_rem_gentle_hint">O volume sobe ao longo de 20 s. Não se aplica a toques de 10 s ou menos.</string>
-    <string name="settings_rem_defaults_section">Predefinições para novos itens</string>
+    <string name="settings_rem_defaults_section">Predefinições de novos alarmes</string>
     <string name="settings_rem_default_tasks">Predefinição para tarefas</string>
     <string name="settings_rem_default_habits">Predefinição para lembretes de hábitos</string>
     <string name="settings_rem_default_hide">Ocultar: %1$s</string>
@@ -239,7 +239,7 @@
 
     <!-- Onboarding -->
     <string name="onboarding_p1_title">Boas-vindas ao Earnd</string>
-    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres ficam bloqueadas a zero e contam minuto a minuto enquanto estão abertas. Um terço dos minutos que iam expirar fica em reserva.</string>
+    <string name="onboarding_p1_body">Ganha minutos com hábitos e tarefas. As apps de lazer que escolheres só abrem enquanto tiveres minutos para gastar, e contam minuto a minuto enquanto estão abertas. Quando os hábitos estão feitos, abrem durante um bocado sem gastar. Um terço dos minutos que iam expirar fica em reserva.</string>
     <string name="onboarding_permissions_title">Permissões</string>
     <string name="onboarding_permissions_later">Estas opções podem ser alteradas mais tarde nas Definições.</string>
     <string name="onboarding_skip">Saltar</string>

@@ -14,7 +14,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Low-cost safety net. Nags are driven by one exact alarm for the next nag time, armed by
  * [AlarmPlanner]; there is no periodic wake-up alarm. An hourly WorkManager job (batched by
- * the system) re-plans in case an alarm was lost, e.g. after the app was force-stopped.
+ * the system) re-plans in case an alarm was lost, e.g. after the app crashed. A force-stop cancels
+ * the job too, so it helps from the next launch, not while the app stays stopped.
  */
 object NagTicker {
     private const val WORK_NAME = "alarms_nag_tick"
