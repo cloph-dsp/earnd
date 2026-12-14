@@ -28,7 +28,7 @@ object WidgetRefresher {
     private const val PERIODIC = "widgets_periodic"
     private const val MIDNIGHT = "widgets_midnight"
     private val relevant = setOf(
-        ChangeKind.TASKS, ChangeKind.SETTINGS, ChangeKind.CHECKINS, ChangeKind.HABITS,
+        ChangeKind.TASKS, ChangeKind.SETTINGS, ChangeKind.CHECKINS, ChangeKind.HABITS, ChangeKind.BALANCE,
     )
     private val started = AtomicBoolean(false)
 
@@ -36,6 +36,7 @@ object WidgetRefresher {
         TasksWidget().updateAll(context)
         HabitWidget().updateAll(context)
         HabitsWidget().updateAll(context)
+        BalanceWidget().updateAll(context)
     }
 
     /** Call once from Application.onCreate; later calls are ignored. */

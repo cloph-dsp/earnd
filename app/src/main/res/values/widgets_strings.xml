@@ -33,4 +33,10 @@
     <string name="widgets_preview_task_1">Passport</string>
     <string name="widgets_preview_task_2">Landlord</string>
     <string name="widgets_preview_task_3">Desk</string>
+    <string name="widgets_balance_name">Earnd balance</string>
+    <string name="widgets_balance_description">Your time balance at a glance. Tap to open Today.</string>
+    <string name="widgets_balance_minutes">%1$d min</string>
+    <string name="widgets_balance_reserve">%1$d min in reserve</string>
+    <string name="widgets_balance_expiring">%1$d min expires %2$s</string>
+    <string name="widgets_preview_balance">34 min · 12 min in reserve</string>
 </resources>
