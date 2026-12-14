@@ -386,6 +386,36 @@
   carries a skip button that features the following pending habit instead. Nothing is dismissed
   for the day; the skipped habit stays in the later list.
 
+### Cycle 36 fixes (2026-12-14)
+- **The reserve feeds on kind, not on a stamp.** Bonus mints (overflow, the all-done lump) are now
+  `EARN_BONUS` rows, and salvage asks the kind. Before, the tell was the expiry stamp — so at the
+  slider's own minimum (6h) every daytime base lot wore a premium stamp and the reserve silently
+  never filled, while an evening bonus kept a fifth it should not have. Both edges are gone, and
+  the test that pinned the broken outcome now pins the fix. Minutes beyond the purse cap stay in
+  the carry and fill the purse when room frees, instead of vanishing from the count.
+- **Backfilling yesterday no longer pays today.** A past-day check-in records the day and mints
+  nothing: no minutes into today's balance, no all-done lump for yesterday, nothing for tonight's
+  reserve to salvage. The day is honest; the minutes are today's.
+- **The reserve is locked until the day starts, gate or no gate.** Before cycle 36 the lock only
+  existed while the optional wake gate was on (off by default). Now saved minutes unlock when the
+  day begins — wake gate started, first earning today, or the configured day-start time — while
+  today's own earnings spend from the moment they land. The Home hero shows what can be spent now
+  (the purse itemized under it, never folded in), the lock screen no longer offers passes the
+  purse cannot pay for, and remote `status` reports the reserve openly.
+- **The card opens its own books.** Tapping the balance card shows where the minutes came from —
+  base earned today, bonuses today (labelled, never folded into spendable), the reserve lot by
+  lot with its headroom, debt, and what expires tonight — plus tonight's salvage preview computed
+  by the sweep's own inputs. The evening report now says how many minutes were kept.
+- **Quieter writes, a timer that re-arms.** The balance sweep writes its watermark only when
+  something actually expired, and the meter stops re-saving an unchanged snapshot every tick. A
+  pass whose idle timer fires while the phone is still in use re-arms instead of disarming, so the
+  refund lands in seconds rather than on the next 30-second tick.
+- **Shorter lines, honest stops.** The still-earnable line, the hard-mode sentence and the
+  debt/reserve lines fit their measured widths at 360dp/1.3 in PT; long row names end in an
+  ellipsis instead of clipping mid-glyph; each row is one TalkBack stop (name, meta, reward) and
+  checkboxes announce the action; Home's wordmark is a heading; the bottom tab "Definições"
+  finally fits its slot unclipped. "Saltar" keeps its short face and gains a long spoken name.
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
