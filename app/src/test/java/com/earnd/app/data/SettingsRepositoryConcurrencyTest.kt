@@ -25,8 +25,8 @@ import java.time.LocalDateTime
 
 /** Widens the read-transform-write window so an unlocked update would lose a concurrent key. */
 private class DelayingSettingDao(private val inner: FakeSettingDao) : SettingDao {
-    override fun observeAll(): Flow<List<SettingEntity>> = inner.observeAll()
-    override suspend fun all() = inner.all()
+    override fun observeByPrefix(prefix: String): Flow<List<SettingEntity>> = inner.observeByPrefix(prefix)
+    override suspend fun byPrefix(prefix: String) = inner.byPrefix(prefix)
     override suspend fun get(key: String) = inner.get(key)
     override suspend fun put(s: SettingEntity) { delay(5); inner.put(s) }
     override suspend fun insertIfAbsent(s: SettingEntity) = inner.insertIfAbsent(s)

@@ -106,13 +106,20 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             backend.sounds().map { Json.obj("key" to it.key, "title" to it.title, "uri" to it.uri, "type" to it.type) }))
         "audit.list" -> ok("entries" to backend.auditLog().takeLast(a.int("limit", 1..500) ?: 50).map(::RawJson))
         "habits.list" -> habitsList(a)
-        "habits.get" -> ok("habit" to habitJson(habitOr404(a.requireLong("id")), detailed = true))
+        "habits.get" -> {
+            val h = habitOr404(a.requireLong("id"))
+            ok("habit" to habitJson(h, detailed = true, s = backend.settings(),
+                done = backend.checkInsTodayAll(listOf(h.id))[h.id].orEmpty(),
+                weekDone = backend.weekCompleteDaysBeforeAll(listOf(h))[h.id] ?: 0))
+        }
         "habits.create" -> habitSave(a, null)
         "habits.update" -> habitSave(a, habitOr404(a.requireLong("id")))
         "habits.archive" -> {
             val h = habitOr404(a.requireLong("id"))
             // Removing a habit that is due today can complete the day: phone only.
-            if (!h.archived && unlockPathOn() && owedToday(h)) {
+            if (!h.archived && unlockPathOn(backend.settings()) && owedToday(h,
+                    backend.checkInsTodayAll(listOf(h.id))[h.id].orEmpty(),
+                    backend.weekCompleteDaysBeforeAll(listOf(h))[h.id] ?: 0)) {
                 throw WeakenForbidden("a habit that is due today can only be archived on the phone")
             }
             backend.archiveHabit(h.id)
@@ -195,25 +202,31 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
     private suspend fun habitsList(a: RemoteArgs): Map<String, Any?> {
         val today = backend.today()
         val list = backend.habits(includeArchived = a.bool("all") == true)
-        return ok("today" to today.toString(), "habits" to list.map { habitJson(it, detailed = false) })
+        val s = backend.settings()
+        val byHabit = backend.checkInsTodayAll(list.map { it.id })
+        val week = backend.weekCompleteDaysBeforeAll(list)
+        return ok("today" to today.toString(), "habits" to list.map {
+            habitJson(it, detailed = false, s = s, done = byHabit[it.id].orEmpty(), weekDone = week[it.id] ?: 0)
+        })
     }
 
-    private suspend fun habitJson(h: HabitEntity, detailed: Boolean): Map<String, Any?> {
-        val done = backend.checkInsToday(h.id)
+    private suspend fun habitJson(
+        h: HabitEntity, detailed: Boolean, s: Settings, done: List<CheckInEntity>, weekDone: Int,
+    ): Map<String, Any?> {
         // Completion in units - the rule the phone and `status` already use.
         val units = HabitProgress.doneUnits(h, done)
         val m = Json.obj(
             "id" to h.id,
             "name" to h.name,
             "archived" to h.archived,
-            "scheduledToday" to dueToday(h),
+            "scheduledToday" to dueToday(h, weekDone),
             "doneToday" to done.size,
             "timesPerDay" to h.timesPerDay,
             "complete" to (units >= HabitProgress.required(h)),
             // doneUnits saturates at `required`, so over-target is raw quantity, never `units > required`.
             "overTarget" to (if (HabitProgress.isQuantity(h)) HabitProgress.quantity(done) > h.targetQuantity!! else done.size > h.timesPerDay),
             "mode" to h.checkInMode,
-            "minutesPerCheckIn" to HabitProgress.rewardMinutes(h, backend.settings()),
+            "minutesPerCheckIn" to HabitProgress.rewardMinutes(h, s),
             "order" to h.sortOrder,
         )
         if (detailed) {
@@ -231,11 +244,11 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
                 "target" to h.targetQuantity,
                 "unit" to h.unit,
                 "streak" to backend.streak(h.id),
-                "rewardMinutes" to HabitProgress.rewardMinutes(h, backend.settings()),
+                "rewardMinutes" to HabitProgress.rewardMinutes(h, s),
                 "overTargetReward" to h.overTargetReward,
-                "photoRequired" to photoOn(h, backend.settings()),
+                "photoRequired" to photoOn(h, s),
                 "focusMin" to h.focusMinutes,
-                "focusOptions" to TimedHabit.options(h, backend.settings()).map { Json.obj("minutes" to it.minutes, "reward" to it.reward) },
+                "focusOptions" to TimedHabit.options(h, s).map { Json.obj("minutes" to it.minutes, "reward" to it.reward) },
                 "stopwatch" to if (!h.stopwatch) null else Json.obj(
                     "rate" to TimedHabit.rate(h), "minMinutes" to TimedHabit.minSession(h), "capMinutes" to h.stopwatchCapMin,
                 ),
@@ -328,7 +341,9 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             timedWeakening(existing, h, s)?.let { throw WeakenForbidden(it) }
             // What is still owed today cannot be reduced remotely: that would be a way to complete the day.
             val day = backend.today()
-            if (unlockPathOn() && owedToday(existing)) {
+            if (unlockPathOn(s) && owedToday(existing,
+                    backend.checkInsTodayAll(listOf(existing.id))[existing.id].orEmpty(),
+                    backend.weekCompleteDaysBeforeAll(listOf(existing))[existing.id] ?: 0)) {
                 if (h.timesPerDay < existing.timesPerDay) throw WeakenForbidden("times per day can only be raised remotely while the habit is due")
                 if (existing.scheduleKind == ScheduleKind.TIMES_PER_WEEK && h.timesPerWeek < existing.timesPerWeek) throw WeakenForbidden("times per week can only be raised remotely while the habit is due")
                 existing.targetQuantity?.let { old ->
@@ -371,28 +386,29 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
     }
 
     /** True when completing the day would open apps (hard mode, the all-done unlock or the all-done reward). */
-    private suspend fun unlockPathOn(): Boolean {
-        val s = backend.settings()
-        return s.hardMode || s.allDoneUnlock || s.rewardMode == RewardMode.ALL_DONE
-    }
+    private fun unlockPathOn(s: Settings): Boolean =
+        s.hardMode || s.allDoneUnlock || s.rewardMode == RewardMode.ALL_DONE
 
     /** Scheduled today and not complete yet, judged like the app does (units, so quantity habits count by amount). */
-    private suspend fun owedToday(h: HabitEntity): Boolean =
-        dueToday(h) && !HabitProgress.isComplete(h, backend.checkInsToday(h.id))
+    private fun owedToday(h: HabitEntity, done: List<CheckInEntity>, weekDone: Int): Boolean =
+        dueToday(h, weekDone) && !HabitProgress.isComplete(h, done)
 
     /** Due today the way the Today list sees it: an "N times a week" habit whose quota is already met is not. */
-    private suspend fun dueToday(h: HabitEntity): Boolean =
-        HabitSchedule.isDueOn(h, backend.today(), backend.weekCompleteDaysBefore(h))
+    private fun dueToday(h: HabitEntity, weekDone: Int): Boolean =
+        HabitSchedule.isDueOn(h, backend.today(), weekDone)
 
     /** Whether one more check-in of [h] (with [qty]) would make every habit scheduled today complete. */
-    private suspend fun wouldCompleteDay(h: HabitEntity, qty: Double?): Boolean {
+    private suspend fun wouldCompleteDay(h: HabitEntity, qty: Double?, s: Settings): Boolean {
         val today = backend.today()
-        val due = backend.habits(includeArchived = false).filter { dueToday(it) }
+        val all = backend.habits(includeArchived = false)
+        val week = backend.weekCompleteDaysBeforeAll(all)
+        val byHabit = backend.checkInsTodayAll(all.map { it.id })
+        val due = all.filter { dueToday(it, week[it.id] ?: 0) }
         if (due.none { it.id == h.id }) return false
         // Same rule as HabitService.allDone: bonus habits are not needed to close the day (except in the lump-sum mode).
-        val core = if (backend.settings().rewardMode == RewardMode.ALL_DONE) due else due.filter { !it.bonus || it.id == h.id }
+        val core = if (s.rewardMode == RewardMode.ALL_DONE) due else due.filter { !it.bonus || it.id == h.id }
         return core.all {
-            val list = backend.checkInsToday(it.id)
+            val list = byHabit[it.id].orEmpty()
             val withNew = if (it.id == h.id) {
                 list + CheckInEntity(habitId = h.id, epochDay = today.toEpochDay(), at = backend.now(), quantity = qty, minutesEarned = 0)
             } else list
@@ -412,7 +428,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
         val qty = a.double("qty", QTY_RANGE)
         if (h.targetQuantity != null && qty == null) return fail("amount_required", "This habit needs qty=")
         // The check-in that completes the day would unlock apps: that one is done on the phone.
-        if (unlockPathOn() && wouldCompleteDay(h, qty)) {
+        if (unlockPathOn(s) && wouldCompleteDay(h, qty, s)) {
             return fail("forbidden", "The check-in that completes the day can only be done on the phone")
         }
         val c = backend.checkIn(h.id, qty)

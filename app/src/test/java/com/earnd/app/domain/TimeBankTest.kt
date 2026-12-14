@@ -10,6 +10,10 @@ import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.SessionReason
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,6 +28,23 @@ class TimeBankTest {
     private val sessions = FakeSessionDao()
     private val settings = SettingsRepository(FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }, clock)
     private val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
+
+    // P-R4: in DAILY mode (not only ROLLING) the unified 30 s ticker re-reads the clock,
+    // so the balance rolls over midnight without any settings/ledger change.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun observedDailyBalanceRollsOverMidnight() = runTest {
+        bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        val seen = mutableListOf<Balance>()
+        val job = launch { bank.observeBalance().collect { seen += it } }
+        runCurrent()
+        assertEquals(12, seen.last().minutes)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 1)) // past the lot's midnight expiry
+        advanceTimeBy(31_000) // one 30 s tick under virtual time
+        runCurrent()
+        assertEquals(4, seen.last().minutes) // lot died; a third is kept as reserve
+        assertEquals(LocalDate.of(2026, 3, 5).toEpochDay(), seen.last().periodKey)
+        job.cancel()
+    }
 
     @Test fun earnAndReverse() = runTest {
         bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 7)

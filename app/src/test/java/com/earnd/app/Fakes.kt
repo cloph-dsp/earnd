@@ -31,8 +31,6 @@ fun utc(t: LocalDateTime): Long = t.toInstant(ZoneOffset.UTC).toEpochMilli()
 
 class FakeLedgerDao : LedgerDao {
     val rows = MutableStateFlow<List<LedgerEntryEntity>>(emptyList())
-    override fun observeSum(periodKey: Long): Flow<Int?> =
-        rows.map { l -> l.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes } }
     override suspend fun sum(periodKey: Long) = rows.value.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes }
     override suspend fun netEarnedSince(since: Long) = rows.value
         .filter { it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO) }
@@ -116,8 +114,10 @@ class FakeSessionDao : SessionDao {
 
 class FakeSettingDao : SettingDao {
     val rows = MutableStateFlow<Map<String, String>>(emptyMap())
-    override fun observeAll() = rows.map { m -> m.map { SettingEntity(it.key, it.value) } }
-    override suspend fun all() = rows.value.map { SettingEntity(it.key, it.value) }
+    override fun observeByPrefix(prefix: String) =
+        rows.map { m -> m.filterKeys { it.startsWith(prefix) }.map { SettingEntity(it.key, it.value) } }
+    override suspend fun byPrefix(prefix: String) =
+        rows.value.filterKeys { it.startsWith(prefix) }.map { SettingEntity(it.key, it.value) }
     override suspend fun get(key: String) = rows.value[key]
     override suspend fun put(s: SettingEntity) { rows.value = rows.value + (s.key to s.value) }
     override suspend fun insertIfAbsent(s: SettingEntity): Long {

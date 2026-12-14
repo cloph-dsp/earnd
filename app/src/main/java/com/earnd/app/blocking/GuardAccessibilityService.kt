@@ -44,6 +44,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -102,6 +104,7 @@ class GuardAccessibilityService : AccessibilityService() {
         val allowed get() = screenUsable && !inCall
     }
 
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     override fun onServiceConnected() {
         super.onServiceConnected()
         GuardWatch.setRunning(true)
@@ -130,14 +133,26 @@ class GuardAccessibilityService : AccessibilityService() {
         }
         scope.launch {
             ServiceLocator.changeBus.events.collect { kind ->
-                if (kind == ChangeKind.BLOCKLIST) ServiceLocator.essentialApps.refresh()
-                if (kind in RECHECK_ON) recheck(force = true)
-                if (kind == ChangeKind.BALANCE && armed) attempt {
-                    val now = System.currentTimeMillis()
-                    syncBalance(now)
-                    scheduleZero(now, elapsedNow())
-                }
+                // BALANCE and BLOCKLIST are debounced below (bursts of meter ticks / rule writes);
+                // the rest of RECHECK_ON stays immediate so a session/settings change re-locks now.
+                if (kind in RECHECK_ON && kind != ChangeKind.BLOCKLIST) recheck(force = true)
             }
+        }
+        scope.launch {
+            ServiceLocator.changeBus.events
+                .filter { it == ChangeKind.BALANCE || it == ChangeKind.BLOCKLIST }
+                .debounce(300)
+                .collect { kind ->
+                    if (kind == ChangeKind.BLOCKLIST) {
+                        ServiceLocator.essentialApps.refresh()
+                        recheck(force = true)
+                    }
+                    if (kind == ChangeKind.BALANCE && armed) attempt {
+                        val now = System.currentTimeMillis()
+                        syncBalance(now)
+                        scheduleZero(now, elapsedNow())
+                    }
+                }
         }
         // Sessions expire silently; tick so an expired session re-locks the current app.
         scope.launch {

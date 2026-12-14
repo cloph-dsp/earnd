@@ -85,18 +85,13 @@ class TimeBank(
         settings.periodChangeListener = { old, new -> onPeriodChanged(old, new) }
     }
 
+    // Unified 30 s ticker in every mode: balance() re-reads the clock each tick, so the
+    // period key and lot expiries roll over midnight instead of freezing on the day collected.
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeBalance(): Flow<Balance> =
-        combine(settings.settings, bus.events.map { }.onStart { emit(Unit) }) { s, _ -> s }
-            .flatMapLatest { s ->
-                if (s.resetPeriod == ResetPeriod.ROLLING) {
-                    flow { while (true) { emit(Unit); delay(TICK_MS) } }.map { balance(clock.now()) }
-                } else {
-                    val now = clock.now()
-                    val key = clampedKey(s, now)
-                    // Re-read through balance() so a debt carried over from rolling stays visible.
-                    ledger.observeSum(key).map { balance(now) }
-                }
+        combine(settings.settings, bus.events.map { }.onStart { emit(Unit) }) { _, _ -> }
+            .flatMapLatest {
+                flow { while (true) { emit(Unit); delay(TICK_MS) } }.map { balance(clock.now()) }
             }
 
     suspend fun balance(now: Long = clock.now()): Balance = tx.run {

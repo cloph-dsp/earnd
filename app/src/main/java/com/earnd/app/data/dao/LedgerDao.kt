@@ -9,9 +9,6 @@ data class TaskNet(val id: Long, val net: Int)
 @Dao
 interface LedgerDao {
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
-    fun observeSum(periodKey: Long): Flow<Int?>
-
-    @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE periodKey = :periodKey AND kind != 'RESERVE'")
     suspend fun sum(periodKey: Long): Int
 
     /** Minutes net of undo in a window (earns minus undos): what sizes the reserve. */

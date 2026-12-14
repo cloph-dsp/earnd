@@ -24,8 +24,14 @@ interface RemoteBackend {
     suspend fun habits(includeArchived: Boolean): List<HabitEntity>
     suspend fun habit(id: Long): HabitEntity?
     suspend fun checkInsToday(habitId: Long): List<CheckInEntity>
+    /** Today's check-ins for many habits in one grouped read; default loops the per-habit seam. */
+    suspend fun checkInsTodayAll(habitIds: List<Long>): Map<Long, List<CheckInEntity>> =
+        habitIds.associateWith { checkInsToday(it) }
     /** Complete days of [h]'s week before today; only an "N times a week" habit needs it. */
     suspend fun weekCompleteDaysBefore(h: HabitEntity): Int = 0
+    /** [weekCompleteDaysBefore] for many habits; default loops the per-habit seam. */
+    suspend fun weekCompleteDaysBeforeAll(hs: List<HabitEntity>): Map<Long, Int> =
+        hs.associate { it.id to weekCompleteDaysBefore(it) }
     suspend fun streak(habitId: Long): Int
     /** Saves [h]; with [expected] the write only lands if the stored row still equals it. -1 on conflict. */
     suspend fun saveHabit(h: HabitEntity, expected: HabitEntity? = null): Long

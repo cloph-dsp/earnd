@@ -51,7 +51,9 @@ class ServiceRemoteBackend(
         val s = settings.current()
         val bal = bank.balance(now)
         val session = bank.activeSession(now)
-        val habits = db.habitDao().active().filter { HabitSchedule.isDueOn(it, today, weekCompleteDaysBefore(it)) }
+        val active = db.habitDao().active()
+        val week = weekCompleteDaysBeforeAll(active)
+        val habits = active.filter { HabitSchedule.isDueOn(it, today, week[it.id] ?: 0) }
         val counts = db.checkInDao().forDay(today.toEpochDay()).groupBy { it.habitId }
         val buckets = db.taskDao().open().filter { it.parentId == null }
             .groupingBy { TaskService.bucketOf(it, today.toEpochDay()) }.eachCount()
@@ -85,14 +87,30 @@ class ServiceRemoteBackend(
     override suspend fun habit(id: Long) = db.habitDao().get(id)
 
     override suspend fun checkInsToday(habitId: Long): List<CheckInEntity> =
-        db.checkInDao().forDay(today().toEpochDay()).filter { it.habitId == habitId }
+        checkInsTodayAll(listOf(habitId))[habitId].orEmpty()
 
-    override suspend fun weekCompleteDaysBefore(h: HabitEntity): Int {
+    override suspend fun checkInsTodayAll(habitIds: List<Long>): Map<Long, List<CheckInEntity>> {
+        if (habitIds.isEmpty()) return emptyMap()
+        val grouped = db.checkInDao().forDay(today().toEpochDay()).groupBy { it.habitId }
+        return habitIds.associateWith { grouped[it].orEmpty() }
+    }
+
+    override suspend fun weekCompleteDaysBefore(h: HabitEntity): Int =
+        weekCompleteDaysBeforeAll(listOf(h))[h.id] ?: 0
+
+    override suspend fun weekCompleteDaysBeforeAll(hs: List<HabitEntity>): Map<Long, Int> {
         val today = today()
         val mon = HabitSchedule.weekStart(today)
-        if (h.scheduleKind != com.earnd.app.data.entity.ScheduleKind.TIMES_PER_WEEK || mon == today) return 0
-        return db.checkInDao().forHabitBetween(h.id, mon.toEpochDay(), today.toEpochDay() - 1)
-            .groupBy { it.epochDay }.count { (_, cs) -> HabitProgress.isComplete(h, cs) }
+        val flexible = hs.filter { it.scheduleKind == com.earnd.app.data.entity.ScheduleKind.TIMES_PER_WEEK }
+        if (flexible.isEmpty() || mon == today) return hs.associate { it.id to 0 }
+        val byHabit = db.checkInDao().between(mon.toEpochDay(), today.toEpochDay() - 1).groupBy { it.habitId }
+        val flexibleIds = flexible.mapTo(HashSet()) { it.id }
+        return hs.associate { h ->
+            val n = if (h.id in flexibleIds) {
+                byHabit[h.id].orEmpty().groupBy { it.epochDay }.count { (_, cs) -> HabitProgress.isComplete(h, cs) }
+            } else 0
+            h.id to n
+        }
     }
 
     override suspend fun streak(habitId: Long) = habitsSvc.streak(habitId, today())

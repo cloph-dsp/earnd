@@ -25,7 +25,7 @@ class SettingsRepository(
     private val bus: ChangeBus? = null,
     private val failureLog: (Throwable) -> Unit = { android.util.Log.e("Earnd", "Period-change listener failed; note dropped", it) },
 ) {
-    val settings: Flow<Settings> = dao.observeAll().map { rows -> decode(rows) }
+    val settings: Flow<Settings> = dao.observeByPrefix(PREFIX).map { rows -> decode(rows) }
 
     private val mutex = Mutex()
     private val drainMutex = Mutex()
@@ -77,11 +77,11 @@ class SettingsRepository(
 
     private suspend fun currentLocked(): Pair<Settings, List<Note>> {
         val (_, notes) = applyDueLocked(clock.now())
-        return decode(dao.all()) to notes
+        return decode(dao.byPrefix(PREFIX)) to notes
     }
 
     private suspend fun updateLocked(transform: (Settings) -> Settings): Pair<Unit, List<Note>> {
-        val old = decode(dao.all())
+        val old = decode(dao.byPrefix(PREFIX))
         val new = transform(old)
         write(PREFIX, new)
         // Statistical history for the Stats "Starting the day" line: WakeDay.start() is the only
@@ -120,10 +120,10 @@ class SettingsRepository(
         return appliesAt to dueNotes
     }
 
-    private suspend fun pendingChanges(): Map<String, String> = dao.all().filter { it.key.startsWith(PENDING) }
+    private suspend fun pendingChanges(): Map<String, String> = dao.byPrefix(PENDING)
         .associate { it.key.removePrefix(PENDING) to it.value }
 
-    private suspend fun clearPendingRows() = dao.all().filter { it.key.startsWith(PENDING) }.forEach { dao.delete(it.key) }
+    private suspend fun clearPendingRows() = dao.byPrefix(PENDING).forEach { dao.delete(it.key) }
 
     /** When a queued weakening will apply, or null if none is queued. */
     suspend fun pendingWeakeningAt(): Long? = locked { pendingAtLocked() to emptyList() }
@@ -152,7 +152,7 @@ class SettingsRepository(
     private suspend fun applyDueLocked(now: Long): Pair<Boolean, List<Note>> {
         val at = pendingAtLocked() ?: return false to emptyList()
         if (now < at) return false to emptyList()
-        val old = decode(dao.all())
+        val old = decode(dao.byPrefix(PREFIX))
         val new = SettingsCodec.decode(SettingsCodec.encode(old) + pendingChanges())
         write(PREFIX, new)
         cancelLocked()
@@ -168,8 +168,7 @@ class SettingsRepository(
     suspend fun rawDelete(key: String) = dao.delete(RAW + key)
 
     /** `raw.[prefix]<epochDay>` rows as epochDay -> Long; a key or value that does not parse is skipped. */
-    suspend fun rawDays(prefix: String): Map<Long, Long> = dao.all()
-        .filter { it.key.startsWith(RAW + prefix) }
+    suspend fun rawDays(prefix: String): Map<Long, Long> = dao.byPrefix(RAW + prefix)
         .mapNotNull { row ->
             val day = row.key.removePrefix(RAW + prefix).toLongOrNull() ?: return@mapNotNull null
             val value = row.value.toLongOrNull() ?: return@mapNotNull null
@@ -182,7 +181,7 @@ class SettingsRepository(
 
     private suspend fun pruneRawLocked(prefix: String, keepDays: Long, today: LocalDate) {
         val cutoff = today.minusDays(keepDays).toEpochDay()
-        dao.all().filter { it.key.startsWith(RAW + prefix) }.forEach { row ->
+        dao.byPrefix(RAW + prefix).forEach { row ->
             val day = row.key.removePrefix(RAW + prefix).toLongOrNull() ?: return@forEach
             if (day < cutoff) dao.delete(row.key)
         }

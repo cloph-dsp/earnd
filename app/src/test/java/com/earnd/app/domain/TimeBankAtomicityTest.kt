@@ -31,7 +31,6 @@ class TimeBankAtomicityTest {
     private class SlowLedger : LedgerDao {
         val inner = FakeLedgerDao()
         private val lock = Any()
-        override fun observeSum(periodKey: Long) = inner.observeSum(periodKey)
         override suspend fun sum(periodKey: Long): Int {
             yield()
             val v = synchronized(lock) {

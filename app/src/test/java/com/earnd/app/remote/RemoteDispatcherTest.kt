@@ -49,6 +49,10 @@ class RemoteDispatcherTest {
         var alarmReads = 0
         var alarmWrites = 0
         var afterHabitsList: (() -> Unit)? = null
+        var settingsReads = 0
+        var checkInsTodayReads = 0
+        var checkInsTodayAllCalls = 0
+        var weekCompleteAllCalls = 0
 
         override fun now() = nowMs
         override fun today() = day
@@ -61,7 +65,17 @@ class RemoteDispatcherTest {
             return list
         }
         override suspend fun habit(id: Long) = habits[id]
-        override suspend fun checkInsToday(habitId: Long) = checkIns.filter { it.habitId == habitId }
+        override suspend fun checkInsToday(habitId: Long): List<CheckInEntity> {
+            checkInsTodayReads++; return checkIns.filter { it.habitId == habitId }
+        }
+        override suspend fun checkInsTodayAll(habitIds: List<Long>): Map<Long, List<CheckInEntity>> {
+            checkInsTodayAllCalls++
+            return habitIds.associateWith { id -> checkIns.filter { it.habitId == id } }
+        }
+        override suspend fun weekCompleteDaysBeforeAll(hs: List<HabitEntity>): Map<Long, Int> {
+            weekCompleteAllCalls++
+            return hs.associate { it.id to (weekComplete[it.id] ?: 0) }
+        }
         override suspend fun streak(habitId: Long) = 3
         override suspend fun saveHabit(h: HabitEntity, expected: HabitEntity?): Long {
             habitSaves++
@@ -103,7 +117,7 @@ class RemoteDispatcherTest {
         override suspend fun saveAlarmConfig(cfg: AlarmConfigEntity) { alarmWrites++; alarms[cfg.ownerKind to cfg.ownerId] = cfg }
         val soundList = listOf(com.earnd.app.alarms.SoundOption("custom:gong.mp3", "gong.mp3", "file:///m/gong.mp3", "custom"))
         override suspend fun sounds() = soundList
-        override suspend fun settings() = settings
+        override suspend fun settings(): Settings { settingsReads++; return settings }
         override suspend fun saveSettings(expected: Settings, new: Settings): Boolean {
             if (settings != expected) return false
             settings = new; return true
@@ -689,6 +703,43 @@ class RemoteDispatcherTest {
         val status = d.handle("status", emptyMap())
         assertTrue(status, status.contains("\"pendingWeakeningAt\":123456"))
         assertTrue(status, status.contains("\"pendingKeys\":[\"hardMode\",\"unlockCapMin\"]"))
+    }
+
+    // P-R3: one settings read and one grouped read per seam per command, JSON unchanged.
+    @Test fun groupedSeamsReadSettingsOncePerCommand() = runTest {
+        val a = b.saveHabit(HabitEntity(name = "a", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        val c = b.saveHabit(HabitEntity(name = "c", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        b.saveHabit(HabitEntity(name = "e", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0))
+        fun reset() { b.settingsReads = 0; b.checkInsTodayReads = 0; b.checkInsTodayAllCalls = 0; b.weekCompleteAllCalls = 0 }
+
+        reset()
+        val list = d.handle("habits.list", emptyMap())
+        assertTrue(list, list.contains("\"name\":\"a\""))
+        assertEquals("settings reads for habits.list", 1, b.settingsReads)
+        assertEquals(1, b.checkInsTodayAllCalls)
+        assertEquals(1, b.weekCompleteAllCalls)
+        assertEquals(0, b.checkInsTodayReads)
+
+        reset()
+        val got = d.handle("habits.get", mapOf("id" to "$a"))
+        assertTrue(got, got.contains("\"streak\":3"))
+        assertEquals("settings reads for habits.get", 1, b.settingsReads)
+        assertEquals(1, b.checkInsTodayAllCalls)
+        assertEquals(0, b.checkInsTodayReads)
+
+        reset()
+        assertTrue(d.handle("habits.update", mapOf("id" to "$a", "name" to "renamed")).startsWith("{\"ok\":true"))
+        assertEquals("settings reads for habits.update", 1, b.settingsReads)
+
+        // The check-in guard (unlockPath + wouldCompleteDay) must not re-read settings per habit.
+        b.settings = Settings(allDoneUnlock = true)
+        reset()
+        val out = d.handle("habits.checkin", mapOf("id" to "$c"))
+        assertTrue(out, out.startsWith("{\"ok\":true"))
+        assertEquals("settings reads for habits.checkin", 1, b.settingsReads)
+        assertEquals(1, b.checkInsTodayAllCalls)
+        assertEquals(1, b.weekCompleteAllCalls)
+        assertEquals(0, b.checkInsTodayReads)
     }
 
     private suspend fun habitWithAlarm(nag: NagMode = NagMode.PROGRESSIVE, atDue: Boolean = true,

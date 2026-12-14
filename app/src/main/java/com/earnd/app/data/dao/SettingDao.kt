@@ -6,11 +6,12 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SettingDao {
-    @Query("SELECT * FROM setting")
-    fun observeAll(): Flow<List<SettingEntity>>
+    // substr equality, not LIKE: a prefix is literal text, so % and _ in it must not act as wildcards.
+    @Query("SELECT * FROM setting WHERE substr(`key`, 1, length(:prefix)) = :prefix")
+    fun observeByPrefix(prefix: String): Flow<List<SettingEntity>>
 
-    @Query("SELECT * FROM setting")
-    suspend fun all(): List<SettingEntity>
+    @Query("SELECT * FROM setting WHERE substr(`key`, 1, length(:prefix)) = :prefix")
+    suspend fun byPrefix(prefix: String): List<SettingEntity>
 
     @Query("SELECT value FROM setting WHERE `key` = :key")
     suspend fun get(key: String): String?

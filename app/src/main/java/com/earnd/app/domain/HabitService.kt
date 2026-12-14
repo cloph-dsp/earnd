@@ -345,6 +345,33 @@ open class HabitService(
         return HabitSchedule.streak(h, today, counts, skip = { s.onVacation(it.toEpochDay()) })
     }
 
+    /**
+     * (strict, active) streaks for many habits from one 366-day read and one settings read.
+     * Strict counts done-units per day; active counts check-in presence per day. A habit whose
+     * computation throws keeps (0, 0) instead of failing the whole batch (the list UI's old
+     * per-row runCatching, moved inside).
+     */
+    suspend fun streaks(hs: List<HabitEntity>, today: LocalDate): Map<Long, Pair<Int, Int>> {
+        if (hs.isEmpty()) return emptyMap()
+        val s = settingsNow()
+        val from = today.minusDays(366).toEpochDay()
+        val byHabit = checkIns.between(from, today.toEpochDay()).groupBy { it.habitId }
+        return hs.associate { h ->
+            val pair = try {
+                val days = byHabit[h.id].orEmpty().groupBy { it.epochDay }
+                val units = days.mapValues { (_, cs) -> HabitProgress.doneUnits(h, cs) }
+                val presence = days.mapValues { it.value.size }
+                HabitSchedule.streak(h, today, units, skip = { s.onVacation(it.toEpochDay()) }) to
+                    HabitSchedule.activeStreak(h, today, presence, skip = { s.onVacation(it.toEpochDay()) })
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                0 to 0
+            }
+            h.id to pair
+        }
+    }
+
     /** Consecutive scheduled days with any check-in, even short of the daily target; vacation days are skipped. */
     suspend fun activeStreak(habitId: Long, today: LocalDate): Int {
         val h = habits.get(habitId) ?: return 0

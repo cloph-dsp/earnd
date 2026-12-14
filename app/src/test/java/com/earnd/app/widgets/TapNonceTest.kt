@@ -18,8 +18,8 @@ import java.time.LocalDateTime
 
 /** Snapshots rows on entry then delays, so two concurrent claims both read the pre-write state. */
 private class SnapshotDelayingSettingDao(private val inner: FakeSettingDao) : SettingDao {
-    override fun observeAll(): Flow<List<SettingEntity>> = inner.observeAll()
-    override suspend fun all(): List<SettingEntity> { val snap = inner.all(); delay(5); return snap }
+    override fun observeByPrefix(prefix: String): Flow<List<SettingEntity>> = inner.observeByPrefix(prefix)
+    override suspend fun byPrefix(prefix: String): List<SettingEntity> { val snap = inner.byPrefix(prefix); delay(5); return snap }
     override suspend fun get(key: String) = inner.get(key)
     override suspend fun put(s: SettingEntity) = inner.put(s)
     override suspend fun insertIfAbsent(s: SettingEntity) = inner.insertIfAbsent(s)
