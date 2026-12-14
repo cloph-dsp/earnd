@@ -1,5 +1,6 @@
 package com.earnd.app.ui.home
 
+import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.UnlockCap
 import com.earnd.app.domain.DateTimeFormats
 import androidx.compose.foundation.layout.Arrangement
@@ -105,11 +106,11 @@ fun reserveLotLines(lots: List<LedgerEntryEntity>, now: Long): List<ReserveLotLi
 
 /**
  * Minutes the purse can still take today: the same cap the sweep uses
- * (min of reserveMax and a third of the week's earnings) minus what it holds.
+ * (min of reserveMax and a fifth of the week's earnings, [TimeBank.BAG_DIVISOR]) minus what it holds.
  * Null until the week is read.
  */
 fun headroomNow(reserveMaxMin: Int, earned7: Int?, reserveMin: Int): Int? =
-    earned7?.let { (minOf(reserveMaxMin, (it / 3).coerceAtLeast(0)) - reserveMin).coerceAtLeast(0) }
+    earned7?.let { (minOf(reserveMaxMin, (it / TimeBank.BAG_DIVISOR).coerceAtLeast(0)) - reserveMin).coerceAtLeast(0) }
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. Every reset mode has a purse now. */
 fun reserveZeroVisible(reserveMin: Int, earned7: Int): Boolean =

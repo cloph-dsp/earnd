@@ -367,6 +367,10 @@
   next: a tight database-write loop that pinned the CPU and left the UI unresponsive (the wake
   "Start" button included). The observation now reacts to change-bus events only, with the
   existing 30 s tick re-reading settings.
+- **The reserve is harder to earn and waits for the day (v88):** one minute in five of what would
+  expire is kept now (was one in three, and the purse cap is a fifth of the week's earnings to
+  match), and reserve minutes stay locked while the wake gate is pending — shown in the balance,
+  spendable only once the day has been started, like credit. Today's own earnings still spend.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

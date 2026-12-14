@@ -89,13 +89,13 @@ class TimeBankAtomicityTest {
         clock.set(LocalDateTime.of(2026, 3, 4, 10, 0))
         bank.resetIfPeriodRolled()
         bank.earn(12, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
-        assertEquals(14, bank.balance().minutes) // the 12 plus the third the Monday lot left behind
+        assertEquals(13, bank.balance().minutes) // the 12 plus the fifth the Monday lot left behind (7/5 = 1)
         settings.update { it.copy(resetPeriod = ResetPeriod.WEEKLY) }
-        assertEquals(14, bank.balance().minutes)
+        assertEquals(13, bank.balance().minutes)
         assertEquals(utc(LocalDateTime.of(2026, 3, 9, 0, 0)), bank.balance().resetsAt)
         settings.update { it.copy(resetPeriod = ResetPeriod.DAILY) }
-        assertEquals(14, bank.balance().minutes)
+        assertEquals(13, bank.balance().minutes)
         bank.resetIfPeriodRolled()
-        assertEquals(14, bank.balance().minutes)
+        assertEquals(13, bank.balance().minutes)
     }
 }

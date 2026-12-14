@@ -63,8 +63,8 @@ data class Settings(
      */
     val borrowCapMin: Int = 0,
     /**
-     * Every mode: minutes that would expire are kept instead (1 in 3), up to this many, never more
-     * than a third of the last week's earnings. A saved lot lives 7 days from the moment it was
+     * Every mode: minutes that would expire are kept instead (1 in 5), up to this many, never more
+     * than a fifth of the last week's earnings. A saved lot lives 7 days from the moment it was
      * saved, and those minutes are spent after every other minute in the bank.
      */
     val reserveMax: Int = 20,

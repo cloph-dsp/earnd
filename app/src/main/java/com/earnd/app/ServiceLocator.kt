@@ -49,7 +49,7 @@ object ServiceLocator {
         BlockPolicy(db.appRuleDao(), db.sessionDao(), habitService, settings, essentialApps, clock,
             focusActive = { now -> com.earnd.app.focus.FocusMath.isRunning(db.focusDao().get(), now) },
             ownPackage = appContext.packageName,
-            balance = { now -> timeBank.balance(now).minutes })
+            balance = { now -> timeBank.spendableMinutes(now) })
     }
     /** Charges metered leisure apps for foreground time (see [MeterEngine]). */
     val meterEngine: MeterEngine by lazy {

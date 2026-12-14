@@ -56,22 +56,24 @@ app enforces today; every one names the code that holds it, so a change can be c
 - The reserve exists for the uneven shape of a real week: a free afternoon that wants an hour of
   scrolling, when no honest amount of habits can price that hour in one day. A day that earns more
   than it spends does not lose the surplus to nothing.
-- Every earned lot dies at the midnight after it was earned, in every reset mode. One in three of the
+- Every earned lot dies at the midnight after it was earned, in every reset mode. One in five of the
   minutes that would expire that way is kept in a `LedgerKind.RESERVE` lot (`TimeBank.sweepExpired`).
   The rest is really gone, and the ledger keeps the record.
 - Only *base* minutes feed it. A comeback, overflow past the target, and the all-done lump are bonus
   on top of the day and never salvage (`TimeBank.isSalvageable`); premium mints also die six hours
   after they are earned, or at midnight, whichever comes first. Two edges are accepted and pinned:
   a premium earned in the evening lands on midnight and is indistinguishable from base, so it keeps
-  its third; a base lot earned in full daylight under a six-hour window looks premium and does not.
-- It is capped twice: by `reserveMax` (20 by default) and by a third of the last seven days of *net*
+  its fifth; a base lot earned in full daylight under a six-hour window looks premium and does not.
+- It is capped twice: by `reserveMax` (20 by default) and by a fifth of the last seven days of *net*
   earnings, so a dead week pays no purse and a week that was undone pays less
   (`TimeBank.bagCapacity`). It is a return on a good week, not a morning gift.
 - A kept lot lives seven days from the moment it is kept, then it expires like anything else
   (`RESERVE_LIFE`). Nothing is held long enough to become a standing balance, but a few good days in
   a row can add up to one deliberately relaxed day.
 - It is spent **last**, after every other lot (`TimeBank.lots`), and the lock screen says how many
-  reserve minutes a pass will use (`blocking_using_reserve`).
+  reserve minutes a pass will use (`blocking_using_reserve`). While the wake gate is pending it is
+  locked entirely, like credit (`TimeBank.spendableMinutes`): saved minutes are never spendable
+  before the day has been started, though today's own earnings are.
 - Every mode has it: the sweep is not rolling-only, because a base lot dies at midnight whichever
   mode the bank resets on.
 - Why this shape and not a decay curve: scarcity taxes working memory and self-control (Mani,

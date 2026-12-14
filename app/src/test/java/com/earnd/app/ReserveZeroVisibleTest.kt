@@ -52,7 +52,7 @@ class ReserveZeroVisibleTest {
     }
 
     @Test fun headroomIsTheSweepCapMinusHeld() {
-        assertEquals(6, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 4))
+        assertEquals(2, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 4)) // a fifth of 30 is 6; 6 - 4 held
         assertEquals(0, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 12))
         assertEquals(0, headroomNow(reserveMaxMin = 0, earned7 = 300, reserveMin = 0))
         assertNull(headroomNow(reserveMaxMin = 20, earned7 = null, reserveMin = 4))

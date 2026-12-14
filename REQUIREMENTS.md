@@ -81,14 +81,14 @@ tier.
   repays when it ends. Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure
   counts the live debt).
   Reserve (rolling, `reserveMax`, default 15, `0` = off): when a lot expires with part of it unspent,
-  one minute in three is kept in a `RESERVE` lot that never expires, the rest is really gone. The purse
-  never holds more than `reserveMax`, nor more than a third of the last seven days of net earnings (an undo
+  one minute in five is kept in a `RESERVE` lot that never expires, the rest is really gone. The purse
+  never holds more than `reserveMax`, nor more than a fifth of the last seven days of net earnings (an undo
   lowers the budget, not only the balance), and it is spent after every other lot. Each day it loses
   `ceil(bag / daysLeftInWeek)` counted to the last day of the user's own week (`weekStartsOn`), so the week's
   last night empties it. The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`);
   the Today card shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
   Credit and lending wait for the day: with the wake gate on and the day not started, the credit portion of `open()` is refused
-  (`wake_gate_pending` when nothing is banked) and the balance reports no credit line. Banked minutes still spend normally.
+  (`wake_gate_pending` when nothing is banked) and the balance reports no credit line. Banked base minutes still spend normally; reserve minutes are locked until the day starts (`TimeBank.spendableMinutes`).
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit
   actually reaches +50 %). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
