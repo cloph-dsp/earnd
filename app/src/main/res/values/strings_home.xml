@@ -55,7 +55,7 @@
     <string name="home_nothing_scheduled_focus">Nothing scheduled today. Leisure apps stay locked while a focus session runs.</string>
     <string name="home_no_apps">No leisure apps chosen yet — tap to choose.</string>
     <string name="home_next">Next</string>
-    <string name="home_next_skip">Skip to another habit</string>
+    <string name="home_next_skip">Skip</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Photo</string>
     <string name="home_action_add">Add</string>
