@@ -24,6 +24,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -62,8 +64,12 @@ fun BankDetailScreen(onBack: () -> Unit) {
         val end = sl.clock.startOfDay(sl.clock.localDate(now).plusDays(1))
         val rows = sl.db.ledgerDao().observeSince(start).first().filter { it.at in start until end }
         value = BankDetailData(
-            base = rows.filter { it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK }
-                .sumOf { it.minutes },
+            // UNDO rows carry -net of their source: a source's base and premium minutes come back as
+            // one negative row, so it lands on the earned line. Earned plus bonuses then equals the
+            // ledger's netEarnedSince (the sum HabitService and the reserve themselves use).
+            base = rows.filter {
+                it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.UNDO
+            }.sumOf { it.minutes },
             bonus = rows.filter { it.kind == LedgerKind.EARN_BONUS || it.kind == LedgerKind.COMEBACK }
                 .sumOf { it.minutes },
             lots = reserveLotLines(sl.db.ledgerDao().reserveLots(now), now),
@@ -72,7 +78,7 @@ fun BankDetailScreen(onBack: () -> Unit) {
         )
     }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(stringResource(R.string.home_bank_detail_title)) }, navigationIcon = {
+        TopAppBar(title = { Text(stringResource(R.string.home_bank_detail_title), Modifier.semantics { heading() }) }, navigationIcon = {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.common_back)) }
         })
     }) { pad ->
@@ -86,6 +92,11 @@ fun BankDetailScreen(onBack: () -> Unit) {
                 Num("—")
             } else {
                 Num(stringResource(R.string.home_bank_detail_spendable, b.spendable), color = Earnd.palette.text)
+                // A locked purse spends less than it holds: name the part that waits for the day.
+                if (b.minutes > b.spendable) Text(
+                    stringResource(R.string.home_bank_detail_reserve_lock, b.minutes - b.spendable),
+                    style = MaterialTheme.typography.bodySmall, color = Earnd.palette.secondary,
+                )
                 Num(stringResource(R.string.home_bank_detail_earned, detail?.base ?: 0))
                 Num(stringResource(R.string.home_bank_detail_bonus, detail?.bonus ?: 0))
                 Text(
@@ -107,6 +118,7 @@ fun BankDetailScreen(onBack: () -> Unit) {
                     stringResource(R.string.home_bank_detail_reserve),
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp),
                     color = Earnd.palette.secondary,
+                    modifier = Modifier.semantics { heading() },
                 )
                 val lots = detail?.lots.orEmpty()
                 if (detail != null && lots.isEmpty()) Num(stringResource(R.string.home_bank_reserve_zero))

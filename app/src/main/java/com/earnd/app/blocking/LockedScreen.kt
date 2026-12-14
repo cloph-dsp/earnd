@@ -110,6 +110,11 @@ fun LockedScreen(
     // The primary action stays earning while the balance itself can pay; credit offers the way out below it.
     val enough = !degraded && !ui.hardMode && ui.spendableMinutes >= need
     val shortfall = (need - ui.spendableMinutes).coerceAtLeast(0)
+    // Minutes the purse holds but cannot spend yet: a reserve locked until the day begins. Reported
+    // wherever the spendable figure would otherwise read as the whole bank.
+    val lockedMin = (ui.balanceMinutes - ui.spendableMinutes).coerceAtLeast(0)
+    // Locked money that would already cover the smallest pass: the shortfall is a lock, not a lack.
+    val lockedCovered = lockedMin > 0 && ui.balanceMinutes >= need
     // The one earn row (absent at bedtime): most-ignored pending habit first, else the first earnable item — regardless of enough/confirm.
     val habitsPending = ui.items.filterIsInstance<EarnItem.Habit>().sortedByDescending { it.day.comebackMissed }
     val earn: EarnItem? = if (bedtime) null else habitsPending.firstOrNull() ?: ui.items.firstOrNull()
@@ -129,7 +134,8 @@ fun LockedScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (confirm) GateHeader(target, gate!!, shownBalance, if (ui.hardMode) 0 else ui.creditMinutes)
-            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode, ui.allDoneUnlock, debtMinutes = ui.debtMinutes)
+            else Header(cause, target, until, shownBalance, need, enough, if (ui.hardMode) 0 else ui.creditMinutes, ui.wakePending, ui.hardMode, ui.allDoneUnlock, debtMinutes = ui.debtMinutes,
+                lockedMin = lockedMin)
             if (message != null) {
                 Text(refuseText(message), color = Earnd.palette.red,
                     style = MaterialTheme.typography.bodyMedium,
@@ -196,15 +202,24 @@ fun LockedScreen(
                     }
                     // Insufficient with an earnable item: the earn row above is the only large action,
                     // so one line says what it buys (hard mode opens by finishing habits, not minutes).
-                    else -> if (earn != null && !ui.hardMode) Text(
-                        when {
-                            earn.minutes == 0 -> stringResource(R.string.blocking_earn_hint_done)
-                            earn.minutes < shortfall -> stringResource(R.string.blocking_earn_hint_partial, earn.minutes, shortfall)
-                            else -> stringResource(R.string.blocking_earn_hint, shortfall)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    // With a locked purse that already covers the pass, earning is not the missing
+                    // piece: the lock line says what is (the day's start), not a false shortfall.
+                    else -> when {
+                        lockedCovered -> Text(
+                            stringResource(R.string.home_bank_reserve_lock, lockedMin),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        earn != null && !ui.hardMode -> Text(
+                            when {
+                                earn.minutes == 0 -> stringResource(R.string.blocking_earn_hint_done)
+                                earn.minutes < shortfall -> stringResource(R.string.blocking_earn_hint_partial, earn.minutes, shortfall)
+                                else -> stringResource(R.string.blocking_earn_hint, shortfall)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 if (!degraded && !ui.hardMode && (enough || confirm || borrowOnly)) {
                     // Outside confirm the pass button covers the smallest pass; longer ones stay quiet.
@@ -241,7 +256,7 @@ private fun habitDetail(item: EarnItem.Habit): String =
     item.day.habit.reminderMessage?.takeIf { it.isNotBlank() } ?: progress(item)
 
 @Composable
-private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false, allDoneUnlock: Boolean = false, debtMinutes: Int = 0) {
+private fun Header(cause: BlockCause, target: String, until: String?, balance: Int, need: Int, enough: Boolean, credit: Int, wakePending: Boolean = false, hardMode: Boolean = false, allDoneUnlock: Boolean = false, debtMinutes: Int = 0, lockedMin: Int = 0) {
     val p = Earnd.palette
     val degraded = cause == BlockCause.METER_DEGRADED
     Column(Modifier.fillMaxWidth().padding(top = 24.dp).semantics(mergeDescendants = true) {}, horizontalAlignment = Alignment.Start) {
@@ -253,10 +268,9 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                 tint = p.onRed, modifier = Modifier.size(14.dp))
             Spacer(Modifier.padding(3.dp))
             Text(
-                when (cause) {
-                    BlockCause.BEDTIME -> stringResource(R.string.blocking_title_bedtime, target)
-                    else -> stringResource(R.string.blocking_title, target)
-                },
+                // Bedtime is carried by the headline and the "opens again at" line below: the chip
+                // only names what is blocked, so it fits one line (was 345dp against a 270dp chip).
+                stringResource(R.string.blocking_title, target),
                 style = MaterialTheme.typography.labelLarge, color = p.onRed,
             )
         }
@@ -288,6 +302,12 @@ private fun Header(cause: BlockCause, target: String, until: String?, balance: I
                     style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 if (credit > 0) Num(stringResource(R.string.blocking_credit_left, credit), color = p.secondary)
             }
+            // A locked purse holds more than it can spend: say where the rest is, or the shortfall
+            // above reads as if the minutes were gone.
+            if (lockedMin > 0 && !hardMode && !degraded) Text(
+                stringResource(R.string.home_bank_reserve_lock, lockedMin),
+                style = MaterialTheme.typography.bodySmall, color = p.secondary,
+            )
             if (debtMinutes > 0 && !degraded) {
                 Num(stringResource(R.string.home_bank_debt, debtMinutes), color = p.secondary)
             }
@@ -393,6 +413,8 @@ private fun refuseText(reason: String): String = when (reason) {
     RefuseReason.GRACE_USED -> stringResource(R.string.blocking_grace_used)
     RefuseReason.NOT_BEDTIME -> stringResource(R.string.blocking_not_bedtime)
     RefuseReason.WINDOW_CLOSED -> stringResource(R.string.home_refuse_window_closed)
+    // Lane A adds the reason; until its constant lands this branch is the only reference to it.
+    RefuseReason.RESERVE_LOCKED -> stringResource(R.string.blocking_reserve_locked)
     else -> stringResource(R.string.blocking_try_again)
 }
 

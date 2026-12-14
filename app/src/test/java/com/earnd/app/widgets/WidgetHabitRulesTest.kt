@@ -183,4 +183,13 @@ class WidgetHabitRulesTest {
     fun stripNameCharsKeepsAFloorOfFour() {
         assertEquals(4, WidgetHabit.stripNameChars(40f, 4, compact = true))
     }
+
+    @Test
+    fun stripNameCharsRawReportsUnderFourSoACompactCellDropsTheName() {
+        // 4x1 strip at fs1.3: ~3 name characters left after the count, which is not a name but a
+        // glyph; the cell hides the name rather than rendering "1/3 B…".
+        assertTrue(WidgetHabit.stripNameCharsRaw(304f, 4, compact = true, fontScale = 1.3f) < 4)
+        // The same strip at fs1 still has room, so the name is drawn.
+        assertTrue(WidgetHabit.stripNameCharsRaw(304f, 4, compact = true) >= 4)
+    }
 }

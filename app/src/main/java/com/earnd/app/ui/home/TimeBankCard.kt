@@ -20,6 +20,9 @@ import com.earnd.app.ui.theme.ChamferPanel
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.NumberStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material3.Icon
 import com.earnd.app.ui.theme.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +44,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.DrainRuler
 import com.earnd.app.ui.theme.DrainScale
@@ -183,7 +187,11 @@ fun TimeBankCard(
                 ) {
                     // The unlock cap limits one session, not the bank, so it is not a scale for the balance.
                     val scale = maxOf(DRAIN_REFERENCE_MIN, (state.spendableMin + 29) / 30 * 30)
-                    Text(stringResource(R.string.home_bank_locked_balance), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.home_bank_locked_balance), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary)
+                        // The hero is the way into the provenance page: a chevron is the only visible mark it has.
+                        Icon(Icons.Outlined.ChevronRight, null, tint = p.secondary, modifier = Modifier.size(16.dp))
+                    }
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(if (state.loading) "—" else "${state.spendableMin}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
                         Text(" min", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = p.secondary)
@@ -191,6 +199,11 @@ fun TimeBankCard(
                     DrainRuler(state.spendableMin, scale)
                     DrainScale(scale)
                 }
+                // A locked purse spends less than it holds: say why, here and on the detail page.
+                if (state.balance > state.spendableMin) Text(
+                    stringResource(R.string.home_bank_reserve_lock, state.balance - state.spendableMin),
+                    style = MaterialTheme.typography.bodySmall, color = p.secondary,
+                )
                 if (state.nextExpiryAt != null && state.minutesExpiringNext > 0) {
                     Num(
                         stringResource(

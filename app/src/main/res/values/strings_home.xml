@@ -35,9 +35,10 @@
     <string name="home_bank_pick_all">All</string>
     <string name="home_bank_pick_max">Max %1$d</string>
     <string name="home_bank_credit_open">Open %1$d min (borrow %2$d min)</string>
-    <string name="home_bank_credit_hint">%1$d min of credit left; the bank pays first and your next minutes repay the rest.</string>
+    <string name="home_bank_credit_hint">%1$d min of credit left; the bank pays first.</string>
     <string name="home_bank_short_hint">A pass needs 5 min; check in a habit to get there.</string>
     <string name="home_bank_unlock_until">Unlock %1$s · until %2$s</string>
+    <string name="home_bank_reserve_lock">%1$d min in reserve — unlocks when the day starts</string>
 
     <!-- Today screen -->
     <string name="home_add_habit">Add habit</string>
@@ -114,20 +115,21 @@
     <string name="home_check_in_failed">Couldn\'t save the check-in. Try again.</string>
     <string name="home_wake_pending">The day has not started</string>
     <string name="home_wake_start">Start</string>
-    <string name="home_backfill_banner">Yesterday — check-ins apply to yesterday.</string>
+    <string name="home_backfill_banner">Yesterday — check-ins apply to yesterday; records only, no minutes.</string>
     <string name="home_backfill_empty">Nothing was logged yesterday.</string>
     <string name="home_still_earnable">Earnable today: +%1$d min</string>
-    <string name="home_bank_detail_title">Where the minutes came from</string>
+    <string name="home_bank_detail_title">Your minutes</string>
     <string name="home_bank_detail_open">Where these minutes came from</string>
     <string name="home_bank_detail_spendable">Spendable now: %1$d min</string>
+    <string name="home_bank_detail_reserve_lock">%1$d min reserved · opens with the day</string>
     <string name="home_bank_detail_earned">Earned today: %1$d min</string>
     <string name="home_bank_detail_bonus">Bonuses today: %1$d min</string>
     <string name="home_bank_detail_bonus_note">Bonuses never feed the reserve.</string>
     <string name="home_bank_detail_reserve">IN RESERVE</string>
     <string name="home_bank_detail_salvage">Tonight, estimate: +%1$d min kept (room %2$d/%3$d)</string>
     <plurals name="home_bank_reserve_lot_days">
-        <item quantity="one">%1$d min in reserve dies in %2$d day</item>
-        <item quantity="other">%1$d min in reserve dies in %2$d days</item>
+        <item quantity="one">Reserve: %1$d min · %2$d day</item>
+        <item quantity="other">Reserve: %1$d min · %2$d days</item>
     </plurals>
     <string name="home_awake_for">Awake %1$s</string>
     <string name="home_earned_banked">+%1$d min earned.</string>

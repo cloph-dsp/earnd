@@ -9,6 +9,7 @@ import android.content.Intent
 import android.util.Log
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
+import com.earnd.app.data.Settings
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.domain.HabitSchedule
@@ -52,7 +53,7 @@ class NotifyReceiver : BroadcastReceiver() {
     private suspend fun todayLines(): List<HabitLine>? {
         val today = ServiceLocator.clock.today()
         val settings = ServiceLocator.settings.current()
-        if (settings.onVacation(today.toEpochDay())) return null
+        if (quietDay(settings, today.toEpochDay())) return null
         val lump = settings.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE
         // Bonus habits are extras: not listed as missed (the all-done lump-sum mode still counts every habit).
         return ServiceLocator.habitService.daySummary(today).filter { lump || !it.habit.bonus }
@@ -132,6 +133,11 @@ class NotifyReceiver : BroadcastReceiver() {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.EARN_BONUS,
             LedgerKind.COMEBACK, LedgerKind.UNDO)
+
+        /** A declared day off is silence, like a vacation: no nudge, no report, no accusation (the
+         *  alarms already honour it by only vibrating). */
+        internal fun quietDay(s: Settings, epochDay: Long): Boolean =
+            s.onVacation(epochDay) || s.onOffDay(epochDay)
 
         /** A session spend and metered app use both count as leisure time; ADJUST refunds net against them.
          *  Period-carry adjustments (sentinel source) are moved balance, not refunds — excluded. */

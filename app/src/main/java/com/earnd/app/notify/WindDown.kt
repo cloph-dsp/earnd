@@ -14,6 +14,8 @@ object WindDown {
     /** Judged at delivery: quiet hours and the report time both move after the alarm is armed. */
     fun shouldPost(s: Settings, day: LocalDate, minuteNow: Int): Boolean =
         s.windDownEnabled && s.bedtimeEnabled && !s.onVacation(day.toEpochDay()) &&
+            // A declared day off is the whole-day escape: no wind-down nudge either.
+            !s.onOffDay(day.toEpochDay()) &&
             !DayStart.quietWindow(s, day).contains(minuteNow) &&
             !(s.dailyReportEnabled && near(minuteNow, s.dailyReportMin, REPORT_GAP_MIN))
 

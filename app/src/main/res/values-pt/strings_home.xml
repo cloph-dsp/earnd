@@ -35,9 +35,10 @@
     <string name="home_bank_pick_all">Tudo</string>
     <string name="home_bank_pick_max">Máx. %1$d</string>
     <string name="home_bank_credit_open">Abrir %1$d min (pedir %2$d min)</string>
-    <string name="home_bank_credit_hint">%1$d min de crédito; o banco paga primeiro e os próximos minutos que ganhares pagam o resto.</string>
+    <string name="home_bank_credit_hint">%1$d min de crédito; o banco paga primeiro.</string>
     <string name="home_bank_short_hint">Um passe precisa de 5 min; regista um hábito para lá chegar.</string>
     <string name="home_bank_unlock_until">Desbloquear %1$s · até %2$s</string>
+    <string name="home_bank_reserve_lock">%1$d min na reserva — desbloqueiam quando o dia começar</string>
 
     <!-- Today screen -->
     <string name="home_add_habit">Adicionar hábito</string>
@@ -116,21 +117,22 @@
     <string name="home_check_in_failed">Não foi possível guardar o registo. Tenta outra vez.</string>
     <string name="home_wake_pending">O dia ainda não começou</string>
     <string name="home_wake_start">Começar</string>
-    <string name="home_backfill_banner">Ontem — os registos contam para ontem.</string>
+    <string name="home_backfill_banner">Ontem — os registos contam para ontem; só registos, sem minutos.</string>
     <string name="home_backfill_empty">Nada foi registado ontem.</string>
     <string name="home_still_earnable">Ainda dá hoje: +%1$d min</string>
-    <string name="home_bank_detail_title">De onde vêm os minutos</string>
+    <string name="home_bank_detail_title">Os teus minutos</string>
     <string name="home_bank_detail_open">De onde vêm estes minutos</string>
     <string name="home_bank_detail_spendable">Disponível agora: %1$d min</string>
+    <string name="home_bank_detail_reserve_lock">%1$d min reservados · abrem com o dia</string>
     <string name="home_bank_detail_earned">Ganho hoje: %1$d min</string>
     <string name="home_bank_detail_bonus">Bónus hoje: %1$d min</string>
     <string name="home_bank_detail_bonus_note">Os bónus nunca enchem a reserva.</string>
     <string name="home_bank_detail_reserve">NA RESERVA</string>
     <string name="home_bank_detail_salvage">Estimativa desta noite: +%1$d min (espaço %2$d/%3$d)</string>
     <plurals name="home_bank_reserve_lot_days">
-        <item quantity="many">%1$d min na reserva morrem em %2$d dias</item>
-        <item quantity="one">%1$d min na reserva morre em %2$d dia</item>
-        <item quantity="other">%1$d min na reserva morrem em %2$d dias</item>
+        <item quantity="many">Reserva: %1$d min · %2$d dias</item>
+        <item quantity="one">Reserva: %1$d min · %2$d dia</item>
+        <item quantity="other">Reserva: %1$d min · %2$d dias</item>
     </plurals>
     <string name="home_awake_for">Acordado há %1$s</string>
     <string name="home_earned_banked">+%1$d min ganhos.</string>

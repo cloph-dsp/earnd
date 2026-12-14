@@ -105,7 +105,9 @@ class HabitsWidget : GlanceAppWidget() {
         val shown = if (overflow) states.take(capacity - 1) else states.take(capacity)
         val hidden = states.size - shown.size
         val compact = innerH.value / rows < TWO_LINE_H
-        val nameChars = WidgetHabit.stripNameChars(
+        // Raw budget: under four characters a compact cell cannot show a name, and a cut to "B…"
+        // would be a glyph, not a meaning (see HabitCell).
+        val nameChars = WidgetHabit.stripNameCharsRaw(
             innerW.value, cols, compact,
             LocalContext.current.resources.configuration.fontScale,
         )
@@ -163,18 +165,22 @@ class HabitsWidget : GlanceAppWidget() {
             fontFamily = FontFamily.Monospace,
         )
         val nameStyle = TextStyle(color = nameColor, fontSize = if (compact) 12.sp else 11.sp, fontWeight = FontWeight.Medium)
-        val name = WidgetHabit.fitName(s.name, nameChars)
+        val name = WidgetHabit.fitName(s.name, nameChars.coerceAtLeast(MIN_CELL_NAME_CHARS))
         val tap = WidgetHabit.tapAction(context, s)
         if (compact) {
-            // Short cells: "1/3 Lavar" on one line, no progress bar.
+            // Short cells: "1/3 Lavar" on one line, no progress bar. When the cell cannot hold
+            // four name characters the name is dropped by design: "1/3 B…" states nothing, and the
+            // count alone stays honest ("1/3" for the cell the TalkBack label names).
             Row(
                 modifier = modifier.padding(horizontal = 4.dp).clickable(tap).semantics { contentDescription = desc },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(count, maxLines = 1, style = countStyle)
-                Spacer(GlanceModifier.width(4.dp))
-                Text(name, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = nameStyle)
+                if (nameChars >= MIN_CELL_NAME_CHARS) {
+                    Spacer(GlanceModifier.width(4.dp))
+                    Text(name, maxLines = 1, modifier = GlanceModifier.defaultWeight(), style = nameStyle)
+                }
             }
         } else {
             Column(
@@ -220,6 +226,8 @@ class HabitsWidget : GlanceAppWidget() {
         private const val MIN_CELL_W = 64f
         private const val MIN_CELL_H = 40f
         private const val TWO_LINE_H = 52f
+        /** Fewer name characters than this in a compact cell and the name is dropped, not cut. */
+        private const val MIN_CELL_NAME_CHARS = 4
 
         fun parseIds(raw: String?): List<Long> =
             raw?.split(',')?.mapNotNull { it.trim().toLongOrNull() }.orEmpty()

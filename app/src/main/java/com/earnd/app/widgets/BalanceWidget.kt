@@ -48,13 +48,27 @@ internal fun balanceWidgetParts(minutes: Int, reserve: Int, expiring: Int, expir
         if (expiring > 0 && expiryLabel != null) add(BalanceWidgetPart.Expiring(expiring, expiryLabel))
     }
 
+/** The figure is what can be spent now, not the whole purse: a locked reserve would otherwise
+ *  contradict the lock screen and Today. */
 internal fun balanceWidgetParts(balance: Balance?, expiryLabel: String?): List<BalanceWidgetPart> =
     balanceWidgetParts(
-        minutes = balance?.minutes ?: 0,
+        minutes = balance?.spendable ?: 0,
         reserve = balance?.reserve ?: 0,
         expiring = balance?.minutesExpiringNext ?: 0,
         expiryLabel = expiryLabel,
     )
+
+/** Two lines of 15sp mono at fontScale 1.3 in the 226dp interior: ~19 glyphs each. */
+internal const val BALANCE_LINE_CHARS = 38
+
+/** The joined line, dropping the expiry part when the whole line would not fit: Glance Text has no
+ *  ellipsis, so an over-long line is silently cut mid-word instead of trimmed. The expiry is the
+ *  part that can wait for Today. */
+internal fun balanceWidgetLine(parts: List<BalanceWidgetPart>, render: (BalanceWidgetPart) -> String): String {
+    val all = parts.joinToString(" · ", transform = render)
+    if (all.length <= BALANCE_LINE_CHARS) return all
+    return parts.filterNot { it is BalanceWidgetPart.Expiring }.joinToString(" · ", transform = render)
+}
 
 /** 2x1 widget: the balance at a glance. Read-only; tapping anywhere opens Today. */
 class BalanceWidget : GlanceAppWidget() {
@@ -70,7 +84,7 @@ class BalanceWidget : GlanceAppWidget() {
     private fun Content(balance: Balance?) {
         val context = LocalContext.current
         val expiryLabel = balance?.nextExpiryAt?.let { DateTimeFormats.current.formatTime(it, ZoneId.systemDefault()) }
-        val line = balanceWidgetParts(balance, expiryLabel).joinToString(" · ") { part ->
+        val line = balanceWidgetLine(balanceWidgetParts(balance, expiryLabel)) { part ->
             when (part) {
                 is BalanceWidgetPart.Minutes -> context.getString(R.string.widgets_balance_minutes, part.minutes)
                 is BalanceWidgetPart.Reserve -> context.getString(R.string.widgets_balance_reserve, part.minutes)

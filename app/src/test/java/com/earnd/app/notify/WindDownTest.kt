@@ -41,6 +41,22 @@ class WindDownTest {
         assertFalse(WindDown.shouldPost(onVacation, fri, at))
     }
 
+    @Test fun shouldPostStaysQuietOnADeclaredDayOff() {
+        val at = 22 * 60 + 30
+        val off = Settings(windDownEnabled = true, bedtimeEnabled = true, offDayEpochDay = fri.toEpochDay())
+        assertFalse(WindDown.shouldPost(off, fri, at))
+        // The next day is not the off day: the nudge returns.
+        assertTrue(WindDown.shouldPost(off, fri.plusDays(1), at))
+    }
+
+    @Test fun quietDayCoversVacationAndOffDay() {
+        val plain = Settings()
+        assertFalse(NotifyReceiver.quietDay(plain, fri.toEpochDay()))
+        assertTrue(NotifyReceiver.quietDay(Settings(offDayEpochDay = fri.toEpochDay()), fri.toEpochDay()))
+        assertTrue(NotifyReceiver.quietDay(
+            Settings(vacationFromDay = fri.toEpochDay(), vacationToDay = fri.toEpochDay()), fri.toEpochDay()))
+    }
+
     @Test fun nearIsCircular() {
         assertTrue(WindDown.near(23 * 60 + 40, 30, 60))
         assertFalse(WindDown.near(21 * 60, 22 * 60 + 30, 60))

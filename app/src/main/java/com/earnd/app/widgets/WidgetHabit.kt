@@ -171,13 +171,18 @@ internal object WidgetHabit {
 
     suspend fun load(habitId: Long?): State? = observe(habitId).first()
 
-    /** Name characters one strip cell holds. LocalSize in a cell is the widget, so derive from the grid. */
-    fun stripNameChars(innerW: Float, cols: Int, compact: Boolean, fontScale: Float = 1f): Int {
+    /** Name characters one strip cell holds, before the four-character floor: under it a compact
+     *  cell has no room for a name at all, and the caller drops it. */
+    fun stripNameCharsRaw(innerW: Float, cols: Int, compact: Boolean, fontScale: Float = 1f): Int {
         val cellW = (innerW - (cols - 1)) / cols.coerceAtLeast(1).toFloat()   // 1dp separators
         val taken = if (compact) 8f + 27f + 4f else 8f                // padding + count + gap
         val sp = if (compact) 12f else 11f
-        return ((cellW - taken) / (sp * 0.6f * fontScale)).toInt().coerceAtLeast(4)
+        return ((cellW - taken) / (sp * 0.6f * fontScale)).toInt()
     }
+
+    /** [stripNameCharsRaw] with the floor the 1.0 ellipsis needs; callers that draw the name use this. */
+    fun stripNameChars(innerW: Float, cols: Int, compact: Boolean, fontScale: Float = 1f): Int =
+        stripNameCharsRaw(innerW, cols, compact, fontScale).coerceAtLeast(4)
 
     /** Truncates a name to [chars]: Glance 1.0.0's Text has no ellipsis overflow. A cut landing
      *  between a surrogate pair (an emoji title) drops the dangling half instead of rendering it. */

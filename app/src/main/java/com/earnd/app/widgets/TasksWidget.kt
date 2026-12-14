@@ -43,9 +43,12 @@ import androidx.glance.text.TextStyle
 import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 
+/** Per-character widths at fontScale 1: TTF-measured 8.3dp @13sp and 8.6dp @11sp at scale 1.3. */
+private const val TITLE_CHAR_DP = 6.4f
+private const val DATE_CHAR_DP = 6.6f
+
 /** 4x2 widget: pending tasks (overdue and today first); check one to complete it. */
-class TasksWidget : GlanceAppWidget() {
-    // Exact, like HabitsWidget: the default Single mode pins LocalSize to the provider's
+class TasksWidget : GlanceAppWidget() {    // Exact, like HabitsWidget: the default Single mode pins LocalSize to the provider's
     // minWidth, so the title budget came out at the clamp whatever the host size really is.
     override val sizeMode: SizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -115,9 +118,12 @@ class TasksWidget : GlanceAppWidget() {
     @Composable
     private fun TaskRow(context: Context, row: WidgetTasks.Row, innerW: Float, fontScale: Float) {
         // Fit the title beside the checkbox (and the date label when shown) instead of clipping hard.
+        // Glyph widths are TTF-measured at fontScale 1.3: 8.3dp per title character (13sp) and 8.6dp
+        // per date character (11sp mono), i.e. 6.4dp and 6.6dp at scale 1. The old 0.6em guess
+        // (10.1dp) cut titles ~19% early.
         val allowance = 24f + 32f + 4f +
-            if (row.whenLabel.isEmpty()) 0f else 6f + row.whenLabel.length * 7f
-        val titleChars = ((innerW - allowance) / (13f * 0.6f * fontScale)).toInt().coerceAtLeast(4)
+            if (row.whenLabel.isEmpty()) 0f else 6f + row.whenLabel.length * DATE_CHAR_DP * fontScale
+        val titleChars = ((innerW - allowance) / (TITLE_CHAR_DP * fontScale)).toInt().coerceAtLeast(4)
         Row(
             modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

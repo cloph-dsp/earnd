@@ -3,7 +3,6 @@
     <string name="blocking_service_label">Guarda de foco Earnd</string>
     <string name="blocking_service_description">O Earnd usa este serviço para detetar a abertura de uma app ou site marcado como lazer e mostra um ecrã de lembrete calmo quando não há tempo guardado. Lê apenas o nome da app e a barra de endereço do navegador. Nada sai do telemóvel.</string>
     <string name="blocking_title">%1$s bloqueado</string>
-    <string name="blocking_title_bedtime">%1$s bloqueado à hora de deitar</string>
     <string name="blocking_bedtime_until">Volta a abrir às %1$s.</string>
     <plurals name="blocking_balance"><item quantity="many">%d minutos guardados</item>
         <item quantity="one">%d minuto guardado</item>
@@ -17,7 +16,7 @@
     <string name="blocking_earn_hint_partial">Regista acima para ganhar %1$d dos %2$d min de que precisas.</string>
     <string name="blocking_earn_hint_done">Regista acima para terminar os hábitos de hoje.</string>
     <string name="blocking_hard_mode_headline_locked">%1$s fica bloqueada no modo rígido</string>
-    <string name="blocking_hard_mode_note_no_unlock">Modo rígido: os minutos não se gastam à mão e o desbloqueio de tudo feito está desligado nas Definições, por isso terminar os hábitos de hoje não abre apps (uma tolerância de deitar ainda se aplica).</string>
+    <string name="blocking_hard_mode_note_no_unlock">Modo rígido: terminar os hábitos não abre apps — o desbloqueio de tudo feito está desligado.</string>
     <string name="blocking_hard_mode_done_closed">Os hábitos de hoje estão feitos, mas a janela de desbloqueio fechou.</string>
     <string name="blocking_habit_progress">%1$d/%2$d hoje</string>
     <string name="blocking_task_today">Tarefa, para hoje</string>
@@ -44,6 +43,7 @@
     <string name="blocking_bedtime_headline">Hora de descansar</string>
     <string name="blocking_open_pass">Abrir %1$s (%2$d min)</string>
     <string name="blocking_using_reserve">Este passe gasta %1$d min da tua reserva — minutos teus salvados de lotes expirados.</string>
+    <string name="blocking_reserve_locked">A reserva desbloqueia quando o dia começar.</string>
     <string name="blocking_attempts_session">Tentativa %1$d desde que abriste o Earnd</string>
     <string name="blocking_credit_receipt">Pede até %1$d min emprestados — os próximos ganhos pagam primeiro; a dívida sobrevive à mudança de período.</string>
     <string name="blocking_open_on_credit">Abrir %1$s (pedir %2$d min)</string>
