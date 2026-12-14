@@ -75,7 +75,8 @@ class NotifyReceiver : BroadcastReceiver() {
         val used = usedMinutes(today, since, until)
         val earned = earnedMinutes(today, since, until)
         val raw = (ServiceLocator.db.meterUseDao().sumRawSince(since, until) / 60_000).toInt()
-        val msg = NotifyText.report(lines, used, earned, raw) ?: return
+        val kept = keptMinutes(today, since, until)
+        val msg = NotifyText.report(lines, used, earned, raw, kept) ?: return
         if (!claim(NotifyTimes.KIND_REPORT)) return
         post(context, NotifyChannels.REPORT, NotifyChannels.ID_REPORT, msg)
     }
@@ -139,5 +140,9 @@ class NotifyReceiver : BroadcastReceiver() {
 
         internal fun earnedMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
             entries.filter { it.at >= since && it.at < until && it.kind in EARN_KINDS }.sumOf { it.minutes }
+
+        /** Minutes kept into the reserve today: the report says where some of the waste went. */
+        internal fun keptMinutes(entries: List<LedgerEntryEntity>, since: Long, until: Long = Long.MAX_VALUE): Int =
+            entries.filter { it.at >= since && it.at < until && it.kind == LedgerKind.RESERVE }.sumOf { it.minutes }
     }
 }

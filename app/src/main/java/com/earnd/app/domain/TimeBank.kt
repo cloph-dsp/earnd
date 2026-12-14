@@ -45,6 +45,13 @@ data class Balance(
     val spendable: Int = minutes,
 )
 
+/**
+ * What the next midnight's sweep will keep, computed with the sweep's own reads: [minutes] to add,
+ * the purse's [headroom] and its [cap]. An estimate for the provenance page, which must only look:
+ * nothing here writes.
+ */
+data class SalvagePreview(val minutes: Int, val headroom: Int, val cap: Int)
+
 sealed interface SpendResult {
     data class Started(val session: UnlockSessionEntity) : SpendResult
     data class Refused(val reason: String) : SpendResult
@@ -126,6 +133,24 @@ class TimeBank(
      * credit is withheld.
      */
     suspend fun spendableMinutes(now: Long = clock.now()): Int = balance(now).spendable
+
+    /**
+     * What the sweep at the next midnight will keep, from the same reads [sweepExpired] uses: the
+     * salvageable lots that die by then, the carry an earlier capped sweep could not place, and the
+     * purse's headroom under [bagCapacity]. Read-only: the page that shows it must never move money.
+     * Estimated: the cap's 7-day window is read at midnight, not at [now].
+     */
+    suspend fun salvagePreview(now: Long = clock.now()): SalvagePreview {
+        val s = settings.current()
+        val midnight = midnightAfter(now)
+        val cap = bagCapacity(s, midnight)
+        val headroom = (cap - ledger.reserveLots(midnight).sumOf { it.remaining }).coerceAtLeast(0)
+        val after = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
+        val wasted = if (midnight <= after) 0 else
+            ledger.expiredBetween(after, midnight).map { it.toLot() }.filter { isSalvageable(it) }.sumOf { it.remaining }
+        val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
+        return SalvagePreview(minOf(carry / BAG_DIVISOR, headroom), headroom, cap)
+    }
 
     /** The gate is due: no credit is offered before the user says the day has begun. */
     private fun gatePending(s: Settings, now: Long): Boolean {

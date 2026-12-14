@@ -3,12 +3,20 @@ package com.earnd.app.notify
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.domain.TimeBank
+import com.earnd.app.i18n.TestStr
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 class NotifyLedgerTest {
 
     private val since = 1_000L
+
+    @Before fun strings() = TestStr.install()
+    @After fun uninstallStrings() = TestStr.uninstall()
 
     private fun entry(at: Long, kind: LedgerKind, minutes: Int, sourceId: Long? = null) =
         LedgerEntryEntity(at = at, kind = kind, minutes = minutes, periodKey = 0, sourceId = sourceId)
@@ -88,5 +96,26 @@ class NotifyLedgerTest {
         )
         assertEquals(10, NotifyReceiver.usedMinutes(rows, since, until))
         assertEquals(20, NotifyReceiver.earnedMinutes(rows, since, until))
+    }
+
+    @Test
+    fun aReserveRowBecomesTheKeptLine() {
+        val rows = listOf(
+            entry(since + 1, LedgerKind.EARN_HABIT, 30),
+            entry(since + 2, LedgerKind.RESERVE, 6),
+            entry(since - 1, LedgerKind.RESERVE, 99), // kept yesterday
+        )
+        val kept = NotifyReceiver.keptMinutes(rows, since)
+        assertEquals(6, kept)
+        val msg = NotifyText.report(listOf(HabitLine("Read", 1, 1)), 0, 30, keptMinutes = kept)!!
+        assertTrue(msg.body, msg.body.contains("Kept 6 min in reserve"))
+    }
+
+    @Test
+    fun noReserveRowLeavesTheReportUnchanged() {
+        val rows = listOf(entry(since + 1, LedgerKind.EARN_HABIT, 30))
+        assertEquals(0, NotifyReceiver.keptMinutes(rows, since))
+        val msg = NotifyText.report(listOf(HabitLine("Read", 1, 1)), 0, 30)!!
+        assertFalse(msg.body, msg.body.contains("reserve"))
     }
 }

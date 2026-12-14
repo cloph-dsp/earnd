@@ -48,6 +48,7 @@ import com.earnd.app.ui.habits.CheckInRoute
 import com.earnd.app.ui.habits.HabitDetailScreen
 import com.earnd.app.ui.habits.HabitEditScreen
 import com.earnd.app.ui.habits.HabitsScreen
+import com.earnd.app.ui.home.BankDetailScreen
 import com.earnd.app.ui.home.TodayScreen
 import com.earnd.app.ui.onboarding.OnboardingScreen
 import com.earnd.app.ui.onboarding.PermissionsScreen
@@ -132,8 +133,10 @@ fun EarndNavHost(nav: NavHostController, startDestination: String) {
                     onOpenTask = { nav.navigate(Routes.taskEdit(it)) },
                     onOpenPermissions = { nav.navigate(Routes.PERMISSIONS) },
                     onOpenApps = { nav.navigate(Routes.APPS) },
+                    onOpenBank = { nav.navigate(Routes.BANK) },
                 )
             }
+            composable(Routes.BANK) { BankDetailScreen(onBack = back) }
             composable(Routes.TASKS) {
                 TasksScreen(onOpenTask = { nav.navigate(Routes.taskEdit(it)) }, onNewTask = { nav.navigate(Routes.taskEdit()) })
             }

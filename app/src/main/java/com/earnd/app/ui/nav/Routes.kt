@@ -10,6 +10,7 @@ object Routes {
     const val APPS = "apps"
     const val PERMISSIONS = "permissions"
     const val HABITS = "habits"
+    const val BANK = "bank"
 
     const val HABIT_EDIT = "habit/edit?id={id}"
     const val HABIT_DETAIL = "habit/{id}"

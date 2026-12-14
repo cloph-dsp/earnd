@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -128,7 +129,7 @@ private const val DRAIN_REFERENCE_MIN = 60
 private val SPEND_CHOICES = listOf(5, 10, 15, 30, 60)
 
 /** Weekday + time: a bare time reads as past when the deadline falls tomorrow. */
-private fun formatWeekdayTime(epochMillis: Long): String {
+internal fun formatWeekdayTime(epochMillis: Long): String {
     val zone = java.time.ZoneId.systemDefault()
     val weekday = java.time.Instant.ofEpochMilli(epochMillis)
         .atZone(zone)
@@ -144,6 +145,7 @@ fun TimeBankCard(
     onAllDoneUnlock: () -> Unit,
     modifier: Modifier = Modifier,
     onOpen: (Int) -> Unit = {},
+    onDetails: () -> Unit = {},
 ) {
     val p = Earnd.palette
     ChamferPanel(modifier.fillMaxWidth()) {
@@ -170,15 +172,25 @@ fun TimeBankCard(
                 Spacer(Modifier.height(4.dp))
                 OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.home_bank_lock_now)) }
             } else {
-                // The unlock cap limits one session, not the bank, so it is not a scale for the balance.
-                val scale = maxOf(DRAIN_REFERENCE_MIN, (state.spendableMin + 29) / 30 * 30)
-                Text(stringResource(R.string.home_bank_locked_balance), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (state.loading) "—" else "${state.spendableMin}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
-                    Text(" min", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = p.secondary)
+                // The hero is the way into the provenance page: one target over the label, number and
+                // ruler; the buttons below keep their own taps.
+                Column(
+                    Modifier.fillMaxWidth().clickable(
+                        onClickLabel = stringResource(R.string.home_bank_detail_open),
+                        role = Role.Button,
+                        onClick = onDetails,
+                    ),
+                ) {
+                    // The unlock cap limits one session, not the bank, so it is not a scale for the balance.
+                    val scale = maxOf(DRAIN_REFERENCE_MIN, (state.spendableMin + 29) / 30 * 30)
+                    Text(stringResource(R.string.home_bank_locked_balance), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(if (state.loading) "—" else "${state.spendableMin}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
+                        Text(" min", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = p.secondary)
+                    }
+                    DrainRuler(state.spendableMin, scale)
+                    DrainScale(scale)
                 }
-                DrainRuler(state.spendableMin, scale)
-                DrainScale(scale)
                 if (state.nextExpiryAt != null && state.minutesExpiringNext > 0) {
                     Num(
                         stringResource(

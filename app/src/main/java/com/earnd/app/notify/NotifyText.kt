@@ -37,7 +37,8 @@ object NotifyText {
     }
 
     /** Null when nothing was scheduled and no time was earned or used. */
-    fun report(habits: List<HabitLine>, leisureMinutesUsed: Int, earnedMinutes: Int, rawMinutes: Int = 0): NotifyMessage? {
+    fun report(habits: List<HabitLine>, leisureMinutesUsed: Int, earnedMinutes: Int, rawMinutes: Int = 0,
+               keptMinutes: Int = 0): NotifyMessage? {
         if (habits.isEmpty() && leisureMinutesUsed <= 0 && earnedMinutes <= 0) return null
         val done = habits.filter { it.complete }
         val missed = habits.filterNot { it.complete }
@@ -53,6 +54,7 @@ object NotifyText {
                 if (rawMinutes > 0) Str.get(R.string.notify_report_leisure_screen, minutes(leisureMinutesUsed), minutes(earnedMinutes), minutes(rawMinutes))
                 else Str.get(R.string.notify_report_leisure, minutes(leisureMinutesUsed), minutes(earnedMinutes)),
             )
+            if (keptMinutes > 0) add(Str.get(R.string.notify_report_kept, minutes(keptMinutes)))
         }
         return NotifyMessage(title, lines.joinToString("\n"))
     }

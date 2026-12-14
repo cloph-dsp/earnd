@@ -133,7 +133,7 @@ internal fun dayBoundNotice(raw: String?): Pair<Int, Int>? {
 private const val EARN_BOUND_NOTICE_KEY = "bank.earnDayBound.notice"
 
 @Composable
-fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoCheckIn: (Long) -> Unit, onOpenTask: (Long) -> Unit = {}, onOpenPermissions: () -> Unit = {}, onOpenApps: () -> Unit = {}) {
+fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoCheckIn: (Long) -> Unit, onOpenTask: (Long) -> Unit = {}, onOpenPermissions: () -> Unit = {}, onOpenApps: () -> Unit = {}, onOpenBank: () -> Unit = {}) {
     val sl = ServiceLocator
     val todayDay by produceState(sl.clock.today().toEpochDay()) { while (true) { value = sl.clock.today().toEpochDay(); delay(30_000) } }
     var shownDay by rememberSaveable { mutableStateOf(todayDay) }
@@ -422,6 +422,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         }
                     },
                     onOpen = openPass,
+                    onDetails = onOpenBank,
                 )
                 if (inBedtime && session == null && settings.bedtimeGraceMin > 0 && hasLeisureRules) {
                     TextButton(onClick = {

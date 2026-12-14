@@ -117,6 +117,14 @@
     <string name="home_backfill_banner">Yesterday — check-ins apply to yesterday.</string>
     <string name="home_backfill_empty">Nothing was logged yesterday.</string>
     <string name="home_still_earnable">Earnable today: +%1$d min</string>
+    <string name="home_bank_detail_title">Where the minutes came from</string>
+    <string name="home_bank_detail_open">Where these minutes came from</string>
+    <string name="home_bank_detail_spendable">Spendable now: %1$d min</string>
+    <string name="home_bank_detail_earned">Earned today: %1$d min</string>
+    <string name="home_bank_detail_bonus">Bonuses today: %1$d min</string>
+    <string name="home_bank_detail_bonus_note">Bonuses never feed the reserve.</string>
+    <string name="home_bank_detail_reserve">IN RESERVE</string>
+    <string name="home_bank_detail_salvage">Tonight, estimate: +%1$d min kept (room %2$d/%3$d)</string>
     <plurals name="home_bank_reserve_lot_days">
         <item quantity="one">%1$d min in reserve dies in %2$d day</item>
         <item quantity="other">%1$d min in reserve dies in %2$d days</item>

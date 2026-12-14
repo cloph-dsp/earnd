@@ -306,6 +306,39 @@ class ReserveTest {
         assertEquals(17, bank.balance().reserve)
     }
 
+    @Test fun thePreviewMatchesTheSweepItAnnounces() = runTest {
+        // The detail page's estimate must be the sweep's own arithmetic: same lots, same cap, same carry.
+        val (bank, _) = env()
+        bank.earn(60, 1) // dies at 22:00 (the 12h window)
+        clock.set(LocalDateTime.of(2026, 3, 4, 21, 0))
+        val before = bank.balance()
+        val preview = bank.salvagePreview()
+        assertEquals(12, preview.minutes)   // a fifth of the 60 that will waste
+        assertEquals(12, preview.headroom)  // empty purse, cap 12
+        assertEquals(12, preview.cap)
+        assertEquals(0, before.reserve)
+        clock.set(LocalDateTime.of(2026, 3, 4, 22, 30)) // the lot has just died
+        val after = bank.balance()
+        assertEquals(preview.minutes, after.reserve - before.reserve)
+    }
+
+    @Test fun aFullPursePreviewsNothingAndTheSweepAddsNothing() = runTest {
+        val (bank, _) = env()
+        bank.earn(100, 1)
+        clock.set(LocalDateTime.of(2026, 3, 4, 22, 30)) // the 100 died at 22:00: 20 kept, the cap
+        assertEquals(20, bank.balance().reserve)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
+        bank.earn(30, 2) // dies at midnight
+        val preview = bank.salvagePreview()
+        assertEquals(0, preview.minutes) // the cap, not the arithmetic, refuses
+        assertEquals(0, preview.headroom)
+        val before = bank.balance().reserve
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        val after = bank.balance()
+        assertEquals(preview.minutes, after.reserve - before)
+        assertEquals(20, after.reserve)
+    }
+
     @Test fun watermarkWrittenOnlyWhenSomethingExpired() = runTest {
         val dao = RecordingSettingDao(FakeSettingDao())
         val settings = SettingsRepository(dao, clock)
