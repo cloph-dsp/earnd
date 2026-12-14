@@ -12,7 +12,6 @@ import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.RewardMode
-import com.earnd.app.utc
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
@@ -99,7 +98,7 @@ class BackfillCheckInTest {
                 anchorEpochDay = anchor.toEpochDay(), rewardMinutes = reward, createdAt = clock.now()))
     }
 
-    @Test fun backfillStoresYesterdaysDayButPaysIntoToday() = runTest {
+    @Test fun backfillRecordsTheDayAndMintsNothing() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         val id = e.habit(anchor = yesterday)
@@ -108,11 +107,15 @@ class BackfillCheckInTest {
 
         assertEquals(yesterday.toEpochDay(), saved.epochDay)
         assertEquals(e.clock.now(), saved.at)
-        assertEquals(5, e.bank.balance().minutes)
+        assertEquals(0, saved.minutesEarned)
+        assertEquals(0, e.bank.balance().minutes)
+        assertTrue(e.ledger.rows.value.none {
+            it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.EARN_BONUS)
+        })
         assertEquals(1, e.checkIns.rows.size)
     }
 
-    @Test fun backfillTwicePaysOnce() = runTest {
+    @Test fun backfillTwiceMintsNothing() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         val id = e.habit(anchor = yesterday)
@@ -120,9 +123,9 @@ class BackfillCheckInTest {
         val first = e.service.checkInWithBonus(id, onDay = yesterday)
         val second = e.service.checkInWithBonus(id, onDay = yesterday)
 
-        assertEquals(5, first.checkIn.minutesEarned)
+        assertEquals(0, first.checkIn.minutesEarned)
         assertEquals(0, second.checkIn.minutesEarned)
-        assertEquals(5, e.bank.balance().minutes)
+        assertEquals(0, e.bank.balance().minutes)
         assertEquals(2, e.checkIns.rows.size)
     }
 
@@ -165,7 +168,7 @@ class BackfillCheckInTest {
         assertEquals(0, e.service.daySummary(e.today).single { it.habit.id == id }.done)
     }
 
-    @Test fun allDoneBackfillPaysLumpSumToday() = runTest {
+    @Test fun allDoneBackfillMintsNoLump() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         e.settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
@@ -175,19 +178,13 @@ class BackfillCheckInTest {
         e.service.checkInWithBonus(first, onDay = yesterday)
         e.service.checkInWithBonus(second, onDay = yesterday)
 
-        val earns = e.ledger.rows.value.filter { it.kind == LedgerKind.EARN_HABIT }
-        assertEquals(1, earns.size)
-        val earn = earns.single()
-        assertEquals(10, earn.minutes) // the lump is flat: 5 + 7 habits still pay 10
-        assertEquals(-(yesterday.toEpochDay() + 1), earn.sourceId)
-        assertEquals(e.today.toEpochDay(), earn.periodKey)
-        // A premium mint: the sooner of six hours and the day boundary.
-        assertEquals(minOf(utc(LocalDateTime.of(e.today.plusDays(1), java.time.LocalTime.MIDNIGHT)),
-            e.clock.now() + 6 * TimeBank.HOUR), earn.expiresAt)
+        assertEquals(0, e.ledger.rows.value.count { it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_BONUS) })
+        assertEquals(0, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
+        assertEquals(0, e.bank.balance().minutes)
         assertTrue(e.checkIns.rows.all { it.minutesEarned == 0 })
     }
 
-    @Test fun allDoneBackfillPaysOnlyOnce() = runTest {
+    @Test fun allDoneBackfillNeverPaysFromANewDay() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         e.settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
@@ -197,14 +194,14 @@ class BackfillCheckInTest {
         e.service.checkInWithBonus(first, onDay = yesterday)
         e.service.checkInWithBonus(second, onDay = yesterday)
         e.clock.advanceMin(25 * 60)
-        // An extra row in an already closed day must not re-pay, even from a new day.
+        // An extra row in an already closed day must not pay, even from a new day.
         e.service.checkInWithBonus(first, onDay = yesterday)
 
-        assertEquals(10, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
-        assertEquals(1, e.ledger.rows.value.count { it.kind == LedgerKind.EARN_HABIT })
+        assertEquals(0, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
+        assertEquals(0, e.ledger.rows.value.count { it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_BONUS) })
     }
 
-    @Test fun undoCompletingBackfillReversesTodaysLumpSum() = runTest {
+    @Test fun undoOfABackfillReversesNothing() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         e.settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
@@ -216,12 +213,11 @@ class BackfillCheckInTest {
         e.service.undoCheckIn(completing.checkIn.id)
 
         assertEquals(0, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
-        val undo = e.ledger.rows.value.single { it.kind == LedgerKind.UNDO }
-        assertEquals(-10, undo.minutes)
-        assertEquals(e.today.toEpochDay(), undo.periodKey)
+        assertEquals(0, e.ledger.rows.value.count { it.kind == LedgerKind.UNDO })
+        assertEquals(0, e.bank.balance().minutes)
     }
 
-    @Test fun undoExtraBackfillKeepsLumpSum() = runTest {
+    @Test fun extraBackfillAndItsUndoMintNothing() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         e.settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
@@ -233,8 +229,8 @@ class BackfillCheckInTest {
         val overflow = e.service.checkInWithBonus(first, onDay = yesterday)
         e.service.undoCheckIn(overflow.checkIn.id)
 
-        assertEquals(10, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
-        assertEquals(1, e.ledger.rows.value.count { it.kind == LedgerKind.EARN_HABIT })
+        assertEquals(0, e.ledger.rows.value.count { it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_BONUS) })
         assertEquals(0, e.ledger.rows.value.count { it.kind == LedgerKind.UNDO })
+        assertEquals(0, e.bank.balance().minutes)
     }
 }

@@ -116,7 +116,8 @@ class DayObservationTest {
         val saved = e.service.checkIn(id, onDay = e.yesterday)
         assertEquals(e.yesterday.toEpochDay(), saved.epochDay)
         assertEquals(e.clock.now(), saved.at)
-        assertEquals(5, e.bank.balance().minutes)
+        // A backfill records the day and mints nothing: no minutes reach the bank before the undo.
+        assertEquals(0, e.bank.balance().minutes)
         assertEquals(1, e.checkIns.rows.value.size)
 
         e.service.undoCheckIn(saved.id)

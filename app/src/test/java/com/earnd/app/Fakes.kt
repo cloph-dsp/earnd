@@ -33,7 +33,7 @@ class FakeLedgerDao : LedgerDao {
     val rows = MutableStateFlow<List<LedgerEntryEntity>>(emptyList())
     override suspend fun sum(periodKey: Long) = rows.value.filter { it.periodKey == periodKey && it.kind != LedgerKind.RESERVE }.sumOf { it.minutes }
     override suspend fun netEarnedSince(since: Long) = rows.value
-        .filter { it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO) }
+        .filter { it.at >= since && it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.EARN_BONUS, LedgerKind.COMEBACK, LedgerKind.UNDO) }
         .sumOf { it.minutes }
     override suspend fun netTaskAll(kind: OwnerKind, id: Long) = rows.value
         .filter { it.sourceKind == kind && it.sourceId == id && it.kind in setOf(LedgerKind.EARN_TASK, LedgerKind.UNDO) }

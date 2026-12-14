@@ -111,7 +111,8 @@ internal fun earnedByDay(
     rows: List<LedgerEntryEntity>, days: List<LocalDate>, dayOf: (Long) -> LocalDate,
 ): Map<Long, Int> = days.associate { d ->
     d.toEpochDay() to rows.filter {
-        (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
+        (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_TASK || it.kind == LedgerKind.EARN_BONUS ||
+            it.kind == LedgerKind.COMEBACK || it.kind == LedgerKind.UNDO) &&
             dayOf(it.at) == d
     }.sumOf { it.minutes }.coerceAtLeast(0)
 }
@@ -167,11 +168,12 @@ internal fun perSourceNets(
 ): List<SourceNet> {
     val week = days.map { it.toEpochDay() }.toSet()
     val habitRows = rows.filter { dayOf(it.at).toEpochDay() in week && (it.sourceId ?: -1L) >= 0 && (
-        it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.COMEBACK ||
+        it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_BONUS || it.kind == LedgerKind.COMEBACK ||
             (it.kind == LedgerKind.UNDO && it.sourceKind == OwnerKind.HABIT)
         ) }
     return habitRows.groupBy { it.sourceId }.map { (sourceId, group) ->
-        val habitEarn = group.filter { it.kind == LedgerKind.EARN_HABIT }.sumOf { it.minutes }
+        val habitEarn = group.filter { it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_BONUS }
+            .sumOf { it.minutes }
         val comebackEarn = group.filter { it.kind == LedgerKind.COMEBACK }.sumOf { it.minutes }
         val undoMag = -group.filter { it.kind == LedgerKind.UNDO }.sumOf { it.minutes }
         val undoToC = minOf(undoMag, comebackEarn)
@@ -206,7 +208,8 @@ internal fun paidByWeek(
         // The all-done lump sums on the day pseudo-source, negative so it never matches a check-in;
         // its UNDO reversals are the same source, so they net like the task rule above.
         lump = flooredBySource(rows.filter {
-            it.sourceKind == OwnerKind.HABIT && (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.UNDO) &&
+            it.sourceKind == OwnerKind.HABIT &&
+                (it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_BONUS || it.kind == LedgerKind.UNDO) &&
                 (it.sourceId ?: 0L) < 0
         }.filter { inWeek(it.at) }),
         habits = nets.sumOf { it.habitNet }.coerceAtLeast(0),

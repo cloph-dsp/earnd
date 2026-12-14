@@ -13,7 +13,7 @@ interface LedgerDao {
 
     /** Minutes net of undo in a window (earns minus undos): what sizes the reserve. */
     @Query("SELECT COALESCE(SUM(minutes), 0) FROM ledger WHERE at >= :since " +
-        "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'COMEBACK', 'UNDO')")
+        "AND kind IN ('EARN_HABIT', 'EARN_TASK', 'EARN_BONUS', 'COMEBACK', 'UNDO')")
     suspend fun netEarnedSince(since: Long): Int
 
     /** All-period net credited to a task source (focus pays + completions + undos), any period/expiry. */

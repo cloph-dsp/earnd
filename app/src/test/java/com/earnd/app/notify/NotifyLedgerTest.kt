@@ -38,6 +38,15 @@ class NotifyLedgerTest {
     }
 
     @Test
+    fun aBonusMinuteIsStillEarned() {
+        val rows = listOf(
+            entry(since + 1, LedgerKind.EARN_BONUS, 10), // the overflow or the all-done lump
+            entry(since + 2, LedgerKind.UNDO, -4),
+        )
+        assertEquals(6, NotifyReceiver.earnedMinutes(rows, since))
+    }
+
+    @Test
     fun usedNetsAdjustRefund() {
         val rows = listOf(
             entry(since + 1, LedgerKind.SPEND, -60),

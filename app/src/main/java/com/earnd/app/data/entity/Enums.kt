@@ -8,7 +8,8 @@ enum class Priority { NONE, LOW, MEDIUM, HIGH }
 enum class AlarmStyle { SILENT, NOTIFICATION, FULL_SCREEN }
 enum class NagMode { OFF, PROGRESSIVE, FIXED }
 enum class OwnerKind { TASK, HABIT }
-enum class LedgerKind { EARN_HABIT, EARN_TASK, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW, RESERVE }
+/** EARN_BONUS is a premium mint (overflow past the target, the all-done lump): earned, never salvaged. */
+enum class LedgerKind { EARN_HABIT, EARN_TASK, EARN_BONUS, UNDO, SPEND, RESET, ADJUST, COMEBACK, METER, BORROW, RESERVE }
 /** ROLLING: sessions never auto-reset, but every earned entry still expires at the end of its earn day. */
 enum class ResetPeriod { DAILY, WEEKLY, ROLLING }
 

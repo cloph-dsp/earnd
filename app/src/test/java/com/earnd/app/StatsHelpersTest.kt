@@ -99,6 +99,19 @@ class StatsHelpersTest {
         assertEquals(95, earnedHeadline(paid)) // 30 habits + 15 tasks + 10 comeback + 40 lump
     }
 
+    @Test fun bonusMintsCountAsEarnedInTheWeek() {
+        val monday = at(LocalDateTime.of(2026, 1, 5, 9, 0))
+        val rows = listOf(
+            row(monday, LedgerKind.EARN_BONUS, 10, sourceKind = OwnerKind.HABIT, sourceId = 7), // overflow
+            row(monday, LedgerKind.EARN_BONUS, 10, sourceKind = OwnerKind.HABIT, sourceId = -6), // the day lump
+        )
+        val paid = paidByWeek(rows, days, ::dayOf)
+        assertEquals(10, paid.habits) // overflow is habit minutes
+        assertEquals(10, paid.lump) // the lump keeps its own line
+        assertEquals(20, earnedByDay(rows, days, ::dayOf)[weekStart.toEpochDay()])
+        assertEquals(20, earnedHeadline(paid))
+    }
+
     @Test fun spentNetNetsCrossDayRefund() {
         val rows = listOf(
             row(at(LocalDateTime.of(2026, 1, 5, 9, 0)), LedgerKind.SPEND, -60),

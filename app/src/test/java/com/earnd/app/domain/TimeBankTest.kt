@@ -94,7 +94,7 @@ class TimeBankTest {
         assertEquals(1, bank.balance().minutes) // the reserve lot spent down to one
     }
 
-    @Test fun reserveLockLeavesTodayBaseSpendableBeforeStart() = runTest {
+    @Test fun earningTodayUnlocksThePurseBeforeTheDayStarts() = runTest {
         val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
         val settings = SettingsRepository(FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }, clock)
         settings.update { it.copy(wakeGate = true) }
@@ -102,12 +102,14 @@ class TimeBankTest {
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
         clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
         bank.balance() // sweep Thursday's reserve in (6)
+        assertEquals(0, bank.spendableMinutes()) // nothing earned today yet: the purse is locked
         bank.earn(4, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // today's base, earned before starting
-        assertEquals(4, bank.spendableMinutes()) // 10 shown minus the 6 locked reserve
-        assertTrue(bank.open(10) is SpendResult.Started) // capped at the 4 spendable
+        // Earning today is doing the day: the purse opens with it, never before.
+        assertEquals(10, bank.spendableMinutes())
+        assertTrue(bank.open(10) is SpendResult.Started)
         val after = bank.balance()
-        assertEquals(6, after.reserve) // the purse itself untouched
-        assertEquals(6, after.minutes)
+        assertEquals(0, after.reserve) // the pass drew on base first and then the purse
+        assertEquals(0, after.minutes)
     }
 
     @Test fun earnAndReverse() = runTest {

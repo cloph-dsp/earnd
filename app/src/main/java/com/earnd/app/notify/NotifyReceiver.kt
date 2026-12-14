@@ -129,7 +129,8 @@ class NotifyReceiver : BroadcastReceiver() {
         const val ACTION_REPORT = "com.earnd.app.notify.REPORT"
         const val ACTION_WIND_DOWN = "com.earnd.app.notify.WIND_DOWN"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.COMEBACK, LedgerKind.UNDO)
+        private val EARN_KINDS = setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.EARN_BONUS,
+            LedgerKind.COMEBACK, LedgerKind.UNDO)
 
         /** A session spend and metered app use both count as leisure time; ADJUST refunds net against them.
          *  Period-carry adjustments (sentinel source) are moved balance, not refunds — excluded. */

@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import com.earnd.app.alarms.DayStart
 import com.earnd.app.data.Settings
 import com.earnd.app.data.SettingsRepository
 import com.earnd.app.data.dao.LedgerDao
@@ -23,9 +24,10 @@ import java.time.LocalDate
 
 /**
  * [resetsAt] is the next daily/weekly reset, null in rolling mode. [nextExpiryAt] and
- * [minutesExpiringNext] describe the soonest lapse of banked minutes: every lot dies at the midnight
- * after it was earned, so this is the hero's countdown in every mode. The reserve is never reported
- * there; it is a safety net, not a balance.
+ * [minutesExpiringNext] describe the soonest lapse of banked minutes: every lot dies at the sooner of
+ * its own window ([Settings.rollingExpiryHours], the same in every reset mode) and the midnight after
+ * it was earned. The reserve is never reported there; it is a safety net, not a balance, and it is
+ * spent after every other lot.
  */
 data class Balance(
     val minutes: Int,
@@ -39,6 +41,8 @@ data class Balance(
     val credit: Int = 0,
     /** Minutes kept back from expiry, spent after everything else and gone seven days after kept. */
     val reserve: Int = 0,
+    /** [minutes] minus the reserve while the reserve is locked (see [TimeBank.reserveLocked]). */
+    val spendable: Int = minutes,
 )
 
 sealed interface SpendResult {
@@ -106,22 +110,22 @@ class TimeBank(
         val next = ExpiryLedger.nextExpiry(l, now)
         val owed = debt()
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
+        val minutes = ExpiryLedger.balance(l, now)
+        val reserve = bag(now)
         Balance(
-            ExpiryLedger.balance(l, now), key, resetsAt(s, now), next?.at, next?.minutes ?: 0, owed,
+            minutes, key, resetsAt(s, now), next?.at, next?.minutes ?: 0, owed,
             credit = if (rolling && !gatePending(s, now)) (s.borrowCapMin - owed).coerceAtLeast(0) else 0,
-            reserve = bag(now),
+            reserve = reserve,
+            spendable = (minutes - if (reserveLocked(s, now)) reserve else 0).coerceAtLeast(0),
         )
     }
 
     /**
-     * Minutes actually spendable at [now]. While the wake gate is pending, reserve minutes stay
-     * visible in [balance] but locked — exactly like credit — so saved minutes cannot be spent
-     * before the day has begun, with nothing done today.
+     * Minutes actually spendable at [now]: everything but a locked reserve. Saved minutes stay
+     * visible in [Balance.minutes] while the day has not begun (see [reserveLocked]), exactly like
+     * credit is withheld.
      */
-    suspend fun spendableMinutes(now: Long = clock.now()): Int {
-        val b = balance(now)
-        return if (gatePending(settings.current(), now)) (b.minutes - b.reserve).coerceAtLeast(0) else b.minutes
-    }
+    suspend fun spendableMinutes(now: Long = clock.now()): Int = balance(now).spendable
 
     /** The gate is due: no credit is offered before the user says the day has begun. */
     private fun gatePending(s: Settings, now: Long): Boolean {
@@ -130,6 +134,24 @@ class TimeBank(
         if (s.onVacation(today) || s.onOffDay(today)) return false
         return !WakeDay.started(s, clock, now)
     }
+
+    /**
+     * The purse is locked until the day has begun: the user said so, earned something today, or
+     * reached the configured day-start time (weekend shift included). Vacation and off days leave it
+     * spendable. Unlike [gatePending] this holds whatever the wake gate is set to — saved minutes are
+     * not a way to spend the morning in bed.
+     */
+    private suspend fun reserveLocked(s: Settings, now: Long): Boolean {
+        val today = clock.localDate(now)
+        if (s.onVacation(today.toEpochDay()) || s.onOffDay(today.toEpochDay())) return false
+        if (WakeDay.started(s, clock, now)) return false
+        if (earnedToday(now) > 0) return false
+        return clock.minuteOfDay(now) < s.dayStartWeekdayMin + DayStart.shiftMin(s, today)
+    }
+
+    /** Minutes earned since local midnight: proof the day has begun. */
+    private suspend fun earnedToday(now: Long): Int =
+        ledger.netEarnedSince(clock.startOfDay(clock.localDate(now)))
 
     private suspend fun debt(): Int = settings.rawGet(DEBT_KEY)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
@@ -142,7 +164,8 @@ class TimeBank(
      * live [RESERVE_LIFE] from the moment they are kept and are spent after everything else. Two
      * things keep the purse earned rather than free: it never exceeds [Settings.reserveMax], and
      * never more than a fifth of the last week's earnings. It applies to every reset mode: a base lot
-     * dies at its day's midnight whichever mode the bank resets on.
+     * dies at the sooner of its [Settings.rollingExpiryHours] window and its day's midnight, whichever
+     * mode the bank resets on.
      */
     private suspend fun sweep(now: Long, s: Settings) {
         val cap = bagCapacity(s, now)
@@ -157,17 +180,14 @@ class TimeBank(
     }
 
     /**
-     * A lot whose minutes feed the reserve. Premium mints (a comeback, the day's lump, overflow) never
-     * do: they are a bonus on top of the day, not work that went unused. Those mints carry no kind, so
-     * their stamp is the tell — earned more than [PREMIUM_LIFE] before midnight, they expire exactly
-     * [PREMIUM_LIFE] after being earned. Accepted edges, pinned by tests: an evening premium lands on
-     * midnight and is indistinguishable from a base lot, so it keeps its fifth; a base lot earned in
-     * daylight under a [PREMIUM_LIFE] window looks premium and does not. The carry a mode flip writes
-     * ([PERIOD_CARRY_SOURCE_ID]) fails the source-id test as well: a carried balance never salvages.
+     * A lot whose minutes feed the reserve: work that went unused. Premium mints (a comeback, the
+     * day's lump, an overflow) never do — they are a bonus on top of the day, not work that expired —
+     * and they mint as their own kind so this can tell them apart. The stamp cannot: a base lot earned
+     * in daylight under a short [Settings.rollingExpiryHours] dies at the same instant a premium one
+     * does. ADJUST (a refund, a mode carry) never salvages either.
      */
     private fun isSalvageable(lot: Lot): Boolean =
-        lot.kind != LedgerKind.COMEBACK && (lot.sourceId ?: 0L) >= 0L &&
-            !(lot.expiresAt == lot.at + PREMIUM_LIFE && lot.expiresAt != midnightAfter(lot.at))
+        lot.kind == LedgerKind.EARN_HABIT || lot.kind == LedgerKind.EARN_TASK
 
     private suspend fun sweepExpired(now: Long, cap: Int, s: Settings) {
         // A watermark, not a rewrite: an expired lot keeps its remaining minutes, which an undo of its
@@ -178,14 +198,17 @@ class TimeBank(
         // skipped, not deferred — never re-counted, the purse just loses that credit; never
         // reset it, or re-forwarding re-sweeps lots already counted.
         if (now <= after) return
-        // Moves before the filter: a premium lot is not counted, and must not be re-read every sweep.
-        settings.rawPut(BAG_SWEPT_KEY, now.toString())
         val expired = ledger.expiredBetween(after, now).map { it.toLot() }.filter { isSalvageable(it) }
+        // Only a sweep that keeps something writes: the setting table is observed, and a read that
+        // found nothing to salvage must not invalidate it (every collector would re-decode).
         if (expired.isEmpty()) return
+        settings.rawPut(BAG_SWEPT_KEY, now.toString())
         val wasted = expired.sumOf { it.remaining }
         val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
-        settings.rawPut(BAG_CARRY_KEY, (carry % BAG_DIVISOR).toString())
-        val add = minOf(carry / BAG_DIVISOR, cap - bag(now))
+        val add = minOf(carry / BAG_DIVISOR, (cap - bag(now)).coerceAtLeast(0))
+        // Keep what the purse had no room for: rounding the remainder away here would drop minutes the
+        // cap, not the arithmetic, refused — the next sweep with room pays them from this carry.
+        settings.rawPut(BAG_CARRY_KEY, (carry - add * BAG_DIVISOR).toString())
         if (add > 0) {
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
                 periodKey = 0, expiresAt = now + RESERVE_LIFE, remaining = add))
@@ -308,13 +331,14 @@ class TimeBank(
         val key = clampedKey(s, now)
         // F6: refuse before ending a running pass (mirrors open()): a tap that cannot go
         // through destroys nothing. Its refund is sized against the pre-end balance, so a
-        // spend only the refund could cover is refused conservatively. While the wake gate is
-        // pending the reserve is locked, so only non-reserve minutes count (spend order is base
+        // spend only the refund could cover is refused conservatively. While the day has not
+        // begun the purse is locked, so only non-reserve minutes count (spend order is base
         // lots first, the purse last, so an in-budget plan never reaches it).
         val gate = gatePending(s, now)
-        val available = (ExpiryLedger.balance(lots(now), now) - if (gate) bag(now) else 0).coerceAtLeast(0)
+        val locked = reserveLocked(s, now)
+        val available = (ExpiryLedger.balance(lots(now), now) - if (locked) bag(now) else 0).coerceAtLeast(0)
         val plan = (if (minutes <= available) ExpiryLedger.spend(lots(now), now, minutes) else null)
-            ?: return@run SpendResult.Refused(if (gate) RefuseReason.WAKE_GATE else RefuseReason.NOT_ENOUGH)
+            ?: return@run SpendResult.Refused(if (gate || locked) RefuseReason.WAKE_GATE else RefuseReason.NOT_ENOUGH)
         endSessionLocked(now)
         applyChanges(plan)
         // F3: expiresAt on a SPEND row remembers the last lot touched, for refunds.
@@ -339,22 +363,23 @@ class TimeBank(
         sweep(now, s)
         val key = clampedKey(s, now)
         val rolling = s.resetPeriod == ResetPeriod.ROLLING
-        val gatePending = gatePending(s, now)
-        // While the gate is pending the reserve is locked beside credit: saved minutes are not
+        val gate = gatePending(s, now)
+        val locked = reserveLocked(s, now)
+        // While the day has not begun the reserve is locked beside credit: saved minutes are not
         // spendable before the day begins. The spend order touches base lots first, so capping
         // the banked amount at the non-reserve balance never reaches the purse.
         var banked = ExpiryLedger.balance(lots(now), now).coerceAtLeast(0)
-        if (gatePending) banked = (banked - bag(now)).coerceAtLeast(0)
-        var borrowable = if (rolling && !gatePending) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
+        if (locked) banked = (banked - bag(now)).coerceAtLeast(0)
+        var borrowable = if (rolling && !gate) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
         // Refuse before ending a running pass: nothing is destroyed when the tap cannot go through.
         if (banked + borrowable <= 0) return@run SpendResult.Refused(
-            if (gatePending) RefuseReason.WAKE_GATE else RefuseReason.NOT_ENOUGH,
+            if (gate || locked) RefuseReason.WAKE_GATE else RefuseReason.NOT_ENOUGH,
         )
         // A running pass returns its unused minutes before the next one is sized; that only adds funds.
         endSessionLocked(now)
         banked = ExpiryLedger.balance(lots(now), now).coerceAtLeast(0)
-        if (gatePending) banked = (banked - bag(now)).coerceAtLeast(0)
-        borrowable = if (rolling && !gatePending) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
+        if (locked) banked = (banked - bag(now)).coerceAtLeast(0)
+        borrowable = if (rolling && !gate) (s.borrowCapMin - debt()).coerceAtLeast(0) else 0
         val minutes = minOf(capped, banked + borrowable)
         val fromBank = minOf(banked, minutes)
         if (fromBank > 0) {
@@ -387,9 +412,9 @@ class TimeBank(
         sweep(now, s)
         val key = clampedKey(s, now)
         val l = lots(now)
-        // Metering never debits the reserve while the wake gate is pending (see spendableMinutes).
-        val gate = gatePending(s, now)
-        val available = (ExpiryLedger.balance(l, now) - if (gate) bag(now) else 0).coerceAtLeast(0)
+        // Metering never debits a locked reserve (see spendableMinutes).
+        val locked = reserveLocked(s, now)
+        val available = (ExpiryLedger.balance(l, now) - if (locked) bag(now) else 0).coerceAtLeast(0)
         val taken = minOf(minutes, available)
         if (meterCarry != null) settings.rawPut(MeterEngine.CARRY_KEY, meterCarry.toString()) // same-db DAO write joins the tx
         if (taken <= 0) return@run 0 // carry still persisted: preserves today's zero-balance persistence

@@ -5,10 +5,12 @@ import com.earnd.app.FakeLedgerDao
 import com.earnd.app.FakeSessionDao
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.SettingDao
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.data.entity.SettingEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -42,6 +44,17 @@ class ReserveTest {
 
     private suspend fun reserveRows(ledger: FakeLedgerDao) =
         ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }
+
+    /** Records every setting key written, so a read can be proven write-free. */
+    private class RecordingSettingDao(private val inner: FakeSettingDao) : SettingDao {
+        val puts = mutableListOf<String>()
+        override fun observeByPrefix(prefix: String) = inner.observeByPrefix(prefix)
+        override suspend fun byPrefix(prefix: String) = inner.byPrefix(prefix)
+        override suspend fun get(key: String) = inner.get(key)
+        override suspend fun put(s: SettingEntity) { puts += s.key; inner.put(s) }
+        override suspend fun insertIfAbsent(s: SettingEntity) = inner.insertIfAbsent(s)
+        override suspend fun delete(key: String) = inner.delete(key)
+    }
 
     @Test fun wastedMinutesAreKeptAtOneInFive() = runTest {
         val (bank, _) = env()
@@ -129,17 +142,20 @@ class ReserveTest {
     }
 
     @Test fun theDayLumpNeverFillsThePurse() = runTest {
+        // The lump dies at midnight, the same instant a base lot does: only its kind keeps it out.
         val (bank, _) = env()
-        bank.earn(ALL_DONE_BONUS_MIN, LedgerKind.EARN_HABIT, OwnerKind.HABIT, TimeBank.PERIOD_CARRY_SOURCE_ID * 5,
-            premium = true)
-        clock.advanceMin(7 * 60)
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
+        bank.earn(ALL_DONE_BONUS_MIN, LedgerKind.EARN_BONUS, OwnerKind.HABIT,
+            TimeBank.PERIOD_CARRY_SOURCE_ID * 5, premium = true)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
         assertEquals(0, bank.balance().reserve)
+        assertEquals(0, bank.balance().minutes)
     }
 
     @Test fun overflowNeverFillsThePurse() = runTest {
         val (bank, _, ledger) = env()
         bank.earn(5, 1) // the target
-        bank.earn(3, 1, premium = true) // the overflow
+        bank.earn(3, LedgerKind.EARN_BONUS, OwnerKind.HABIT, 1, premium = true) // the overflow
         clock.advanceMin(7 * 60) // the overflow is gone, the base lives until midnight
         assertEquals(5, bank.balance().minutes)
         assertEquals(0, bank.balance().reserve)
@@ -148,25 +164,29 @@ class ReserveTest {
         assertTrue(reserveRows(ledger).isNotEmpty())
     }
 
-    @Test fun eveningPremiumIsIndistinguishableAndKeepsItsFifth() = runTest {
-        // Accepted edge: at 23:00 a premium stamp lands on midnight, the same stamp a base lot gets,
-        // so the purse cannot tell it apart and keeps its fifth.
-        val (bank, _) = env()
-        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
-        bank.earn(30, 1, premium = true)
-        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
-        assertEquals(6, bank.balance().reserve) // a fifth of 30, and the week's net is that same 6
-    }
-
-    @Test fun daytimeBaseUnderASixHourWindowLooksPremiumAndLosesItsFifth() = runTest {
-        // Accepted edge: with a 6h expiry a daylight base lot is stamped exactly like a premium one,
-        // so it does not salvage.
+    @Test fun sixHourBaseLotInDaylightSalvages() = runTest {
+        // The stamp no longer tells a base lot from a bonus: with a 6h window a base lot earned in
+        // daylight dies at 16:00, exactly when an overflow would. Its kind says it was work.
         val (bank, settings) = env()
         settings.update { it.copy(rollingExpiryHours = 6) }
         bank.earn(30, 1)
         clock.advanceMin(7 * 60) // 17:00: the lot died at 16:00
-        assertEquals(0, bank.balance().reserve)
-        assertEquals(0, bank.balance().minutes)
+        assertEquals(6, bank.balance().reserve)
+        assertEquals(6, bank.balance().minutes)
+    }
+
+    @Test fun eveningBonusStaysOutOfThePurse() = runTest {
+        // A bonus is out of the purse by kind, not by its stamp: earned at 23:00 it dies at midnight,
+        // the instant a base lot does, and must still keep nothing of its own.
+        val (bank, _) = env()
+        bank.earn(100, 1) // a day lot at 10:00: what is left at 22:00 keeps its fifth
+        clock.set(LocalDateTime.of(2026, 3, 4, 21, 0))
+        assertEquals(90, bank.debitMetered(90)) // most of it is used, so little is left to waste
+        clock.set(LocalDateTime.of(2026, 3, 4, 23, 0))
+        assertEquals(2, bank.balance().reserve) // a fifth of the 10 that was left, and the week has room
+        bank.earn(30, LedgerKind.EARN_BONUS, OwnerKind.HABIT, 1, premium = true)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        assertEquals(2, bank.balance().reserve) // the purse did not grow
     }
 
     @Test fun thePurseIsTrimmedToTheCapWhenTheSettingShrinks() = runTest {
@@ -206,7 +226,7 @@ class ReserveTest {
 
     @Test fun undoingAPremiumEarnClawsNothingFromThePurse() = runTest {
         val (bank, _) = env()
-        bank.earn(30, 1, premium = true)
+        bank.earn(30, LedgerKind.EARN_BONUS, OwnerKind.HABIT, 1, premium = true)
         clock.advanceMin(7 * 60) // the premium lot died and fed the purse nothing
         assertEquals(0, bank.balance().reserve)
         assertEquals(0, bank.reverse(OwnerKind.HABIT, 1))
@@ -262,6 +282,47 @@ class ReserveTest {
         // A further read with nothing newly expired must not add a row.
         bank.balance()
         assertEquals(2, reserveRows(ledger).size)
+    }
+
+    @Test fun fetchIsCapped_CarryRetained() = runTest {
+        // L3: a sweep capped by a full purse must keep the unspent carry instead of rounding it away.
+        // The next sweep with room in the purse pays from that carry.
+        val (bank, _) = env()
+        bank.earn(60, 1)
+        clock.advanceMin(13 * 60) // Wed 23:00: 60 wasted keeps 12 (the week's fifth)
+        assertEquals(12, bank.balance().reserve)
+        bank.earn(40, 2)
+        clock.advanceMin(13 * 60) // Thu 12:00: another 8 fills the purse to its cap of 20
+        assertEquals(20, bank.balance().reserve)
+        bank.earn(30, 3)
+        clock.set(LocalDateTime.of(2026, 3, 6, 8, 30)) // Fri: the 30 died at midnight, the purse is full
+        assertEquals(20, bank.balance().reserve)
+        // Spend most of the purse: 5 left, and the cap has room again.
+        assertTrue(bank.open(15) is SpendResult.Started)
+        assertEquals(5, bank.balance().reserve)
+        bank.earn(30, 4)
+        clock.set(LocalDateTime.of(2026, 3, 7, 9, 0)) // Sat: that 30 died last evening
+        // 30 fresh waste plus the 30 the capped sweep kept is 60: a fifth is 12, and 15 fits the cap.
+        assertEquals(17, bank.balance().reserve)
+    }
+
+    @Test fun watermarkWrittenOnlyWhenSomethingExpired() = runTest {
+        val dao = RecordingSettingDao(FakeSettingDao())
+        val settings = SettingsRepository(dao, clock)
+        val ledger = FakeLedgerDao()
+        val bank = TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus())
+        bank.balance() // the one-off transition writes its own flag
+        dao.puts.clear()
+        bank.balance()
+        clock.advanceMin(1) // the wall clock moves, as it does between reads on device
+        bank.balance()
+        clock.advanceMin(1)
+        assertTrue("a quiet read must not write: ${dao.puts}", dao.puts.isEmpty())
+        bank.earn(30, 1)
+        dao.puts.clear()
+        clock.advanceMin(14 * 60) // past the lot's midnight expiry
+        bank.balance()
+        assertEquals(1, dao.puts.count { it == "raw.bank.bagSwept" })
     }
 
     @Test fun conversionPullsALegacyRollingLotBackToMidnightAndDatesTheReserve() = runTest {

@@ -192,7 +192,10 @@ class DomainConcurrencyTest {
             (1..5).map { async { svc.checkIn(id) } }.awaitAll()
         }
 
-        // 10 for the target, then the +50% overflow cap; a race would pay 10 twice.
-        assertEquals(15, ledger.rows.value.filter { it.kind == LedgerKind.EARN_HABIT }.sumOf { it.minutes })
+        // 10 for the target, then the +50% overflow cap; a race would pay 10 twice. The overflow
+        // mints as EARN_BONUS, so both kinds are the day's pay.
+        assertEquals(15, ledger.rows.value
+            .filter { it.kind == LedgerKind.EARN_HABIT || it.kind == LedgerKind.EARN_BONUS }
+            .sumOf { it.minutes })
     }
 }
