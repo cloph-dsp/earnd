@@ -40,6 +40,17 @@ class ReserveZeroVisibleTest {
         assertEquals(listOf(6 to 7, 3 to 1), lines.map { it.minutes to it.daysLeft })
     }
 
+    @Test fun lotsSharingTheRoundedExpiryMergeIntoOneLine() {
+        val lines = reserveLotLines(
+            listOf(
+                lot(remaining = 1, expiresAt = now + 6 * day + 23 * 60 * 60 * 1000),
+                lot(remaining = 13, expiresAt = now + 6 * day + 20 * 60 * 60 * 1000),
+            ),
+            now,
+        )
+        assertEquals(listOf(14 to 7), lines.map { it.minutes to it.daysLeft })
+    }
+
     @Test fun headroomIsTheSweepCapMinusHeld() {
         assertEquals(6, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 4))
         assertEquals(0, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 12))

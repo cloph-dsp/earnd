@@ -92,14 +92,16 @@ data class ReserveLotLine(val minutes: Int, val daysLeft: Int)
 private const val DAY_MS = 24 * 60 * 60 * 1000L
 private const val RESERVE_DAYS_LEFT = 7
 
-/** Live reserve lots as display lines: spent lots drop out and a part-day left rounds up to one day. */
+/** Live reserve lots as display lines: spent lots drop out, a part-day left rounds up to one day,
+ *  and lots sharing that rounded expiry merge into one line — separate lines with the same "dies in
+ *  N days" read as the same text twice. */
 fun reserveLotLines(lots: List<LedgerEntryEntity>, now: Long): List<ReserveLotLine> =
     lots.filter { it.remaining > 0 }.map { lot ->
         val days = lot.expiresAt?.let { exp ->
             if (exp <= now) 0 else ((exp - now + DAY_MS - 1) / DAY_MS).toInt()
         } ?: RESERVE_DAYS_LEFT
         ReserveLotLine(lot.remaining, days.coerceIn(0, RESERVE_DAYS_LEFT))
-    }
+    }.groupBy { it.daysLeft }.map { (days, group) -> ReserveLotLine(group.sumOf { it.minutes }, days) }
 
 /**
  * Minutes the purse can still take today: the same cap the sweep uses
