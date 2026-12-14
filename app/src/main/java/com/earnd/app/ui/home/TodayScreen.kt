@@ -261,7 +261,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         reserveLots = reserveLots,
         earned7 = earned7,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen,
-        hasPendingWork = hasPendingWork)
+        hasPendingWork = hasPendingWork, spendableMin = balance?.spendable ?: 0)
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val haptic = LocalHapticFeedback.current
