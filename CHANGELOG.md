@@ -376,6 +376,9 @@
   size to the provider's minimum width — so every title collapsed to the minimum budget and
   only an emoji plus the ellipsis survived. It now reads the size once at the top with the
   exact (host) size mode, like the habits strip already did.
+- **The balance card says less (v91):** the reserve summary line, the purse headroom line and
+  the always-on metering hint left the Home card. What stays is the balance, the next expiry
+  and the reserve lots themselves; the model lives on the Time Bank page.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
