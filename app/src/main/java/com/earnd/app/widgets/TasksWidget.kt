@@ -17,6 +17,7 @@ import androidx.glance.appwidget.CheckBox
 import androidx.glance.appwidget.CheckboxDefaults
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.action.actionStartActivity
@@ -44,6 +45,9 @@ import com.earnd.app.ServiceLocator
 
 /** 4x2 widget: pending tasks (overdue and today first); check one to complete it. */
 class TasksWidget : GlanceAppWidget() {
+    // Exact, like HabitsWidget: the default Single mode pins LocalSize to the provider's
+    // minWidth, so the title budget came out at the clamp whatever the host size really is.
+    override val sizeMode: SizeMode = SizeMode.Exact
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         // Read inside the composition: the Glance session outlives a single update, so data
         // captured before provideContent would go stale after a check.

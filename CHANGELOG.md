@@ -371,10 +371,11 @@
   expire is kept now (was one in three, and the purse cap is a fifth of the week's earnings to
   match), and reserve minutes stay locked while the wake gate is pending — shown in the balance,
   spendable only once the day has been started, like credit. Today's own earnings still spend.
-- **Tasks widget titles were cut to their first glyph (v89):** the title budget was measured
-  from the size inside a lazy list item, which is not the widget size, so every title collapsed
-  to the minimum and only an emoji plus the ellipsis survived. The widget size is now read once
-  at the top, like the habits strip already did.
+- **Tasks widget titles were cut to their first glyph (v89/v90):** the title budget needs the
+  widget's real size, but the widget used Glance's default size mode, which pins the reported
+  size to the provider's minimum width — so every title collapsed to the minimum budget and
+  only an emoji plus the ellipsis survived. It now reads the size once at the top with the
+  exact (host) size mode, like the habits strip already did.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
