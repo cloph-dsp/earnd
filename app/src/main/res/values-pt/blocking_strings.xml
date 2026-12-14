@@ -19,7 +19,6 @@
     <string name="blocking_hard_mode_headline_locked">%1$s fica bloqueada no modo rígido</string>
     <string name="blocking_hard_mode_note_no_unlock">Modo rígido: os minutos não se gastam à mão e o desbloqueio de tudo feito está desligado nas Definições, por isso terminar os hábitos de hoje não abre apps (uma tolerância de deitar ainda se aplica).</string>
     <string name="blocking_hard_mode_done_closed">Os hábitos de hoje estão feitos, mas a janela de desbloqueio fechou.</string>
-    <string name="blocking_hard_mode_done_locked">Os hábitos de hoje estão feitos, mas o desbloqueio de tudo feito está desligado.</string>
     <string name="blocking_habit_progress">%1$d/%2$d hoje</string>
     <string name="blocking_task_today">Tarefa, para hoje</string>
     <string name="blocking_task_overdue">Tarefa em atraso</string>

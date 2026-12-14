@@ -19,7 +19,6 @@
     <string name="blocking_hard_mode_headline_locked">%1$s stays locked in hard mode</string>
     <string name="blocking_hard_mode_note_no_unlock">Hard mode: minutes can\'t be spent by hand, and the all-done unlock is off in Settings, so finishing today\'s habits won\'t open apps (a bedtime grace window still applies).</string>
     <string name="blocking_hard_mode_done_closed">Today\'s habits are done, but the unlock window has closed.</string>
-    <string name="blocking_hard_mode_done_locked">Today\'s habits are done, but the all-done unlock is off.</string>
     <string name="blocking_habit_progress">%1$d/%2$d today</string>
     <string name="blocking_task_today">Task, due today</string>
     <string name="blocking_task_overdue">Task, overdue</string>

@@ -5,6 +5,7 @@ import com.earnd.app.FakeLedgerDao
 import com.earnd.app.FakeSessionDao
 import com.earnd.app.FakeSettingDao
 import com.earnd.app.data.SettingsRepository
+import com.earnd.app.data.dao.SettingDao
 import com.earnd.app.data.entity.AppRule
 import com.earnd.app.data.entity.AppRuleEntity
 import com.earnd.app.data.entity.CheckInEntity
@@ -12,6 +13,7 @@ import com.earnd.app.data.entity.HabitEntity
 import com.earnd.app.data.entity.LedgerKind
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
+import com.earnd.app.data.entity.SettingEntity
 import com.earnd.app.ui.settings.SettingsChanges
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -258,6 +260,38 @@ class MeteringTest {
         assertEquals(0, e3.advance(clock.now()))
         assertNull(e3.current())
         assertEquals(10, bank.balance().minutes)
+    }
+
+    /** Records every setting key written, so a persist can be proven write-free when nothing changed. */
+    private class RecordingSettingDao(private val inner: FakeSettingDao) : SettingDao {
+        val puts = mutableListOf<String>()
+        override fun observeByPrefix(prefix: String) = inner.observeByPrefix(prefix)
+        override suspend fun byPrefix(prefix: String) = inner.byPrefix(prefix)
+        override suspend fun get(key: String) = inner.get(key)
+        override suspend fun put(s: SettingEntity) { puts += s.key; inner.put(s) }
+        override suspend fun insertIfAbsent(s: SettingEntity) = inner.insertIfAbsent(s)
+        override suspend fun delete(key: String) = inner.delete(key)
+    }
+
+    @Test fun anUnchangedMeterSnapshotIsNotRewritten() = runTest {
+        // Measured through the real store, not the injected lambda: a write here invalidates every settings collector.
+        val dao = RecordingSettingDao(FakeSettingDao().apply { rows.value = mapOf("s.reserveMax" to "0") })
+        val store = SettingsRepository(dao, clock)
+        val ledger = FakeLedgerDao()
+        val bank = TimeBank(ledger, FakeSessionDao(), store, clock, ChangeBus())
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        var carry = 0L
+        val e = MeterEngine(
+            debit = { m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) },
+            loadCarry = { carry }, elapsedNow = { clock.nowMs },
+            loadState = { store.rawGet("meter.state") },
+            saveState = { store.rawPut("meter.state", it) },
+        )
+        val target = MeterActive("k", "p", 50, clock.now())
+        e.switchTo(target, clock.now())
+        assertEquals(1, dao.puts.count { it == "raw.meter.state" })
+        e.switchTo(target, clock.now()) // same target at the same instant: nothing changed
+        assertEquals(1, dao.puts.count { it == "raw.meter.state" })
     }
 
     @Test fun restartPreservesPkgSince() = runTest {

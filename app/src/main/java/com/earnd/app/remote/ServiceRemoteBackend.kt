@@ -20,6 +20,8 @@ import com.earnd.app.domain.HabitService
 import com.earnd.app.domain.TaskBucket
 import com.earnd.app.domain.TaskService
 import com.earnd.app.domain.TimeBank
+import com.earnd.app.domain.localDate
+import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
 import java.io.File
 import java.time.LocalDate
@@ -60,6 +62,10 @@ class ServiceRemoteBackend(
         return Json.obj(
             "now" to now,
             "balanceMinutes" to bal.minutes,
+            "spendableMinutes" to bal.spendable,
+            "reserveMinutes" to bal.reserve,
+            // The same predicate the purse lock uses: any earning since local midnight means the day has begun.
+            "earnedToday" to db.ledgerDao().netEarnedSince(clock.startOfDay(clock.localDate(now))),
             "creditMinutes" to bal.credit,
             "debtMinutes" to bal.debt,
             "resetsAt" to bal.resetsAt,

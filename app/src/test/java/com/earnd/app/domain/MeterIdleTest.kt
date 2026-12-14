@@ -1,5 +1,6 @@
 package com.earnd.app.domain
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,6 +37,24 @@ class MeterIdleTest {
         assertTrue(MeterIdle.armDue(0, 1_000))
         assertFalse(MeterIdle.armDue(5_000, 5_999))
         assertTrue(MeterIdle.armDue(5_000, 6_000))
+    }
+
+    @Test fun idleTimerFiringWhileStillCountingRearms() {
+        assertEquals(PassIdle.Next.Rearm, PassIdle.next(fired = true, isSpend = true, counting = true))
+    }
+
+    @Test fun idleTimerFiringWhenNotCountingEndsThePass() {
+        assertEquals(PassIdle.Next.End, PassIdle.next(fired = true, isSpend = true, counting = false))
+    }
+
+    @Test fun idleTimerFiringWithoutASpendPassDisarms() {
+        assertEquals(PassIdle.Next.Disarm, PassIdle.next(fired = true, isSpend = false, counting = false))
+        assertEquals(PassIdle.Next.Disarm, PassIdle.next(fired = true, isSpend = false, counting = true))
+    }
+
+    /** A timer still pending means the pass is armed: the state the touch handler relies on to re-arm. */
+    @Test fun aPendingTimerKeepsThePassArmed() {
+        assertEquals(PassIdle.Next.Rearm, PassIdle.next(fired = false, isSpend = true, counting = true))
     }
 
     @Test fun onlyVideoPlayersArePassive() {

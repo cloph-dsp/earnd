@@ -109,7 +109,22 @@ object MeterIdle {
 
 /** Pure rule for OPEN-1: a bought SPEND pass idling on the table ends (refunding unused minutes); ALL_DONE and counting sessions never end this way. */
 object PassIdle {
+    /** What the idle timer does when it looks at the session now: end it, re-arm, or stop watching. */
+    enum class Next { End, Rearm, Disarm }
+
     fun shouldEnd(isSpend: Boolean, counting: Boolean): Boolean = isSpend && !counting
+
+    /**
+     * The idle-end decision. A pass that is still counting keeps its timer armed instead of
+     * dropping it (a touch may have been throttled by [MeterIdle.armDue], and a disarmed timer
+     * would only come back on the next 30 s tick); a pass that stopped counting ends; anything
+     * that is not a SPEND pass — or a timer that has not fired yet — only keeps or drops the watch.
+     */
+    fun next(fired: Boolean, isSpend: Boolean, counting: Boolean): Next = when {
+        !isSpend -> Next.Disarm
+        !fired || counting -> Next.Rearm
+        else -> Next.End
+    }
 
     /**
      * Milliseconds until the idle grace expires, or null when no touch has been seen yet (just-opened counts,

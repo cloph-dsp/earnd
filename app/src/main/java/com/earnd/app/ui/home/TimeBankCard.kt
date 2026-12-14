@@ -82,6 +82,8 @@ data class BankState(
     val windowKnown: Boolean = true,
     /** The purse lot by lot (minutes and days until each dies), loaded at Today. Empty until read. */
     val reserveLots: List<ReserveLotLine> = emptyList(),
+    /** [balance] less a purse locked until the day begins: the hero shows what can be spent now. */
+    val spendableMin: Int = balance,
 )
 
 /** One reserve lot as the card shows it: how many minutes, and their whole days left (rounded up). */
@@ -169,13 +171,13 @@ fun TimeBankCard(
                 OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(stringResource(R.string.home_bank_lock_now)) }
             } else {
                 // The unlock cap limits one session, not the bank, so it is not a scale for the balance.
-                val scale = maxOf(DRAIN_REFERENCE_MIN, (state.balance + 29) / 30 * 30)
+                val scale = maxOf(DRAIN_REFERENCE_MIN, (state.spendableMin + 29) / 30 * 30)
                 Text(stringResource(R.string.home_bank_locked_balance), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp), color = p.secondary)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (state.loading) "—" else "${state.balance}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
+                    Text(if (state.loading) "—" else "${state.spendableMin}", style = NumberStyle.copy(fontSize = 64.sp, lineHeight = 64.sp), color = p.amber)
                     Text(" min", Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = p.secondary)
                 }
-                DrainRuler(state.balance, scale)
+                DrainRuler(state.spendableMin, scale)
                 DrainScale(scale)
                 if (state.nextExpiryAt != null && state.minutesExpiringNext > 0) {
                     Num(
@@ -214,15 +216,15 @@ fun TimeBankCard(
                         stringResource(R.string.home_bank_hard_mode),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
-                    state.passes && state.balance >= 5 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
-                    state.creditMin > 0 -> CreditBlock(state.balance, state.creditMin, onOpen)
+                    state.passes && state.spendableMin >= 5 -> SpendPicker(state.spendableMin, state.unlockCapMin, onSpend)
+                    state.creditMin > 0 -> CreditBlock(state.spendableMin, state.creditMin, onOpen)
                     state.passes -> Text(
                         stringResource(R.string.home_bank_short_hint),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
                     // Metered mode needs no explanation line here: the model is stated on the
                     // Time Bank page, and a static hint spent a line of the card every day.
-                    state.balance > 0 -> Unit
+                    state.spendableMin > 0 -> Unit
                     else -> if (state.hasPendingWork) Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 }
             }

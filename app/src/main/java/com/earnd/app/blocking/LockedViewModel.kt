@@ -36,6 +36,8 @@ sealed interface EarnItem {
 
 data class LockedUi(
     val balanceMinutes: Int = 0,
+    /** [balanceMinutes] less a purse locked until the day begins (see [com.earnd.app.domain.TimeBank.spendableMinutes]): what a pass may actually spend. */
+    val spendableMinutes: Int = 0,
     val creditMinutes: Int = 0,
     val hardMode: Boolean = false,
     val unlockCapMin: Int? = null,
@@ -57,6 +59,11 @@ data class LockedUi(
     /** A lock action is in flight; buttons disable so a double-tap cannot launch twice. */
     val busy: Boolean = false,
 )
+
+/** What the lock screen may offer: only minutes the bank can spend now, plus credit (the gate may still refuse it before the day begins). */
+object PassOffer {
+    fun available(spendableMinutes: Int, creditMinutes: Int): Int = spendableMinutes + creditMinutes
+}
 
 /** Day-keyed attempt count, process-lifetime (one shared instance in [LockedViewModel]'s companion). */
 class DayAttemptCounter {
@@ -143,7 +150,7 @@ class LockedViewModel(initialCause: BlockCause) : ViewModel() {
         val graceUsed = bedStart != null &&
             (sessions.lastWithReason(SessionReason.BEDTIME_GRACE)?.startedAt ?: Long.MIN_VALUE) >= bedStart
         LockedUi(
-            balanceMinutes = bal.minutes, creditMinutes = bal.credit, hardMode = s.hardMode,
+            balanceMinutes = bal.minutes, spendableMinutes = bal.spendable, creditMinutes = bal.credit, hardMode = s.hardMode,
             unlockCapMin = s.unlockCapMin, wakePending = pending, reserveMinutes = bal.reserve, items = h + t,
             graceMin = s.bedtimeGraceMin, allDoneUnlock = s.allDoneUnlock, graceUsed = graceUsed,
             attemptsToday = tries,

@@ -122,6 +122,8 @@ class MeterEngine(
     @Volatile private var consecutiveFailures = 0
     private var restoreTried = false
     @Volatile private var snapshotSuppressed = false
+    /** Last snapshot written: an unchanged one is not written again (see [persistLocked]). */
+    private var lastSnapshot: String? = null
 
     private data class RestoredState(
         val key: String, val pkg: String, val rate: Int, val sinceWall: Long, val sinceElapsed: Long,
@@ -174,8 +176,12 @@ class MeterEngine(
     private suspend fun persistLocked() {
         val c = carry ?: return // never clobber an unconsumed snapshot with carry=0
         val a = active
-        if (a != null) saveState("${a.key}|${a.pkg}|${a.ratePct}|${a.since}|${a.sinceElapsed}|${lastAt ?: 0L}|$c|$rawPending")
-        else saveState("||0|0|0|${lastAt ?: 0L}|$c|0") // empty key = carry-only; clears a stopped meter's snapshot
+        val snapshot = if (a != null) "${a.key}|${a.pkg}|${a.ratePct}|${a.since}|${a.sinceElapsed}|${lastAt ?: 0L}|$c|$rawPending"
+            else "||0|0|0|${lastAt ?: 0L}|$c|0" // empty key = carry-only; clears a stopped meter's snapshot
+        // The setting table is observed: rewriting an identical row would invalidate every settings collector.
+        if (snapshot == lastSnapshot) return
+        saveState(snapshot)
+        lastSnapshot = snapshot
     }
 
     /** True after 3 straight debit failures: metering is not charging — the guard locks. */

@@ -534,7 +534,10 @@ class GuardAccessibilityService : AccessibilityService() {
     /**
      * Proactive idle-end for a bought pass. A timer is needed because no accessibility event arrives while
      * the phone sits idle, so nothing would evaluate at grace expiry and the pass would burn by the clock.
-     * Re-armed on every touch; when it fires it re-verifies idleness and that the session is still SPEND.
+     * Re-armed on every touch (throttled by [MeterIdle.armDue]); when it fires it re-verifies idleness and
+     * that the session is still SPEND, and re-arms while the pass is still counting.
+     * Invariant: while a timer is pending the pass is armed, and a timer that fires neither ends nor
+     * silently disarms a pass that is still counting — it re-arms until the pass ends.
      */
     private fun scheduleIdleEnd() {
         val now = elapsedNow()
@@ -544,13 +547,20 @@ class GuardAccessibilityService : AccessibilityService() {
         if (MeterIdle.passive(foregroundPkg)) return
         val wait = PassIdle.waitMs(lastTouch, now, MeterIdle.GRACE_MS) ?: return
         lastIdleArmMs = now
+        idleEndArmed = true
         idleJob = scope.launch {
             delay(wait + 50)
             idleJob = null
-            idleEndArmed = false
             val active = attempt { ServiceLocator.timeBank.activeSession() }.getOrNull()
-            if (PassIdle.shouldEnd(active?.reason == SessionReason.SPEND, counting = !idleNow())) {
-                attempt { ServiceLocator.timeBank.endSession() }
+            when (PassIdle.next(fired = true, isSpend = active?.reason == SessionReason.SPEND, counting = !idleNow())) {
+                PassIdle.Next.End -> {
+                    idleEndArmed = false
+                    attempt { ServiceLocator.timeBank.endSession() }
+                }
+                // Still counting: the timer fired on a stale touch. Keep the pass armed instead of
+                // waiting for the 30 s tick to notice.
+                PassIdle.Next.Rearm -> scheduleIdleEnd()
+                PassIdle.Next.Disarm -> cancelIdleEnd()
             }
         }
     }
