@@ -179,8 +179,12 @@ internal object WidgetHabit {
         return ((cellW - taken) / (sp * 0.6f * fontScale)).toInt().coerceAtLeast(4)
     }
 
-    /** Truncates a name to [chars]: Glance 1.0.0's Text has no ellipsis overflow. */
-    fun fitName(name: String, chars: Int): String =
-        if (name.length <= chars) name
-        else name.take((chars - 1).coerceAtLeast(1)).trimEnd() + "\u2026"
+    /** Truncates a name to [chars]: Glance 1.0.0's Text has no ellipsis overflow. A cut landing
+     *  between a surrogate pair (an emoji title) drops the dangling half instead of rendering it. */
+    fun fitName(name: String, chars: Int): String {
+        if (name.length <= chars) return name
+        var cut = name.take((chars - 1).coerceAtLeast(1))
+        if (cut.isNotEmpty() && cut.last().isHighSurrogate()) cut = cut.dropLast(1)
+        return cut.trimEnd() + "\u2026"
+    }
 }

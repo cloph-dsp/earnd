@@ -56,6 +56,10 @@ class TasksWidget : GlanceAppWidget() {
 
     @Composable
     private fun Content(context: Context, state: WidgetTasks.State) {
+        // Title budget from the widget size HERE, handed to the rows: LocalSize inside a
+        // LazyColumn item is not the widget size, and rows sized there collapse to the clamp.
+        val innerW = LocalSize.current.width.value - 24f // the column's 12dp padding, both sides
+        val fontScale = LocalContext.current.resources.configuration.fontScale
         Column(
             modifier = GlanceModifier.fillMaxSize().cornerRadius(4.dp)
                 .background(WidgetColors.surface).padding(12.dp),
@@ -81,7 +85,7 @@ class TasksWidget : GlanceAppWidget() {
                 )
             } else {
                 LazyColumn {
-                    items(state.rows, itemId = { it.id }) { row -> TaskRow(context, row) }
+                    items(state.rows, itemId = { it.id }) { row -> TaskRow(context, row, innerW, fontScale) }
                     if (state.overflow > 0) {
                         item { MoreRow(context, state.overflow) }
                     }
@@ -105,12 +109,11 @@ class TasksWidget : GlanceAppWidget() {
     }
 
     @Composable
-    private fun TaskRow(context: Context, row: WidgetTasks.Row) {
+    private fun TaskRow(context: Context, row: WidgetTasks.Row, innerW: Float, fontScale: Float) {
         // Fit the title beside the checkbox (and the date label when shown) instead of clipping hard.
         val allowance = 24f + 32f + 4f +
             if (row.whenLabel.isEmpty()) 0f else 6f + row.whenLabel.length * 7f
-        val titleChars = ((LocalSize.current.width.value - allowance) /
-            (13f * 0.6f * LocalContext.current.resources.configuration.fontScale)).toInt().coerceAtLeast(4)
+        val titleChars = ((innerW - allowance) / (13f * 0.6f * fontScale)).toInt().coerceAtLeast(4)
         Row(
             modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,

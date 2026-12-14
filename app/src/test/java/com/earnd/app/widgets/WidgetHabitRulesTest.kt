@@ -105,6 +105,14 @@ class WidgetHabitRulesTest {
     }
 
     @Test
+    fun fitNameNeverSplitsAnEmojiSurrogatePair() {
+        // "🎁 x": the pair costs 2 of the 4 budgeted units, the space trims away.
+        assertEquals("\uD83C\uDF81\u2026", WidgetHabit.fitName("\uD83C\uDF81 compensacao", 4))
+        // A cut landing mid-pair drops the dangling half.
+        assertEquals("ab\u2026", WidgetHabit.fitName("ab\uD83C\uDF81cd", 4))
+    }
+
+    @Test
     fun stripNameCharsFitsAWideTwoColumnCell() {
         assertTrue(WidgetHabit.stripNameChars(304f, 2, compact = false) >= 18)
     }
