@@ -1,6 +1,7 @@
 package com.earnd.app.ui.habits
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -12,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -34,6 +36,17 @@ internal fun AmountDialog(h: HabitEntity, loggedAmount: Double = 0.0, onDismiss:
                     label = { Text(stringResource(R.string.home_amount_prompt, unit)) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 )
+                // One tap fills the field with a quarter, half, or the rest of the target; nothing submits.
+                val chips = HabitRules.amountChips(h.targetQuantity, loggedAmount)
+                if (chips.isNotEmpty()) {
+                    Row(Modifier.padding(top = 8.dp)) {
+                        chips.forEach { chip ->
+                            TextButton(onClick = { text = HabitRules.formatAmount(chip) }) {
+                                Text(HabitRules.formatAmount(chip))
+                            }
+                        }
+                    }
+                }
                 if (loggedAmount > 0) Text(
                     stringResource(
                         R.string.habits_amount_logged,

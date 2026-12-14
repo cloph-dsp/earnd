@@ -616,7 +616,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     }
     askAmountId?.let { id ->
         val h = (shownHabits + habits).firstOrNull { it.habit.id == id }?.habit ?: return@let
-        AmountDialog(h, onDismiss = { askAmountId = null }) { amount ->
+        AmountDialog(h, loggedAmount = HabitRules.quantityDone(byHabit[h.id].orEmpty()), onDismiss = { askAmountId = null }) { amount ->
             askAmountId = null
             checkInFlight = true
             launchUi(snackbar, checkInFailed) {

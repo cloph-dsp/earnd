@@ -52,6 +52,11 @@ class HabitUiLogicTest {
         assertNull(HabitRules.parseAmount("abc"))
         assertEquals("2", HabitRules.formatAmount(2.0))
         assertEquals("0.25", HabitRules.formatAmount(0.25))
+        // Chips: quarter, half, remaining — positive and distinct.
+        assertEquals(listOf(1.0, 2.0, 3.0), HabitRules.amountChips(4.0, logged = 1.0))
+        assertEquals(listOf(1.0, 2.0), HabitRules.amountChips(4.0, logged = 4.0))
+        assertEquals(listOf(1.0, 2.0), HabitRules.amountChips(4.0, logged = 2.0))
+        assertEquals(emptyList<Double>(), HabitRules.amountChips(null, logged = 0.0))
     }
 
     @Test fun moveReorders() {

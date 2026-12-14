@@ -95,6 +95,17 @@ object HabitRules {
     fun dayComplete(h: HabitEntity, dayCheckIns: List<CheckInEntity>): Boolean = HabitProgress.isComplete(h, dayCheckIns)
 
     /**
+     * One-tap amounts for the quantity dialog: a quarter and a half of the target, plus
+     * what is left of it. Positive and distinct only; tapping a chip fills the field and
+     * never submits, so a wrong guess costs nothing.
+     */
+    fun amountChips(target: Double?, logged: Double): List<Double> {
+        if (target == null || target <= 0.0) return emptyList()
+        val remaining = target - logged
+        return listOf(target / 4, target / 2, remaining).filter { it > 0 }.distinct()
+    }
+
+    /**
      * What today can still pay, habits plus tasks, or null when the figure would be a guess:
      * in backfill mode (the promise is about today) and while the task nets are still loading
      * ([taskRemainingPayable] null). Display only: habits reuse [nextReward] exactly, so the
