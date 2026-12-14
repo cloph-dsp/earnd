@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -138,8 +139,10 @@ private const val DRAIN_SEGMENTS = 10
 @Composable
 fun DrainScale(full: Int, modifier: Modifier = Modifier, semanticsLabel: String? = null) {
     val style = NumberStyle.copy(fontSize = 12.sp)
+    // One TalkBack stop for the whole scale (or none, when decoratively bare): the numerals
+    // must not each announce on their own.
     Row(modifier.fillMaxWidth().padding(top = 4.dp)
-        .then(if (semanticsLabel == null) Modifier else Modifier.semantics { contentDescription = semanticsLabel })) {
+        .clearAndSetSemantics { if (semanticsLabel != null) contentDescription = semanticsLabel }) {
         // Three equal cells put the middle numeral on the ruler's 50% mark,
         // where the quantity it names actually is; SpaceBetween would centre
         // it in the leftover space instead.

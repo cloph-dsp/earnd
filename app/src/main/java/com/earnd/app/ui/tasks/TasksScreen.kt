@@ -71,6 +71,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.earnd.app.data.entity.FocusState
 import com.earnd.app.focus.FocusMath
@@ -125,7 +126,7 @@ fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.tasks_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.tasks_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f).semantics { heading() })
             }
         }
         if (lists.values.all { it != null && it.isEmpty() }) {
@@ -202,9 +203,9 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
                 }
             },
             reward = false,
-            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = t.title },
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = t.title },
         )
-        Column(Modifier.weight(1f).offset(x = (-17).dp).padding(vertical = 6.dp)) {
+        Column(Modifier.weight(1f).offset(x = (-16).dp).padding(vertical = 6.dp)) {
             // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Text(
@@ -229,7 +230,7 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
                     subLabel?.let { add(it) }
                 }
                 if (meta.isNotEmpty() || t.repeats || (t.priority == Priority.HIGH && !done)) Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (meta.isNotEmpty()) Num(meta.joinToString("  "), color = if (done) Earnd.palette.muted else Earnd.palette.secondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (meta.isNotEmpty()) Num(meta.joinToString("  "), Modifier.weight(1f, fill = false), color = if (done) Earnd.palette.muted else Earnd.palette.secondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     if (t.repeats) Icon(Icons.Outlined.Repeat, stringResource(R.string.tasks_repeats), tint = Earnd.palette.muted, modifier = Modifier.padding(start = 8.dp).size(14.dp))
                     // High priority is a property, not a lock: red stays reserved for the locked state and the primary action.
                     if (t.priority == Priority.HIGH && !done) Num(stringResource(R.string.tasks_priority_high), Modifier.padding(start = 8.dp), color = Earnd.palette.secondary)

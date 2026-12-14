@@ -172,8 +172,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val checkInFailed = stringResource(R.string.home_check_in_failed)
     val gate = rememberPuzzleGate()
     var doneOpen by rememberSaveable(shownDay) { mutableStateOf(false) }
-    var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
-    var askDuration by remember { mutableStateOf<HabitEntity?>(null) }
+    // Dialog targets survive rotation as ids; the entity is re-read from the visible rows.
+    var askAmountId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var askDurationId by rememberSaveable { mutableStateOf<Long?>(null) }
     // Rapid taps on the same pending habit must not create two check-ins.
     var checkInFlight by remember { mutableStateOf(false) }
     val byHabit = checkIns.groupBy { it.habitId }
@@ -277,13 +278,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         val durations = com.earnd.app.domain.TimedHabit.options(h, settings)
         when {
             // A tick records what was done; only the Start button runs the timer.
-            durations.size > 1 || h.stopwatch -> askDuration = h
+            durations.size > 1 || h.stopwatch -> askDurationId = h.id
             HabitRules.needsPhoto(h, settings) -> {
                 // A photo belongs to the moment it was taken, so it cannot be backfilled.
                 if (backfillDay != null) launchUi { snackbar.showSnackbar(context.getString(R.string.home_backfill_photo_unavailable)) }
                 else onPhotoCheckIn(h.id)
             }
-            h.targetQuantity != null -> askAmount = h
+            h.targetQuantity != null -> askAmountId = h.id
             else -> if (!checkInFlight) {
                 checkInFlight = true
                 launchUi {
@@ -467,7 +468,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             val h = nextHabit.habit
                             val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings, corePairs, backfill = backfillDay != null)
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
+                                Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     }
@@ -485,7 +486,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             }
                         } else if (nextTask != null) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f).clickable { onOpenTask(nextTask.id) }.padding(vertical = 8.dp)) {
+                                Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenTask(nextTask.id) }.padding(vertical = 8.dp)) {
                                     Text(nextTask.title, style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Num(stringResource(R.string.home_task), color = p.secondary)
@@ -520,6 +521,14 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         com.earnd.app.ui.theme.SegmentBar(done, counted.size)
                     }
                 }
+            } else if (backfillDay != null && shownHabits.isEmpty() && checkIns.isEmpty()) {
+                item(key = "backfill-empty") {
+                    Text(
+                        stringResource(R.string.home_backfill_empty),
+                        style = MaterialTheme.typography.bodyMedium, color = Earnd.palette.secondary,
+                        modifier = Modifier.padding(vertical = 20.dp),
+                    )
+                }
             } else if (loadedHabits != null && backfillDay == null && tasksToday.isEmpty()) {
                 item {
                     // Bedtime blocks a chosen leisure app before the empty-day allow, so an
@@ -541,7 +550,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     val list = bySegment[seg].orEmpty()
                     if (shownHabits.any { it.habit.segment == seg }) {
                         item(key = "seg-$seg") {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.Top) {
                                 SectionTitle(HabitLook.segmentLabel(seg), Modifier.weight(1f))
                                 if (seg == currentSeg) {
                                     Text(stringResource(R.string.home_now), style = MaterialTheme.typography.labelMedium, color = Earnd.palette.secondary,
@@ -585,18 +594,20 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             item { Box(Modifier.size(24.dp)) }
         }
     }
-    askAmount?.let { h ->
-        AmountDialog(h, onDismiss = { askAmount = null }) { amount ->
-            askAmount = null
+    askAmountId?.let { id ->
+        val h = (shownHabits + habits).firstOrNull { it.habit.id == id }?.habit ?: return@let
+        AmountDialog(h, onDismiss = { askAmountId = null }) { amount ->
+            askAmountId = null
             checkInFlight = true
             launchUi(snackbar, checkInFailed) {
                 try { sl.habitService.checkIn(h.id, quantity = amount, onDay = backfillDay) } finally { checkInFlight = false }
             }
         }
     }
-    askDuration?.let { h ->
-        com.earnd.app.ui.habits.DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
-            askDuration = null
+    askDurationId?.let { id ->
+        val h = (shownHabits + habits).firstOrNull { it.habit.id == id }?.habit ?: return@let
+        com.earnd.app.ui.habits.DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDurationId = null }) { _, reward ->
+            askDurationId = null
             checkInFlight = true
             launchUi(snackbar, checkInFailed) {
                 try {
@@ -633,9 +644,9 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
             onCheckedChange = { if (!complete) onCheck() else last?.let(onUndo) },
             reward = true,
             enabled = !checkInFlight,
-            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = h.name },
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = h.name },
         )
-        Column(Modifier.weight(1f).offset(x = (-17).dp).padding(vertical = if (compact) 2.dp else 10.dp)) {
+        Column(Modifier.weight(1f).offset(x = (-16).dp).padding(vertical = if (compact) 2.dp else 10.dp)) {
             // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

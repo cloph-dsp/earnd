@@ -19,6 +19,9 @@
     <string name="habits_empty_archived">No active habits. Add one, or restore one below.</string>
     <string name="habits_move_up">Move up</string>
     <string name="habits_move_down">Move down</string>
+    <string name="habits_move_up_named">Move %1$s up</string>
+    <string name="habits_move_down_named">Move %1$s down</string>
+    <string name="habits_restore_named">Restore %1$s</string>
     <string name="habits_archived">Archived</string>
     <string name="habits_row_stopwatch">%1$s · stopwatch</string>
     <string name="habits_row_focus">%1$s · %2$s min focus</string>

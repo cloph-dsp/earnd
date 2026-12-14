@@ -49,7 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.earnd.app.R
 import androidx.compose.ui.unit.dp
@@ -78,8 +80,9 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     val snackbar = remember { SnackbarHostState() }
     val somethingFailed = stringResource(R.string.common_something_failed)
     val checkInFailed = stringResource(R.string.home_check_in_failed)
-    var askAmount by remember { mutableStateOf<HabitEntity?>(null) }
-    var askDuration by remember { mutableStateOf<HabitEntity?>(null) }
+    // Dialog targets survive rotation as ids; the entity is re-read from the loaded rows.
+    var askAmountId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var askDurationId by rememberSaveable { mutableStateOf<Long?>(null) }
     // One write at a time: two fast taps would otherwise pay the same act twice (the service must accept
     // repeated check-ins, so it cannot dedupe on its own). Same guard as TodayScreen.
     var checkInFlight by remember { mutableStateOf(false) }
@@ -103,9 +106,9 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         val durations = com.earnd.app.domain.TimedHabit.options(h, settings)
         when {
             // A tick records what was done; only the Start button runs the timer.
-            durations.size > 1 || h.stopwatch -> askDuration = h
+            durations.size > 1 || h.stopwatch -> askDurationId = h.id
             HabitRules.needsPhoto(h, settings) -> onPhotoCheckIn(h.id)
-            h.targetQuantity != null -> askAmount = h
+            h.targetQuantity != null -> askAmountId = h.id
             checkInFlight -> Unit
             else -> {
                 checkInFlight = true
@@ -138,7 +141,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         streaks = rows.orEmpty().associate { (d, _) -> d.habit.id to runCatching { sl.habitService.streak(d.habit.id, today) }.getOrDefault(0) }
         actives = rows.orEmpty().associate { (d, _) -> d.habit.id to runCatching { sl.habitService.activeStreak(d.habit.id, today) }.getOrDefault(0) }
     }
-    var reorder by remember { mutableStateOf(false) }
+    var reorder by rememberSaveable { mutableStateOf(false) }
     // Local order so reorder taps feel instant; resynced whenever the database list changes.
     var order by remember { mutableStateOf<List<HabitEntity>>(emptyList()) }
     LaunchedEffect(rows) { order = rows.orEmpty().map { it.first.habit } }
@@ -160,7 +163,7 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
         LazyColumn(Modifier.fillMaxSize().padding(pad).padding(horizontal = 16.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.habits_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.habits_title), style = com.earnd.app.ui.theme.ScreenTitleStyle, modifier = Modifier.weight(1f).semantics { heading() })
                     if (reorder) TextButton(onClick = { reorder = false }) { Text(stringResource(R.string.habits_done)) }
                     else IconButton(onClick = { reorder = true }, enabled = order.size > 1) {
                         Icon(Icons.Outlined.SwapVert, stringResource(R.string.habits_reorder))
@@ -183,8 +186,8 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             if (reorder) {
                 itemsIndexed(order, key = { _, h -> "o${h.id}" }) { i, h ->
                     Line(h, onOpen = null) {
-                        IconButton(enabled = i > 0, onClick = { move(i, i - 1) }) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.habits_move_up)) }
-                        IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.habits_move_down)) }
+                        IconButton(enabled = i > 0, onClick = { move(i, i - 1) }) { Icon(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.habits_move_up_named, h.name)) }
+                        IconButton(enabled = i < order.lastIndex, onClick = { move(i, i + 1) }) { Icon(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.habits_move_down_named, h.name)) }
                     }
                 }
             } else {
@@ -198,26 +201,30 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
             if (archived.isNotEmpty()) {
                 item { SectionTitle(stringResource(R.string.habits_archived)) }
                 items(archived, key = { "a${it.id}" }) { h ->
+                    val restoreLabel = stringResource(R.string.habits_restore_named, h.name)
                     Line(h, onOpen = { onOpenHabit(h.id) }, muted = true) {
-                        TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.habitService.unarchive(h.id) } }) { Text(stringResource(R.string.habits_restore)) }
+                        TextButton(onClick = { launchUi(snackbar, somethingFailed) { sl.habitService.unarchive(h.id) } },
+                            modifier = Modifier.semantics { contentDescription = restoreLabel }) { Text(stringResource(R.string.habits_restore)) }
                     }
                 }
             }
             item { androidx.compose.foundation.layout.Spacer(Modifier.padding(bottom = 88.dp)) }
         }
     }
-    askAmount?.let { h ->
-        AmountDialog(h, loggedAmount = com.earnd.app.domain.HabitProgress.quantity(todays.filter { it.habitId == h.id }), onDismiss = { askAmount = null }) { amount ->
-            askAmount = null
+    askAmountId?.let { id ->
+        val h = (rows.orEmpty().map { it.first.habit } + archived).firstOrNull { it.id == id } ?: return@let
+        AmountDialog(h, loggedAmount = com.earnd.app.domain.HabitProgress.quantity(todays.filter { it.habitId == h.id }), onDismiss = { askAmountId = null }) { amount ->
+            askAmountId = null
             checkInFlight = true
             launchUi(snackbar, checkInFailed) {
                 try { announce(sl.habitService.checkInWithBonus(h.id, quantity = amount), h.reminderMessage) } finally { checkInFlight = false }
             }
         }
     }
-    askDuration?.let { h ->
-        DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDuration = null }) { _, reward ->
-            askDuration = null
+    askDurationId?.let { id ->
+        val h = (rows.orEmpty().map { it.first.habit } + archived).firstOrNull { it.id == id } ?: return@let
+        DurationDialog(h, com.earnd.app.domain.TimedHabit.options(h, settings), onDismiss = { askDurationId = null }) { _, reward ->
+            askDurationId = null
             checkInFlight = true
             launchUi(snackbar, checkInFailed) {
                 try {
@@ -243,9 +250,9 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
             onCheckedChange = { if (!d.complete) onCheck() else onUndo() },
             reward = true,
             enabled = !checkInFlight,
-            modifier = Modifier.offset(x = (-17).dp).semantics { contentDescription = h.name },
-        ) else Spacer(Modifier.size(48.dp).offset(x = (-17).dp))
-        Column(Modifier.weight(1f).offset(x = (-17).dp).padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = h.name },
+        ) else Spacer(Modifier.size(48.dp).offset(x = (-16).dp))
+        Column(Modifier.weight(1f).offset(x = (-16).dp).padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
             // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
             Column(Modifier.semantics(mergeDescendants = true) {}) {
                 // A done name stays one step above its own subtitle: muted here made the habit dimmer than "Daily".
