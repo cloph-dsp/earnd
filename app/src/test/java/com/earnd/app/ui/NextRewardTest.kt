@@ -199,6 +199,36 @@ class NextRewardTest {
             d, Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE), listOf(d), rewardOverride = 30))
     }
 
+    // ---- stillEarnableToday: today's remaining ceiling, habits plus tasks ----
+
+    @Test fun stillEarnableSumsNextRewardsAndTaskRemainders() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        val day = listOf(
+            habit(id = 1) to emptyList<CheckInEntity>(),
+            habit(id = 2, timesPerDay = 3) to listOf(checkIn(5)),
+        )
+        assertEquals(5 + 5 + 12 + 3, HabitRules.stillEarnableToday(day, s, listOf(12, 3)))
+    }
+
+    @Test fun stillEarnableAllDoneCountsTheLumpOnce() {
+        val s = Settings(defaultHabitRewardMin = 5, rewardMode = RewardMode.ALL_DONE)
+        val day = listOf(
+            habit(id = 1) to emptyList<CheckInEntity>(),
+            habit(id = 2) to emptyList<CheckInEntity>(),
+        )
+        // Two habits still open, one flat lump between them, plus the tasks (mode-independent).
+        assertEquals(ALL_DONE_BONUS_MIN + 7, HabitRules.stillEarnableToday(day, s, listOf(7)))
+        val closed = listOf(habit(id = 1) to listOf(checkIn(5)), habit(id = 2) to listOf(checkIn(5)))
+        assertEquals(7, HabitRules.stillEarnableToday(closed, s, listOf(7)))
+    }
+
+    @Test fun stillEarnableIsNullWhileTaskNetsLoadAndInBackfill() {
+        val s = Settings(defaultHabitRewardMin = 5)
+        val day = listOf(habit(id = 1) to emptyList<CheckInEntity>())
+        assertEquals(null, HabitRules.stillEarnableToday(day, s, taskRemainingPayable = null))
+        assertEquals(null, HabitRules.stillEarnableToday(day, s, listOf(5), backfill = true))
+    }
+
     @Test fun ofDayMatchesNextRewardForTheSameDay() {
         val s = Settings(defaultHabitRewardMin = 5)
         // cap 5/1: one paid tap, one overflow tap of 3, so overEarned = 8 -> the next pays 0.

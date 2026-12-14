@@ -231,6 +231,14 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 snackbar.showSnackbar(somethingFailed)
             }
     }
+    // What today can still pay: today's habits at their next tap plus the pending tasks'
+    // remaining payable. Null while the task nets load or in backfill, so no line shows then.
+    val shownPairs = shownHabits.map { it.habit to byHabit[it.habit.id].orEmpty() }
+    val stillEarnable = HabitRules.stillEarnableToday(
+        shownPairs, settings,
+        taskRemainingPayable = todayNets?.let { nets -> tasksToday.filter { it.completedAt == null }.map { remainingPayable(it.rewardMinutes, nets[it.id] ?: 0) } },
+        backfill = backfillDay != null,
+    )
     // "Check in a habit or finish a task" is only true while one of them is left to do.
     // Backfill mode edits the past; the card's promise is about today, so it reads today's habits.
     val hasPendingWork = habits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
@@ -441,6 +449,11 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     WakeDay.startedAt(settings, sl.clock, nowMs)?.let { stringResource(R.string.home_awake_for, formatElapsed(nowMs - it)) },
                 )
                 if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = Earnd.palette.muted)
+            }
+            if (stillEarnable != null && stillEarnable > 0) {
+                item(key = "still-earnable") {
+                    Num(stringResource(R.string.home_still_earnable, stillEarnable), color = Earnd.palette.amber)
+                }
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
             if (appRules != null && settings.blockingEnabled && !hasLeisureRules) {

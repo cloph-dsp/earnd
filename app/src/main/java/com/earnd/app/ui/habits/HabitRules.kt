@@ -94,6 +94,32 @@ object HabitRules {
 
     fun dayComplete(h: HabitEntity, dayCheckIns: List<CheckInEntity>): Boolean = HabitProgress.isComplete(h, dayCheckIns)
 
+    /**
+     * What today can still pay, habits plus tasks, or null when the figure would be a guess:
+     * in backfill mode (the promise is about today) and while the task nets are still loading
+     * ([taskRemainingPayable] null). Display only: habits reuse [nextReward] exactly, so the
+     * total never promises more than the taps themselves would pay.
+     *
+     * In ALL_DONE mode the habits part is the one flat lump, counted once while any habit
+     * still closes the day open, not per habit. Task completion pays regardless of reward
+     * mode (TaskService.complete has no mode gate), so the task part always counts.
+     */
+    fun stillEarnableToday(
+        dayHabits: List<Pair<HabitEntity, List<CheckInEntity>>>,
+        s: Settings,
+        taskRemainingPayable: List<Int>?,
+        backfill: Boolean = false,
+    ): Int? {
+        if (backfill) return null
+        val tasks = taskRemainingPayable?.sumOf { it.coerceAtLeast(0) } ?: return null
+        val habits = if (s.rewardMode == com.earnd.app.data.entity.RewardMode.ALL_DONE) {
+            if (dayHabits.any { !HabitProgress.isComplete(it.first, it.second) }) ALL_DONE_BONUS_MIN else 0
+        } else {
+            dayHabits.sumOf { (h, before) -> nextReward(h, before, s, dayHabits) }
+        }
+        return habits + tasks
+    }
+
     /** Short schedule text for lists, e.g. "Daily", "Mon Wed Fri", "Every 3 days", "3x / week". */
     fun scheduleSummary(h: HabitEntity): String {
         val base = when (h.scheduleKind) {

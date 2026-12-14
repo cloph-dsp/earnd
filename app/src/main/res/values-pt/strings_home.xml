@@ -118,6 +118,7 @@
     <string name="home_wake_start">Começar</string>
     <string name="home_backfill_banner">Ontem — os registos contam para ontem.</string>
     <string name="home_backfill_empty">Nada foi registado ontem.</string>
+    <string name="home_still_earnable">Ainda dá para ganhar hoje: +%1$d min</string>
     <string name="home_awake_for">Acordado há %1$s</string>
     <string name="home_earned_banked">+%1$d min ganhos.</string>
     <string name="home_earned_cued">+%1$d min ganhos · %2$s</string>
