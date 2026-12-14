@@ -77,7 +77,7 @@
     <string name="settings_blocking_choose_apps">Escolher apps, sites e apps sempre abertas</string>
     <string name="settings_blocking_unlock_section">Janela de desbloqueio</string>
     <string name="settings_blocking_passes">Blocos de minutos</string>
-    <string name="settings_blocking_passes_hint">Gasta um bloco de minutos antes de abrir uma app de lazer — de 5 min para cima, dentro do saldo e do limite. Desligado: conta à medida que usas.</string>
+    <string name="settings_blocking_passes_hint">Minutos antecipados antes de abrir uma app de lazer, 5 min para cima, até ao saldo. Desligado: conta a uso.</string>
     <string name="settings_blocking_passes_hard_hint">Indisponível no modo rígido — os minutos não se gastam à mão.</string>
     <string name="settings_blocking_longest">Desbloqueio único mais longo</string>
     <string name="settings_blocking_no_cap">Sem limite</string>
@@ -91,8 +91,8 @@
     <string name="settings_puzzle_arithmetic">Aritmética</string>
     <string name="settings_puzzle_sentence">Escrever uma frase</string>
     <string name="settings_blocking_hard_mode">Modo rígido</string>
-    <string name="settings_blocking_hard_mode_hint">Os minutos não se gastam à mão, por isso o lazer fica bloqueado até algo o abrir: o segmento atual ou os hábitos de hoje estão feitos, nada está marcado para hoje, ou uma tolerância na hora de deitar se aplica. Uma sessão de foco em curso limita-te às apps seguras para foco. Flexibilizar qualquer definição aguarda o período de espera.</string>
-    <string name="settings_blocking_cooldown">Período de espera antes de flexibilizar (minutos) (1–1440)</string>
+    <string name="settings_blocking_hard_mode_hint">Os minutos não se gastam à mão: o lazer abre com o segmento feito, os hábitos de hoje feitos ou uma tolerância de deitar. No foco só apps seguras. Flexibilizar espera.</string>
+    <string name="settings_blocking_cooldown">Espera antes de flexibilizar (min)</string>
 
     <!-- Time bank -->
     <string name="settings_bank_reset_section">Reposição</string>
@@ -113,15 +113,15 @@
     <string name="settings_bank_reserve_label">Reserva</string>
     <string name="settings_bank_reserve_off">Desligada</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Os minutos que iam expirar ficam aqui, um em cada cinco, até este limite e um quinto dos ganhos dos últimos 7 dias. Cada minuto guardado vive 7 dias desde que foi guardado, gasta-se por último e só pode ser gasto depois de o dia começar.</string>
-    <string name="settings_bank_credit_helper">Só no modo contínuo. O banco pode adiantar até estes minutos ainda não ganhos, nunca mais, e os próximos minutos ganhos pagam-no primeiro.</string>
+    <string name="settings_bank_reserve_helper">As regras estão nas Taxas, no fim da página.</string>
+    <string name="settings_bank_credit_helper">Só no modo contínuo: o banco adianta minutos por ganhar; os limites estão nas Taxas.</string>
     <string name="settings_bank_rewards_section">Recompensas predefinidas</string>
     <string name="settings_bank_habit_paid">Pagamento dos minutos dos hábitos</string>
     <string name="settings_bank_paid_each">Com cada registo</string>
     <string name="settings_bank_paid_once">Quando tudo estiver feito</string>
-    <string name="settings_bank_default_habit_min">Minutos predefinidos por registo (0–600)</string>
-    <string name="settings_bank_default_habit_min_alldone">Minutos predefinidos por hábito (tudo feito) (0–600)</string>
-    <string name="settings_bank_default_task_reward">Recompensa predefinida da tarefa (minutos, vazio = nenhuma) (0–600)</string>
+    <string name="settings_bank_default_habit_min">Minutos por registo (0–600)</string>
+    <string name="settings_bank_default_habit_min_alldone">Minutos por hábito (tudo feito)</string>
+    <string name="settings_bank_default_task_reward">Recompensa da tarefa (min)</string>
     <string name="settings_bank_promise">Prometo provar</string>
     <string name="settings_bank_promise_hint">Os hábitos são registados com foto, salvo indicação em contrário no hábito.</string>
     <string name="settings_bank_comeback_section">Boas-vindas</string>
@@ -151,7 +151,7 @@
     <string name="settings_sched_quiet_helper">Sem insistências neste intervalo. Um lembrete que marcares dentro dele também dispara à hora marcada, e aos fins de semana termina mais tarde pelo mesmo desvio.</string>
     <string name="settings_sched_bedtime_section">Hora de deitar</string>
     <string name="settings_sched_bedtime_lock">Bloquear apps de lazer à noite</string>
-    <string name="settings_sched_bedtime_grace">Tolerância pontual (minutos) (0–15)</string>
+    <string name="settings_sched_bedtime_grace">Tolerância pontual (0–15 min)</string>
     <string name="settings_sched_parts_section">Partes do dia</string>
     <string name="settings_sched_parts_switch">Desbloquear por parte do dia</string>
     <string name="settings_sched_parts_hint">Concluir os hábitos da manhã abre as apps de lazer até começar a tarde, e assim sucessivamente.</string>
@@ -171,7 +171,7 @@
     <string name="settings_rem_daily_report">Relatório diário</string>
     <string name="settings_rem_daily_report_hint">O que ficou feito, o que não ficou e os minutos de lazer usados.</string>
     <string name="settings_rem_winddown">Aviso de preparação</string>
-    <string name="settings_rem_winddown_hint">Um aviso %1$d min antes do bloqueio de deitar, nomeando um hábito ainda por fazer. Fica em silêncio nas tuas Horas de silêncio ou a menos de uma hora do relatório diário. Precisa do bloqueio de deitar ligado.</string>
+    <string name="settings_rem_winddown_hint">"Um aviso %1$d min antes de deitar, a nomear um hábito por fazer. Silêncio nas horas de silêncio ou junto ao relatório. Exige o bloqueio."</string>
     <string name="settings_rem_ringing_section">Toque do alarme</string>
     <string name="settings_rem_ring_for">Tocar durante</string>
     <string name="settings_rem_volume">Volume do alarme: %1$d%%</string>
@@ -399,5 +399,5 @@
     <string name="settings_sum_nag_no_cap">sem limite</string>
     <string name="settings_wake_section">Manhã</string>
     <string name="settings_wake_gate">Perguntar para começar o dia</string>
-    <string name="settings_wake_gate_helper">O primeiro desbloqueio pergunta se o dia já começou; antes das 04:00 isso ainda conta como ontem. Até o começares, os lembretes de hábitos com hora ficam silenciosos; os lembretes contados a partir do início do dia também esperam.</string>
+    <string name="settings_wake_gate_helper">O primeiro desbloqueio pergunta se o dia começou (antes das 04:00 ainda é ontem). Até o iniciares, os lembretes de hábitos ficam em silêncio.</string>
 </resources>

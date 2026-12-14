@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -236,13 +237,15 @@ private fun FocusScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(if (done) stringResource(R.string.focus_done) else if (s.stopwatch) stringResource(R.string.focus_practising) else stringResource(R.string.focus_focusing), style = MaterialTheme.typography.labelLarge, color = p.secondary)
+        // The habit is the screen's heading: TalkBack can jump straight to what the timer is for.
         Text(
             name, style = MaterialTheme.typography.titleLarge, color = p.text, textAlign = TextAlign.Center,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp),
+            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp).semantics { heading() },
         )
-        Spacer(Modifier.height(24.dp))
-        // shortcut: the 260dp dial stays; a 40%-of-height dial is the alternative if it must fit without scrolling.
-        Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        Spacer(Modifier.height(16.dp))
+        // Dial 200dp at 312dp wide: the subline is at most ~285dp wide at the 52sp reading, and the
+        // column then leaves Finish/Cancel above a ~640dp content height instead of under a scroll.
+        Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
             val track = p.line
             val amber = p.amber
             Canvas(Modifier.fillMaxSize()) {
@@ -262,7 +265,7 @@ private fun FocusScreen(
                 Text(
                     dialText,
                     style = NumberStyle.copy(fontSize = FocusMath.dialSpFor(dialText).sp, lineHeight = 56.sp), color = if (done) p.amber else p.text,
-                    maxLines = 1, softWrap = false,
+                    maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
                 )
                 val subline = when {
                     done -> displayOutcome?.let { o ->
@@ -306,21 +309,22 @@ private fun FocusScreen(
                         }
                     }
                 }
-                Num(
+                Text(
                     subline,
-                    Modifier.padding(top = 4.dp).then(
+                    Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp).then(
                         if (done) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
                     ),
+                    style = NumberStyle, color = Earnd.palette.secondary, textAlign = TextAlign.Center,
                 )
             }
         }
         if (!s.stopwatch && !done && total > 0) {
             com.earnd.app.ui.theme.DrainRuler(
                 ((FocusMath.remainingMs(s, shownNow) + 59_999L) / 60_000L).toInt(), total.toInt(),
-                Modifier.padding(top = 24.dp),
+                Modifier.padding(top = 8.dp),
             )
         }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
         if (!done) {
             TextButton(onClick = { showInfo = !showInfo }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.focus_still_works), color = p.secondary)

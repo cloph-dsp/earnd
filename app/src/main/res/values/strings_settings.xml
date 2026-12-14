@@ -77,7 +77,7 @@
     <string name="settings_blocking_choose_apps">Choose apps, sites and always-open apps</string>
     <string name="settings_blocking_unlock_section">Unlock window</string>
     <string name="settings_blocking_passes">Blocks of minutes</string>
-    <string name="settings_blocking_passes_hint">Spend a block of minutes before opening a leisure app — 5 min and up, within your balance and cap. Off: it counts as you use it.</string>
+    <string name="settings_blocking_passes_hint">Minutes spent before opening a leisure app, 5 min and up, within your balance. Off: it counts as you use it.</string>
     <string name="settings_blocking_passes_hard_hint">"Unavailable in hard mode — minutes can't be spent by hand."</string>
     <string name="settings_blocking_longest">Longest single unlock</string>
     <string name="settings_blocking_no_cap">No cap</string>
@@ -91,8 +91,8 @@
     <string name="settings_puzzle_arithmetic">Arithmetic</string>
     <string name="settings_puzzle_sentence">Type a sentence</string>
     <string name="settings_blocking_hard_mode">Hard mode</string>
-    <string name="settings_blocking_hard_mode_hint">"Minutes can't be spent by hand, so leisure stays locked until something opens it: the current segment or today's habits are done, nothing is scheduled today, or a bedtime grace window applies. A running focus session restricts apps to focus-safe ones. Loosening any setting waits for the cooldown."</string>
-    <string name="settings_blocking_cooldown">Cooldown before loosening (minutes) (1–1440)</string>
+    <string name="settings_blocking_hard_mode_hint">Minutes cannot be spent by hand. Leisure opens with the current segment or today\'s habits done, nothing scheduled, or a bedtime grace. Focus keeps to focus-safe apps. Loosening waits.</string>
+    <string name="settings_blocking_cooldown">Cooldown before loosening (min)</string>
 
     <!-- Time bank -->
     <string name="settings_bank_reset_section">Reset</string>
@@ -113,15 +113,15 @@
     <string name="settings_bank_reserve_label">Reserve</string>
     <string name="settings_bank_reserve_off">Off</string>
     <string name="settings_bank_reserve_min">%1$d min</string>
-    <string name="settings_bank_reserve_helper">Minutes that would expire are kept here instead, one in five, up to this limit and a fifth of the last 7 days\' earnings. Each kept minute lives 7 days from when it was saved, is spent last, and cannot be spent until the day has been started.</string>
-    <string name="settings_bank_credit_helper">Rolling mode only. The bank may advance up to this many unearned minutes, never more, and the next minutes you earn pay it back first.</string>
+    <string name="settings_bank_reserve_helper">The rules are in the Rates panel at the end of the page.</string>
+    <string name="settings_bank_credit_helper">Rolling only: the bank may advance unearned minutes; the Rates panel has the limits.</string>
     <string name="settings_bank_rewards_section">Reward defaults</string>
     <string name="settings_bank_habit_paid">Habit minutes are paid</string>
     <string name="settings_bank_paid_each">With each check-in</string>
     <string name="settings_bank_paid_once">Once everything is done</string>
-    <string name="settings_bank_default_habit_min">Default minutes per check-in (0–600)</string>
-    <string name="settings_bank_default_habit_min_alldone">Default minutes per habit (all done) (0–600)</string>
-    <string name="settings_bank_default_task_reward">Default task reward (minutes, blank = none) (0–600)</string>
+    <string name="settings_bank_default_habit_min">Minutes per check-in (0–600)</string>
+    <string name="settings_bank_default_habit_min_alldone">Minutes per habit, all done (0–600)</string>
+    <string name="settings_bank_default_task_reward">Task reward (min, blank = none)</string>
     <string name="settings_bank_promise">I promise to prove it</string>
     <string name="settings_bank_promise_hint">Habits check in with a photo unless you set otherwise on the habit.</string>
     <string name="settings_bank_comeback_section">Welcome back</string>
@@ -151,7 +151,7 @@
     <string name="settings_sched_quiet_helper">No nagging in this window. A reminder you set inside it still fires on time, and on weekends it ends later by the same shift.</string>
     <string name="settings_sched_bedtime_section">Bedtime</string>
     <string name="settings_sched_bedtime_lock">Lock leisure apps at night</string>
-    <string name="settings_sched_bedtime_grace">One-off grace (minutes) (0–15)</string>
+    <string name="settings_sched_bedtime_grace">One-off grace (0–15 min)</string>
     <string name="settings_sched_parts_section">Parts of the day</string>
     <string name="settings_sched_parts_switch">Unlock by part of the day</string>
     <string name="settings_sched_parts_hint">"Finish the morning's habits and leisure apps open until the afternoon starts, and so on."</string>
@@ -171,7 +171,7 @@
     <string name="settings_rem_daily_report">Daily report</string>
     <string name="settings_rem_daily_report_hint">"What got done, what didn't, and leisure minutes used."</string>
     <string name="settings_rem_winddown">Wind-down nudge</string>
-    <string name="settings_rem_winddown_hint">"One nudge %1$d min before the bedtime lock, naming one habit still open. Stays quiet inside your quiet hours or within an hour of the daily report. Needs the bedtime lock on."</string>
+    <string name="settings_rem_winddown_hint">"One nudge %1$d min before bedtime, naming an open habit. Silent in quiet hours or near the report. Needs the bedtime lock."</string>
     <string name="settings_rem_ringing_section">Alarm ringing</string>
     <string name="settings_rem_ring_for">Ring for</string>
     <string name="settings_rem_volume">Alarm volume: %1$d%%</string>
@@ -395,5 +395,5 @@
     <string name="settings_sum_nag_no_cap">no cap</string>
     <string name="settings_wake_section">Morning</string>
     <string name="settings_wake_gate">Ask to start the day</string>
-    <string name="settings_wake_gate_helper">The first unlock asks whether the day has begun; before 04:00 that still counts as yesterday. Until you start it, habit reminders with a clock time stay quiet; reminders that count from the day\'s start wait for it too.</string>
+    <string name="settings_wake_gate_helper">The first unlock asks whether the day has begun (before 04:00 still counts as yesterday). Until you start it, habit reminders stay quiet.</string>
 </resources>

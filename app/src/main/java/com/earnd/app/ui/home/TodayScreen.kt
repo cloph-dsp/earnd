@@ -19,6 +19,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -42,8 +44,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -70,6 +74,7 @@ import com.earnd.app.ui.tasks.remainingPayable
 import com.earnd.app.ui.theme.Checkbox
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.Num
+import com.earnd.app.ui.theme.NumberStyle
 import com.earnd.app.ui.theme.ProgressBar
 import com.earnd.app.ui.theme.QuietButton
 import com.earnd.app.ui.theme.QuietChip
@@ -380,18 +385,12 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             launchUi(snackbar, somethingFailed) { sl.settings.update(transform) }
                         }
                     }
-                    Spacer(Modifier.width(8.dp))
+                    // The day switch rides this row: a chip line of its own cost 48dp, which was the
+                    // measure between the first habit row and the fold.
+                    DaySwitch(backfillDay != null) { yesterday -> shownDay = if (yesterday) todayDay - 1 else todayDay }
+                    Spacer(Modifier.width(4.dp))
                     AddButton(onClick = onAddHabit, description = stringResource(R.string.home_add_habit))
                 }
-                // Day switch sits on its own line so the clock keeps its space in the header.
-                val todayLabel = stringResource(R.string.home_day_today)
-                val yesterdayLabel = stringResource(R.string.home_day_yesterday)
-                ChoiceChips(
-                    options = listOf(false, true),
-                    selected = backfillDay != null,
-                    label = { yesterday -> if (yesterday) yesterdayLabel else todayLabel },
-                    onSelect = { yesterday -> shownDay = if (yesterday) todayDay - 1 else todayDay },
-                )
             }
             if (backfillDay != null) {
                 item(key = "backfill") {
@@ -460,12 +459,14 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     lastAt?.let { stringResource(R.string.home_since_check_in, formatElapsed(nowMs - it)) },
                     WakeDay.startedAt(settings, sl.clock, nowMs)?.let { stringResource(R.string.home_awake_for, formatElapsed(nowMs - it)) },
                 )
-                if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = Earnd.palette.muted)
+                // One line, the copy is measured for it; the limit keeps a longer translation from clipping mid-glyph.
+                // Centred like the earnable line below, so the stamps read as the card's footnote.
+                if (stamps.isNotEmpty()) Text(stamps.joinToString(" · "), Modifier.fillMaxWidth(), color = Earnd.palette.muted, style = NumberStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             if (stillEarnable != null && stillEarnable > 0) {
                 item(key = "still-earnable") {
                     // One line by construction (short copy); the limit keeps a longer translation from clipping mid-glyph.
-                    Num(stringResource(R.string.home_still_earnable, stillEarnable), color = Earnd.palette.amber, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(stringResource(R.string.home_still_earnable, stillEarnable), Modifier.fillMaxWidth(), color = Earnd.palette.amber, style = NumberStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
@@ -478,7 +479,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     ) {
                         Text(
                             stringResource(R.string.home_no_apps),
-                            style = MaterialTheme.typography.bodyMedium,
+                            // bodyMedium 15/20sp at fontScale 1.3 wraps to 3 lines; 90% keeps it at 2.
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize * 0.9f),
+                            lineHeight = 20.sp,
                             color = Earnd.palette.muted,
                             modifier = Modifier.weight(1f),
                         )
@@ -488,21 +491,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             if (nextHabit != null || nextTask != null) {
                 item(key = "next") {
                     val p = Earnd.palette
-                    Column(Modifier.padding(top = 8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SectionTitle(stringResource(R.string.home_next), Modifier.weight(1f))
-                            if (nextHabit != null && pendingHabits.size > 1) {
-                                // "Skip" names no object on screen; TalkBack gets the long form.
-                                val skipDesc = stringResource(R.string.home_next_skip_desc)
-                                com.earnd.app.ui.theme.QuietButton(
-                                    onClick = {
-                                        val idx = pendingHabits.indexOfFirst { it.habit.id == nextHabit.habit.id }
-                                        nextFocusId = pendingHabits[(idx + 1).mod(pendingHabits.size)].habit.id
-                                    },
-                                    Modifier.heightIn(min = 48.dp).semantics { contentDescription = skipDesc },
-                                ) { Text(stringResource(R.string.home_next_skip), style = MaterialTheme.typography.labelLarge, color = p.secondary) }
-                            }
-                        }
+                    // No heading of its own: the progress line above names the list with "Seguinte".
+                    Column {
                         if (nextHabit != null) {
                             val h = nextHabit.habit
                             val todays = byHabit[h.id].orEmpty()
@@ -530,6 +520,18 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                     if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
                                 }
                                 Spacer(Modifier.width(12.dp))
+                                // "Saltar" names no object on screen; TalkBack gets the long form.
+                                // It keeps the row's width stable: the action button sits beside it in the same slot.
+                                val skipDesc = stringResource(R.string.home_next_skip_desc)
+                                if (pendingHabits.size > 1) com.earnd.app.ui.theme.QuietChip(
+                                    stringResource(R.string.home_next_skip),
+                                    {
+                                        val idx = pendingHabits.indexOfFirst { it.habit.id == h.id }
+                                        nextFocusId = pendingHabits[(idx + 1).mod(pendingHabits.size)].habit.id
+                                    },
+                                    Modifier.semantics { contentDescription = skipDesc },
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 // Voltar atrás, as on a partway list row: the last tap comes back.
                                 val last = checkIns.filter { it.habitId == h.id }.maxByOrNull { it.at }
                                 if (last != null && !com.earnd.app.domain.TimedHabit.isTimed(h)) {
@@ -583,11 +585,14 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 item(key = "progress") {
                     val counted = shownCore.ifEmpty { shownHabits }
                     val done = counted.count(doneOf)
-                    Column(Modifier.padding(top = 28.dp)) {
-                        // Caption above the bar: below it, the bar read as a second balance bar
-                        // belonging to the card above.
-                        Num(pluralStringResource(R.plurals.home_progress, counted.size, counted.size, done), Modifier.padding(bottom = 6.dp))
-                        com.earnd.app.ui.theme.SegmentBar(done, counted.size)
+                    // The list's heading, then one caption line carrying the count and its bar: as a block
+                    // of its own the pair cost 28dp of padding and ~33dp of line above the first habit row.
+                    Column(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+                        SectionTitle(stringResource(R.string.home_progress_short))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Num(pluralStringResource(R.plurals.home_progress, counted.size, done, counted.size))
+                            Box(Modifier.weight(1f).padding(start = 12.dp)) { com.earnd.app.ui.theme.SegmentBar(done, counted.size) }
+                        }
                     }
                 }
             } else if (backfillDay != null && shownHabits.isEmpty() && checkIns.isEmpty()) {
@@ -619,11 +624,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     val list = bySegment[seg].orEmpty()
                     if (shownHabits.any { it.habit.segment == seg }) {
                         item(key = "seg-$seg") {
-                            Row(verticalAlignment = Alignment.Top) {
-                                SectionTitle(HabitLook.segmentLabel(seg), Modifier.weight(1f))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SectionTitle(HabitLook.segmentLabel(seg), Modifier.weight(1f).padding(bottom = 6.dp))
                                 if (seg == currentSeg) {
+                                    // "Agora" marks this same heading, so it rides it instead of a 28dp
+                                    // offset hack that put the word under the label.
                                     Text(stringResource(R.string.home_now), style = MaterialTheme.typography.labelMedium, color = Earnd.palette.secondary,
-                                        modifier = Modifier.padding(top = 28.dp, end = 8.dp))
+                                        modifier = Modifier.padding(end = 8.dp, bottom = 6.dp))
                                 }
                             }
                         }
@@ -820,6 +827,46 @@ private fun OffDayToggle(on: Boolean, onToggle: (Boolean) -> Unit) {
                 stringResource(R.string.home_off_day),
                 color = if (on) p.bg else p.muted,
                 style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+/**
+ * Today/Yesterday as one chip, not a FilterChip row: the header has one slot left and a row of two
+ * selectable chips would not fit beside the off-day chip and the add button at 360dp/1.3.
+ * The tap toggles between the two days the screen can show, so the one chip states the state.
+ */
+@Composable
+private fun DaySwitch(yesterday: Boolean, onSelect: (Boolean) -> Unit) {
+    val p = Earnd.palette
+    // labelMedium (13/16sp) at fontScale 1.3 is 20.8dp of line: in a 32dp chip with 4dp sides that
+    // leaves only 2dp of air, so it shrinks to 24dp and the header row keeps its 48dp tap target
+    // as the tallest child.
+    val label = MaterialTheme.typography.labelMedium.let { it.copy(fontSize = it.fontSize * 0.85f, lineHeight = 24.sp) }
+    // 48dp touch target around the 24dp chip, the same slot the off-day chip sits in.
+    Box(
+        Modifier
+            .minimumInteractiveComponentSize()
+            .clickable(role = Role.Button) { onSelect(!yesterday) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            Modifier
+                .heightIn(min = 24.dp)
+                .border(1.dp, if (yesterday) p.text else p.edge, RectangleShape)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                if (yesterday) Icons.AutoMirrored.Outlined.ArrowBack else Icons.AutoMirrored.Outlined.ArrowForward, null,
+                tint = if (yesterday) p.text else p.muted, modifier = Modifier.size(12.dp),
+            )
+            Text(
+                stringResource(if (yesterday) R.string.home_day_yesterday else R.string.home_day_today),
+                color = if (yesterday) p.text else p.secondary,
+                style = label, maxLines = 1, softWrap = false,
             )
         }
     }
