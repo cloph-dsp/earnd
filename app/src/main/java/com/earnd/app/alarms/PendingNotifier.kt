@@ -91,7 +91,7 @@ class PendingNotifier(private val context: Context) {
     private fun doneIntent(item: PendingItem, needsApp: Boolean): PendingIntent {
         if (needsApp) {
             return PendingIntent.getActivity(context, (10_000 + item.ownerId % 50_000).toInt(),
-                com.earnd.app.blocking.BlockingIntents.checkIn(context, item.ownerId),
+                com.earnd.app.widgets.WidgetLinks.checkIn(context, item.ownerId),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
         val intent = Intent(context, DoneActionReceiver::class.java).setAction(AlarmKeys.ACTION_DONE)

@@ -3,7 +3,7 @@ package com.earnd.app.alarms
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.earnd.app.blocking.BlockingIntents
+import com.earnd.app.widgets.WidgetLinks
 
 /** Handles a per-item "Done: X" action from the pending or upcoming notification. */
 class DoneActionReceiver : BroadcastReceiver() {
@@ -14,7 +14,7 @@ class DoneActionReceiver : BroadcastReceiver() {
             val saved = AlarmsModule.actions.done(kind, id)
             val needsApp = if (saved) false else AlarmsModule.actions.needsApp(kind, id)
             if (doneOutcome(kind, saved, needsApp) == DoneOutcome.OPEN_APP) {
-                context.startActivity(BlockingIntents.checkIn(context.applicationContext, id))
+                context.startActivity(WidgetLinks.checkIn(context.applicationContext, id))
             }
         }
     }

@@ -85,9 +85,10 @@ open class TaskService(
     open suspend fun focusEarn(taskId: Long, reward: Int): Int = tx.run {
         val t = tasks.get(taskId) ?: return@run 0
         val cap = (t.rewardMinutes ?: reward) - bank.netAllForTask(taskId)
-        val due = minOf(reward, cap).coerceAtLeast(0)
-        if (due > 0) bank.earn(clampReward(due), LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
-        due
+        // Return what was actually paid: a restored reward above the mint cap pays less than `due`.
+        val paid = clampReward(minOf(reward, cap).coerceAtLeast(0))
+        if (paid > 0) bank.earn(paid, LedgerKind.EARN_TASK, OwnerKind.TASK, taskId)
+        paid
     }
 
     /** Reopens a task, reverses its reward and removes the untouched occurrence it spawned. */

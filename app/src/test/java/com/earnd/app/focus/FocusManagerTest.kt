@@ -127,7 +127,6 @@ class FakeCheckInDao : CheckInDao {
     override fun observeForDay(epochDay: Long): Flow<List<CheckInEntity>> = flowOf(emptyList())
     override suspend fun forDay(epochDay: Long): List<CheckInEntity> = emptyList()
     override suspend fun forHabitBetween(habitId: Long, fromDay: Long, toDay: Long): List<CheckInEntity> = emptyList()
-    override suspend fun countFor(habitId: Long, epochDay: Long): Int = 0
     override suspend fun between(fromDay: Long, toDay: Long): List<CheckInEntity> = emptyList()
     override suspend fun forHabitDay(habitId: Long, epochDay: Long): List<CheckInEntity> = emptyList()
     override suspend fun insert(c: CheckInEntity): Long = 1

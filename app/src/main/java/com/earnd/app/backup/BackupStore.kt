@@ -10,6 +10,10 @@ import com.earnd.app.R
 import com.earnd.app.ServiceLocator
 import com.earnd.app.data.EarndDatabase
 import com.earnd.app.domain.ChangeKind
+import com.earnd.app.domain.HabitService
+import com.earnd.app.domain.MeterEngine
+import com.earnd.app.domain.TimeBank
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
 import com.earnd.app.i18n.Str
 import com.earnd.app.remote.RemoteSettings
@@ -107,6 +111,15 @@ class BackupStore(private val db: EarndDatabase) {
         // The wipe below takes the row this reads; a backup must not re-open the adb surface.
         val remoteOn = RemoteSettings.isEnabled(ServiceLocator.settings)
         val required = requiredDefaults()
+        // File-exists checks before the tx, from the backup rows themselves: no per-row IO inside it.
+        val photoRows = data.tables["habit_checkin"].orEmpty().mapNotNull { r ->
+            val id = (r["id"] as? Number)?.toLong() ?: return@mapNotNull null
+            val p = r["photoPath"] as? String ?: return@mapNotNull null
+            id to p
+        }
+        val dangling = danglingPhotoIds(photoRows) { ServiceLocator.photoStore.exists(it) }.toSet()
+        val livePhotoNames = photoRows.filter { it.first !in dangling && it.second.isNotBlank() }
+            .map { File(it.second).name }.toSet()
         // CONFLICT_ABORT, not REPLACE: a duplicate key must fail the import. The throw rolls the
         // whole transaction back, so a partial file can never leave the previous database wiped.
         ServiceLocator.transactor.run {
@@ -120,26 +133,19 @@ class BackupStore(private val db: EarndDatabase) {
             }
             // Inside the tx: a strip failure rolls the whole restore back instead of committing with adb left on.
             if (!remoteOn) RemoteSettings.setEnabled(ServiceLocator.settings, false)
-            nullDanglingPhotos()
+            nullDanglingPhotos(dangling)
         }
-        runCatching { ServiceLocator.photoStore.sweep(restoredPhotoNames()) }
+        runCatching { ServiceLocator.photoStore.sweep(livePhotoNames) }
             .onFailure { android.util.Log.e("Earnd", "Restore: photo sweep failed", it) }
         announce()
     }
 
-    /** Nulls photoPath for check-ins whose file did not travel with the backup; the post-tx sweep then keeps only live names. */
-    private fun nullDanglingPhotos() {
-        val rows = sql.query("SELECT id, photoPath FROM habit_checkin WHERE photoPath IS NOT NULL AND photoPath <> ''")
-            .use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getString(1)) } }
+    /** Nulls photoPath for the precomputed [ids] whose file did not travel with the backup; the post-tx sweep then keeps only live names. */
+    private fun nullDanglingPhotos(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
         val values = ContentValues().apply { putNull("photoPath") }
-        danglingPhotoIds(rows) { ServiceLocator.photoStore.exists(it) }
-            .forEach { id -> sql.update("habit_checkin", SQLiteDatabase.CONFLICT_NONE, values, "id = ?", arrayOf(id.toString())) }
+        ids.forEach { id -> sql.update("habit_checkin", SQLiteDatabase.CONFLICT_NONE, values, "id = ?", arrayOf(id.toString())) }
     }
-
-    /** Restored rows still point at these files (CheckInEntity stores a bare name). */
-    private fun restoredPhotoNames(): Set<String> =
-        sql.query("SELECT photoPath FROM habit_checkin WHERE photoPath IS NOT NULL AND photoPath <> ''")
-            .use { c -> buildSet { while (c.moveToNext()) add(File(c.getString(0)).name) } }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
         val known = columns()
@@ -160,21 +166,21 @@ class BackupStore(private val db: EarndDatabase) {
     }
 
     private suspend fun announce() {
-        val restored = ServiceLocator.settings.rawGet("meter.carry")
+        val restored = ServiceLocator.settings.rawGet(MeterEngine.CARRY_KEY)
         // Imported snapshot must not resume on this device; carry above is re-put below.
         // Invalidate first so a racing persistLocked no-ops instead of re-writing a snapshot the delete misses.
         ServiceLocator.meterEngine.invalidateCarry()
-        runCatching { ServiceLocator.settings.rawDelete("meter.state") }
+        runCatching { ServiceLocator.settings.rawDelete(MeterEngine.STATE_KEY) }
             .onFailure { android.util.Log.e("Earnd", "Restore: meter snapshot delete failed", it) }
-        if (restored != null) ServiceLocator.settings.rawPut("meter.carry", restored)
+        if (restored != null) ServiceLocator.settings.rawPut(MeterEngine.CARRY_KEY, restored)
         // Settled-at-restore: a raw wipe/insert never fires onPeriodChanged's stamp, so stamp the
-        // flip boundary here (literal: the TimeBank companion key is private) — pre-restore earns
-        // become un-retractable post-restore, bounded like a flip. clearAll stamps too, harmlessly.
-        ServiceLocator.settings.rawPut("bank.lastFlipAtMillis", ServiceLocator.clock.now().toString())
+        // flip boundary here — pre-restore earns become un-retractable post-restore, bounded like a flip.
+        // clearAll stamps too, harmlessly.
+        ServiceLocator.settings.rawPut(TimeBank.LAST_FLIP_KEY, ServiceLocator.clock.now().toString())
         runCatching {
             val today = ServiceLocator.clock.today()
-            ServiceLocator.settings.pruneRaw("wake.at.", 30, today)
-            ServiceLocator.settings.pruneRaw("alldone.anchor.", 30, today)
+            ServiceLocator.settings.pruneRaw(WakeDay.AT_PREFIX, 30, today)
+            ServiceLocator.settings.pruneRaw(HabitService.ANCHOR_PREFIX, 30, today)
         }.onFailure { android.util.Log.e("Earnd", "Restore: ephemera prune failed", it) }
         ChangeKind.entries.forEach { ServiceLocator.changeBus.emit(it) }
         runCatching { com.earnd.app.alarms.AlarmsModule.planner.rearmAll() }

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
  * shown to the user, so a failure is only logged (and retried by next week's run).
  */
 private const val WORK_NAME = "weekly_backup"
-private const val PREFIX = "earnd-backup-"
+private const val PREFIX = "earnd-weekly-"
 private const val KEEP = 4
 
 object WeeklyBackup {

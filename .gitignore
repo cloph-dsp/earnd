@@ -11,3 +11,6 @@ local.properties
 
 # research notes for the design swarm
 .research/
+
+__pycache__/
+*.pyc

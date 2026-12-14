@@ -472,6 +472,25 @@ class RemoteDispatcherTest {
         assertTrue(d.handle("habits.update", mapOf("id" to "$id", "times" to "4")).startsWith("{\"ok\":true"))
     }
 
+    @Test fun timesPerWeekCannotBeLoweredWhileOwedRemotely() = runTest {
+        // The update arg spells it `per_week`; 2 of 3 weekly days done means today is still owed.
+        val id = b.saveHabit(HabitEntity(name = "gym", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            scheduleKind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3))
+        b.weekComplete[id] = 2
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "per_week" to "2")).contains("forbidden_weaken"))
+        assertEquals(3, b.habits.getValue(id).timesPerWeek)
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "per_week" to "4")).startsWith("{\"ok\":true"))
+        assertEquals(4, b.habits.getValue(id).timesPerWeek)
+    }
+
+    @Test fun quotaMetTimesPerWeekCanBeLoweredRemotely() = runTest {
+        val id = b.saveHabit(HabitEntity(name = "gym", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0,
+            scheduleKind = ScheduleKind.TIMES_PER_WEEK, timesPerWeek = 3))
+        b.weekComplete[id] = 3 // quota already met: not owed today, so lowering loosens nothing today owed
+        assertTrue(d.handle("habits.update", mapOf("id" to "$id", "per_week" to "2")).startsWith("{\"ok\":true"))
+        assertEquals(2, b.habits.getValue(id).timesPerWeek)
+    }
+
     @Test fun weakeningHabitFieldsIsForbidden() = runTest {
         val id = b.saveHabit(HabitEntity(name = "p", iconKey = "x", colorArgb = 0, anchorEpochDay = 0, createdAt = 0, checkInMode = CheckInMode.PHOTO))
         assertTrue(d.handle("habits.update", mapOf("id" to "$id", "mode" to "tap")).contains("forbidden"))

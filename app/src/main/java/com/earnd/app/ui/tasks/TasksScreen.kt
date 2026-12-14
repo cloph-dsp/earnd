@@ -95,8 +95,6 @@ private fun bucketLabelRes(b: TaskBucket) = when (b) {
     TaskBucket.COMPLETED -> R.string.tasks_bucket_completed
 }
 
-fun bucketLabel(b: TaskBucket): String = Str.get(bucketLabelRes(b))
-
 @Composable
 fun TasksScreen(onOpenTask: (Long) -> Unit, onNewTask: () -> Unit) {
     val ts = ServiceLocator.taskService

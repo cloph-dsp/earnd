@@ -24,7 +24,7 @@ internal object UpcomingNotifier {
             PendingIntent.getActivity(
                 // Request code 0 is safe: checkIn() carries a per-habit data URI (earnd://checkin?habitId=),
                 // so PendingIntents for two habits are never equal.
-                context, 0, com.earnd.app.blocking.BlockingIntents.checkIn(context, id),
+                context, 0, com.earnd.app.widgets.WidgetLinks.checkIn(context, id),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         } else PendingIntent.getBroadcast(

@@ -404,18 +404,6 @@ open class HabitService(
         if (h.id != 0L) h.id else id
     }
 
-    /** A new habit pre-filled with the global defaults ("I promise to prove it" means photo check-ins). */
-    suspend fun newHabitDefaults(name: String = ""): HabitEntity {
-        val s = settingsNow()
-        val now = clock.now()
-        return HabitEntity(
-            name = name, iconKey = "check", colorArgb = 0xFFFFB000.toInt(),
-            anchorEpochDay = clock.localDate(now).toEpochDay(),
-            checkInMode = if (s.photoRequiredDefault) CheckInMode.PHOTO else CheckInMode.TAP,
-            createdAt = now,
-        )
-    }
-
     /** Whether a check-in of [h] must carry a photo (habit mode, override or global default). */
     fun photoRequired(h: HabitEntity, s: Settings): Boolean =
         h.checkInMode == CheckInMode.PHOTO || HabitProgress.photoRequired(h, s)
@@ -424,7 +412,8 @@ open class HabitService(
     suspend fun hardModeBlocks(h: HabitEntity): Boolean {
         if (h.id == 0L || h.archived || !settingsNow().hardMode) return false
         val today = clock.today()
-        if (!isScheduled(h, today)) return false
+        // isDueOn, not isScheduled: a TIMES_PER_WEEK habit whose weekly quota is already met is not due today.
+        if (!HabitSchedule.isDueOn(h, today, weekDoneBefore(listOf(h), today)[h.id] ?: 0)) return false
         val done = HabitProgress.doneUnits(h, checkIns.forDay(today.toEpochDay()).filter { it.habitId == h.id })
         return done < HabitProgress.required(h)
     }
@@ -433,8 +422,11 @@ open class HabitService(
     suspend fun hardModeBlocksEdit(old: HabitEntity, new: HabitEntity): Boolean {
         if (!hardModeBlocks(old)) return false
         val lowerTarget = old.targetQuantity?.let { q -> new.targetQuantity == null || new.targetQuantity < q } == true
+        // Lowering a TIMES_PER_WEEK quota can meet the quota instantly (self-unlock), so it counts as making it easier.
+        val lowerPerWeek = old.scheduleKind == com.earnd.app.data.entity.ScheduleKind.TIMES_PER_WEEK &&
+            new.timesPerWeek < old.timesPerWeek
         // Making a habit a bonus one lowers what closes the day, so it counts as making it easier.
-        return new.timesPerDay < old.timesPerDay || lowerTarget || !isScheduled(new, clock.today()) || (!old.bonus && new.bonus)
+        return new.timesPerDay < old.timesPerDay || lowerTarget || lowerPerWeek || !isScheduled(new, clock.today()) || (!old.bonus && new.bonus)
     }
 
     /** The flow a check-in of [h] must go through; notification, alarm, lock screen and widget all use this. */
@@ -476,12 +468,12 @@ open class HabitService(
         photos.forEach { runCatching { photoDeleter?.invoke(it) } }
     }
 
-    private companion object {
+    internal companion object {
         /** Ledger source id for a day's "all done" lump sum; negative so it never matches a check-in. */
         // Clamped at -1: a pre-1970 clock must not produce a non-negative pseudo-id that could collide with a real check-in id.
         fun dayBonusSource(day: LocalDate): Long = (-(day.toEpochDay() + 1)).coerceAtMost(-1L)
 
-        const val ANCHOR_PREFIX = "alldone.anchor."
+        internal const val ANCHOR_PREFIX = "alldone.anchor."
         const val ANCHOR_KEEP_DAYS = 30L
     }
 }

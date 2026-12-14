@@ -102,7 +102,8 @@ class ServiceRemoteBackend(
 
     override suspend fun undoCheckIn(checkInId: Long) {
         val photo = habitsSvc.undoCheckIn(checkInId).photoPath ?: return
-        photoDir?.let { File(it, photo).delete() }
+        // Name-strip: only the bare file name inside the photo dir, never a stored path.
+        photoDir?.let { File(it, File(photo).name).delete() }
     }
 
     override suspend fun openTasks() = db.taskDao().open()

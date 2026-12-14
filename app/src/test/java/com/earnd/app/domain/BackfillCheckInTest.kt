@@ -33,8 +33,6 @@ class BackfillCheckInTest {
         override suspend fun forDay(epochDay: Long) = query { it.epochDay == epochDay }
         override suspend fun forHabitBetween(habitId: Long, fromDay: Long, toDay: Long) =
             query { it.habitId == habitId && it.epochDay in fromDay..toDay }
-        override suspend fun countFor(habitId: Long, epochDay: Long) =
-            query { it.habitId == habitId && it.epochDay == epochDay }.size
         override suspend fun between(fromDay: Long, toDay: Long) = query { it.epochDay in fromDay..toDay }
         override suspend fun forHabitDay(habitId: Long, epochDay: Long) =
             query { it.habitId == habitId && it.epochDay == epochDay }

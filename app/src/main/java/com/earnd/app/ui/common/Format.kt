@@ -34,9 +34,6 @@ fun formatCount(n: Int): String =
 /** Minute of day in the user's time format (24h "07:30" or 12h "7:30 AM"). */
 fun formatMinuteOfDay(min: Int): String = UiFormats.value.formatTime(min)
 
-/** Parses a typed time ("HH:MM", or "h:mm am/pm") into minute of day, or null. */
-fun parseMinuteOfDay(text: String): Int? = UiFormats.value.parseTime(text)
-
 /** Weekday plus date in the user's date format, e.g. "Sat 31/10/2026". */
 fun formatDay(epochDay: Long): String = UiFormats.value.formatDayWithWeekday(epochDay)
 
@@ -51,14 +48,6 @@ fun formatDateTime(epochMs: Long): String =
 
 fun dateHint(): String = UiFormats.value.dateHint
 fun timeHint(): String = UiFormats.value.timeHint
-
-fun formatRemaining(ms: Long): String {
-    val total = (ms / 1000).coerceAtLeast(0)
-    val h = total / 3600
-    val m = (total % 3600) / 60
-    val s = total % 60
-    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-}
 
 /** Elapsed time rounded up to whole minutes, with language-neutral digits. */
 fun formatElapsed(ms: Long): String {

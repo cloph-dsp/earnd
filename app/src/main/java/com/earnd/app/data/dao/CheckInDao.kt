@@ -15,9 +15,6 @@ interface CheckInDao {
     @Query("SELECT * FROM habit_checkin WHERE habitId = :habitId AND epochDay BETWEEN :fromDay AND :toDay ORDER BY at")
     suspend fun forHabitBetween(habitId: Long, fromDay: Long, toDay: Long): List<CheckInEntity>
 
-    @Query("SELECT COUNT(*) FROM habit_checkin WHERE habitId = :habitId AND epochDay = :epochDay")
-    suspend fun countFor(habitId: Long, epochDay: Long): Int
-
     @Query("SELECT * FROM habit_checkin WHERE epochDay BETWEEN :fromDay AND :toDay ORDER BY at")
     suspend fun between(fromDay: Long, toDay: Long): List<CheckInEntity>
 

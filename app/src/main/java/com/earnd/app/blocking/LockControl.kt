@@ -17,7 +17,4 @@ object LockControl {
         val s = bank.activeSession(now)
         return LockState(s != null, s?.plannedEndAt, s?.reason, bank.balance(now).minutes)
     }
-
-    /** Ends the current session early (TimeBank refunds unused whole minutes). */
-    suspend fun lockNow() = ServiceLocator.timeBank.endSession()
 }

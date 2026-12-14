@@ -19,13 +19,6 @@ object Segments {
         else -> DaySegment.EVENING
     }
 
-    fun startMinute(seg: DaySegment, s: Settings): Int? = when (seg) {
-        DaySegment.NONE -> null
-        DaySegment.MORNING -> s.morningStartMin
-        DaySegment.AFTERNOON -> s.afternoonStartMin
-        DaySegment.EVENING -> s.eveningStartMin
-    }
-
     /** Minute of day the segment ends (the next segment's start, or midnight = 1440). */
     fun endMinute(seg: DaySegment, s: Settings): Int? = when (seg) {
         DaySegment.NONE -> null

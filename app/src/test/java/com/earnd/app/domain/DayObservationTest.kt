@@ -33,8 +33,6 @@ private class FlowCheckInDao : CheckInDao {
     override suspend fun forDay(epochDay: Long) = rows.value.filter { it.epochDay == epochDay }
     override suspend fun forHabitBetween(habitId: Long, fromDay: Long, toDay: Long) =
         rows.value.filter { it.habitId == habitId && it.epochDay in fromDay..toDay }
-    override suspend fun countFor(habitId: Long, epochDay: Long) =
-        rows.value.count { it.habitId == habitId && it.epochDay == epochDay }
     override suspend fun between(fromDay: Long, toDay: Long) = rows.value.filter { it.epochDay in fromDay..toDay }
     override suspend fun forHabitDay(habitId: Long, epochDay: Long) =
         rows.value.filter { it.habitId == habitId && it.epochDay == epochDay }

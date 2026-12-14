@@ -107,6 +107,11 @@ class MeterEngine(
     private val loadState: suspend () -> String? = { null },
     private val saveState: suspend (String) -> Unit = {},
 ) {
+    internal companion object {
+        const val CARRY_KEY = "meter.carry"
+        const val STATE_KEY = "meter.state"
+    }
+
     private val mutex = Mutex()
     @Volatile private var lastAt: Long? = null
     @Volatile private var active: MeterActive? = null

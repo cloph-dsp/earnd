@@ -61,9 +61,9 @@ object ServiceLocator {
                     .onFailure { Log.e("Earnd", "Meter prune failed", it) }
                 taken
             },
-            loadCarry = { settings.rawGet("meter.carry")?.toLongOrNull() ?: 0L },
-            loadState = { settings.rawGet("meter.state") },
-            saveState = { settings.rawPut("meter.state", it) },
+            loadCarry = { settings.rawGet(MeterEngine.CARRY_KEY)?.toLongOrNull() ?: 0L },
+            loadState = { settings.rawGet(MeterEngine.STATE_KEY) },
+            saveState = { settings.rawPut(MeterEngine.STATE_KEY, it) },
         )
     }
     /** Counting grants: leisure targets the user confirmed at the gate (see [com.earnd.app.domain.Grants]). */

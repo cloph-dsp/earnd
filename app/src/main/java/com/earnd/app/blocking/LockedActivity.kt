@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.earnd.app.ServiceLocator
 import com.earnd.app.domain.BlockCause
+import com.earnd.app.widgets.WidgetLinks
 import com.earnd.app.ui.theme.EarndTheme
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -62,7 +63,7 @@ class LockedActivity : ComponentActivity() {
                 LockedScreen(
                     cause = cause, target = target, until = until, ui = ui, message = message,
                     onCheckIn = { item ->
-                        if (item.needsApp) openInApp(BlockingIntents.checkIn(this, item.day.habit.id))
+                        if (item.needsApp) openInApp(WidgetLinks.checkIn(this, item.day.habit.id))
                         else vm.checkIn(item.day.habit.id)
                     },
                     onTask = { vm.completeTask(it.id) },
@@ -87,7 +88,7 @@ class LockedActivity : ComponentActivity() {
     }
 
     private fun goHome() {
-        startActivity(BlockingIntents.home())
+        startActivity(WidgetLinks.deviceHome())
         finish()
     }
 

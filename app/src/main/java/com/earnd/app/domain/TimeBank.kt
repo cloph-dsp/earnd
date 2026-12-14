@@ -370,7 +370,7 @@ class TimeBank(
         val key = clampedKey(s, now)
         val l = lots(now)
         val taken = minOf(minutes, ExpiryLedger.balance(l, now).coerceAtLeast(0))
-        if (meterCarry != null) settings.rawPut("meter.carry", meterCarry.toString()) // same-db DAO write joins the tx
+        if (meterCarry != null) settings.rawPut(MeterEngine.CARRY_KEY, meterCarry.toString()) // same-db DAO write joins the tx
         if (taken <= 0) return@run 0 // carry still persisted: preserves today's zero-balance persistence
         applyChanges(ExpiryLedger.spend(l, now, taken)!!)
         ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.METER, minutes = -taken, periodKey = key))
@@ -594,9 +594,6 @@ class TimeBank(
         bus.emit(ChangeKind.SETTINGS)
     }
 
-    /** Next balance reset under the current settings. */
-    suspend fun nextResetAt(now: Long = clock.now()): Long? = resetsAt(settings.current(), now)
-
     /**
      * One-off conversion into the day-bound model, first thing in the transaction of every money
      * path. A rolling bank keeps its live minutes, but they now die at their day's midnight, and its
@@ -668,7 +665,7 @@ class TimeBank(
         private const val LAST_PERIOD_KEY = "bank.lastPeriodKey"
         private const val CLAMP_PERIOD_KEY = "bank.clampPeriodKey"
         private const val DEBT_KEY = "bank.debt"
-        private const val LAST_FLIP_KEY = "bank.lastFlipAtMillis"
+        internal const val LAST_FLIP_KEY = "bank.lastFlipAtMillis"
         private const val BAG_CARRY_KEY = "bank.bagCarry"
         private const val BAG_SWEPT_KEY = "bank.bagSwept"
         private const val TRANSITION_KEY = "bank.earnDayBound.v1"

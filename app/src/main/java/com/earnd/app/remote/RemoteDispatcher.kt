@@ -330,6 +330,7 @@ class RemoteDispatcher(private val backend: RemoteBackend) {
             val day = backend.today()
             if (unlockPathOn() && owedToday(existing)) {
                 if (h.timesPerDay < existing.timesPerDay) throw WeakenForbidden("times per day can only be raised remotely while the habit is due")
+                if (existing.scheduleKind == ScheduleKind.TIMES_PER_WEEK && h.timesPerWeek < existing.timesPerWeek) throw WeakenForbidden("times per week can only be raised remotely while the habit is due")
                 existing.targetQuantity?.let { old ->
                     if (h.targetQuantity == null || h.targetQuantity < old) throw WeakenForbidden("the target can only be raised remotely while the habit is due")
                 }

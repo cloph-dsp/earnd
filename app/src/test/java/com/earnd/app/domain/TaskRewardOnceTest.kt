@@ -92,6 +92,14 @@ class TaskRewardOnceTest {
         assertEquals(0, ledger.rows.value.size)
     }
 
+    @Test fun focusEarnReturnsTheClampedAmountActuallyPaid() = runTest {
+        // A restored reward above the 600 mint cap pays 600, and the return must say so.
+        val id = task(reward = 700)
+
+        assertEquals(600, service.focusEarn(id, 700))
+        assertEquals(600, netFor(id))
+    }
+
     @Test fun uncompleteReversesSoCompletePaysInFullAgain() = runTest {
         val id = task()
         service.complete(id)

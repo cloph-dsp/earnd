@@ -19,6 +19,10 @@ internal object WidgetLinks {
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ?: Intent(context, com.earnd.app.ui.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /** Device home screen (leaving the lock goes home, never back into the blocked app). */
+    fun deviceHome(): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     private fun view(context: Context, uri: String): Intent =
         Intent(Intent.ACTION_VIEW, Uri.parse(uri))
             .setPackage(context.packageName)

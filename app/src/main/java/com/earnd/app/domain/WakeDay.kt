@@ -11,6 +11,9 @@ object WakeDay {
     /** Before this minute the gate still belongs to the previous date. */
     const val GATE_FROM_MIN = 4 * 60
 
+    /** Raw-key prefix for the per-day started-at history (`<prefix><epochDay>`). */
+    const val AT_PREFIX = "wake.at."
+
     fun keyOf(date: LocalDate, minuteOfDay: Int): Long =
         if (minuteOfDay < GATE_FROM_MIN) date.toEpochDay() - 1 else date.toEpochDay()
 

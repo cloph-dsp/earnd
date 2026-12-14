@@ -14,7 +14,6 @@ class RearmReceiver : BroadcastReceiver() {
         if (intent.action !in HANDLED) return
         launchAsync {
             AlarmChannels.ensure(context)
-            AlarmPermissions.refresh(context)
             AlarmsModule.resync()
             // A new exact-alarm grant (or a new day) changes what Notify/Focus may arm exactly; re-init both.
             if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED ||

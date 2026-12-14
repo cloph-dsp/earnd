@@ -76,8 +76,6 @@ class RemoteServiceSeamTest {
         override suspend fun forDay(epochDay: Long) = forDaySync(epochDay)
         override suspend fun forHabitBetween(habitId: Long, fromDay: Long, toDay: Long) =
             rows.filter { it.habitId == habitId && it.epochDay in fromDay..toDay }.sortedBy { it.at }
-        override suspend fun countFor(habitId: Long, epochDay: Long) =
-            rows.count { it.habitId == habitId && it.epochDay == epochDay }
         override suspend fun between(fromDay: Long, toDay: Long) =
             rows.filter { it.epochDay in fromDay..toDay }.sortedBy { it.at }
         override suspend fun forHabitDay(habitId: Long, epochDay: Long) =

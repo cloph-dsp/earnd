@@ -53,6 +53,7 @@ import com.earnd.app.data.entity.CheckInEntity
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.domain.TimeBank
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.localDate
 import com.earnd.app.domain.startOfDay
 import com.earnd.app.domain.today
@@ -316,7 +317,7 @@ fun StatsScreen() {
             .getOrElse { Log.e("Earnd", "all-done count failed", it); null }
     }
     val regularity by produceState<Regularity.Summary?>(null, ledger?.size, settings?.wakeStartedAt) {
-        value = runCatching { Regularity.summary(sl.settings.rawDays("wake.at."), sl.clock.zone(), today) }
+        value = runCatching { Regularity.summary(sl.settings.rawDays(WakeDay.AT_PREFIX), sl.clock.zone(), today) }
             .getOrElse { Log.e("Earnd", "regularity failed", it); null }
     }
     val earnedPerDay = earnedByDay(ledger.orEmpty(), days, sl.clock::localDate)

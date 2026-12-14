@@ -6,6 +6,7 @@ import com.earnd.app.domain.ChangeBus
 import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.SystemTimeClock
+import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -86,8 +87,8 @@ class SettingsRepository(
         // Statistical history for the Stats "Starting the day" line: WakeDay.start() is the only
         // writer of wakeStartDay/wakeStartedAt, and every writer goes through update().
         if (new.wakeStartDay != old.wakeStartDay && new.wakeStartedAt != null) {
-            dao.put(SettingEntity(RAW + "wake.at.${new.wakeStartDay}", new.wakeStartedAt.toString()))
-            pruneRawLocked("wake.at.", 30, clock.today())
+            dao.put(SettingEntity(RAW + WakeDay.AT_PREFIX + new.wakeStartDay, new.wakeStartedAt.toString()))
+            pruneRawLocked(WakeDay.AT_PREFIX, 30, clock.today())
         }
         return Unit to listOf(Note(old, new, true))
     }

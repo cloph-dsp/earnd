@@ -76,7 +76,7 @@ class AlarmActivity : ComponentActivity() {
                                 }
                                 com.earnd.app.domain.HabitService.CheckInKind.PHOTO -> {
                                     act(null)
-                                    startActivity(com.earnd.app.blocking.BlockingIntents.checkIn(this@AlarmActivity, o.second))
+                                    startActivity(com.earnd.app.widgets.WidgetLinks.checkIn(this@AlarmActivity, o.second))
                                 }
                                 else -> act { actions.done(o.first, o.second) }
                             }
