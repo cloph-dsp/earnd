@@ -119,6 +119,12 @@
     <string name="home_backfill_banner">Ontem — os registos contam para ontem.</string>
     <string name="home_backfill_empty">Nada foi registado ontem.</string>
     <string name="home_still_earnable">Ainda dá para ganhar hoje: +%1$d min</string>
+    <plurals name="home_bank_reserve_lot_days">
+        <item quantity="many">%1$d min na reserva morrem em %2$d dias</item>
+        <item quantity="one">%1$d min na reserva morre em %2$d dia</item>
+        <item quantity="other">%1$d min na reserva morrem em %2$d dias</item>
+    </plurals>
+    <string name="home_bank_reserve_headroom">Espaço para mais %1$d min na reserva</string>
     <string name="home_awake_for">Acordado há %1$s</string>
     <string name="home_earned_banked">+%1$d min ganhos.</string>
     <string name="home_earned_cued">+%1$d min ganhos · %2$s</string>

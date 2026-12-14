@@ -44,6 +44,7 @@ import com.earnd.app.ui.theme.Num
 import com.earnd.app.ui.theme.DrainRuler
 import com.earnd.app.ui.theme.DrainScale
 import com.earnd.app.ui.theme.QuietButton
+import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.SessionReason
 import com.earnd.app.data.entity.UnlockSessionEntity
 import com.earnd.app.ui.common.UiFormats
@@ -79,7 +80,34 @@ data class BankState(
     val hasPendingWork: Boolean = true,
     /** False until the session and (on an all-done day) the window instant are known: the spend row stays hidden instead of flashing then vanishing. */
     val windowKnown: Boolean = true,
+    /** The purse lot by lot (minutes and days until each dies), loaded at Today. Empty until read. */
+    val reserveLots: List<ReserveLotLine> = emptyList(),
+    /** The purse cap from settings; the headroom line sizes itself against it. */
+    val reserveMaxMin: Int = 0,
 )
+
+/** One reserve lot as the card shows it: how many minutes, and their whole days left (rounded up). */
+data class ReserveLotLine(val minutes: Int, val daysLeft: Int)
+
+private const val DAY_MS = 24 * 60 * 60 * 1000L
+private const val RESERVE_DAYS_LEFT = 7
+
+/** Live reserve lots as display lines: spent lots drop out and a part-day left rounds up to one day. */
+fun reserveLotLines(lots: List<LedgerEntryEntity>, now: Long): List<ReserveLotLine> =
+    lots.filter { it.remaining > 0 }.map { lot ->
+        val days = lot.expiresAt?.let { exp ->
+            if (exp <= now) 0 else ((exp - now + DAY_MS - 1) / DAY_MS).toInt()
+        } ?: RESERVE_DAYS_LEFT
+        ReserveLotLine(lot.remaining, days.coerceIn(0, RESERVE_DAYS_LEFT))
+    }
+
+/**
+ * Minutes the purse can still take today: the same cap the sweep uses
+ * (min of reserveMax and a third of the week's earnings) minus what it holds.
+ * Null until the week is read.
+ */
+fun headroomNow(reserveMaxMin: Int, earned7: Int?, reserveMin: Int): Int? =
+    earned7?.let { (minOf(reserveMaxMin, (it / 3).coerceAtLeast(0)) - reserveMin).coerceAtLeast(0) }
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. Every reset mode has a purse now. */
 fun reserveZeroVisible(reserveMin: Int, earned7: Int): Boolean =
@@ -177,6 +205,11 @@ fun TimeBankCard(
                     )
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
+                state.reserveLots.forEach { lot ->
+                    Num(androidx.compose.ui.res.pluralStringResource(R.plurals.home_bank_reserve_lot_days, lot.daysLeft, lot.minutes, lot.daysLeft), color = p.secondary)
+                }
+                val headroom = headroomNow(state.reserveMaxMin, state.earned7, state.reserveMin)
+                if (headroom != null && headroom > 0) Num(stringResource(R.string.home_bank_reserve_headroom, headroom), color = p.secondary)
                 if (!state.loading && state.earned7?.let { reserveZeroVisible(state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen, state.windowKnown)
                 if (mode.line) {

@@ -167,6 +167,11 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val earned7 by produceState<Int?>(null, todayDay, ledgerTick) {
         value = sl.db.ledgerDao().netEarnedSince(sl.clock.now() - 7L * 24 * 60 * 60 * 1000)
     }
+    // The purse lot by lot, read straight from the reserve lots (read-only; the bank owns writes).
+    val reserveLots by produceState<List<ReserveLotLine>>(emptyList(), todayDay, ledgerTick) {
+        val now = sl.clock.now()
+        value = reserveLotLines(sl.db.ledgerDao().reserveLots(now), now)
+    }
     val snackbar = remember { SnackbarHostState() }
     val somethingFailed = stringResource(R.string.common_something_failed)
     val checkInFailed = stringResource(R.string.home_check_in_failed)
@@ -249,6 +254,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
+        reserveLots = reserveLots,
+        reserveMaxMin = settings.reserveMax,
         earned7 = earned7,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen,
         hasPendingWork = hasPendingWork)
