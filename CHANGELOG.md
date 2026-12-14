@@ -358,6 +358,10 @@
   opens the app. Photo undo on phone and remote both delete through the sanitized photo path.
 - Dead helpers and a duplicated deep-link builder removed; raw settings keys now live in one
   place per owner instead of string literals copied across files.
+- **Hang fix (v86):** a settings write racing any ledger transaction could deadlock on the
+  database's single write connection and leave every screen blank until the app was restarted.
+  Settings operations now run inside the same shared transaction as the ledger, so a write can
+  never wait on a connection held by a transaction that is itself waiting on the settings lock.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

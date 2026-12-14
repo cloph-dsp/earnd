@@ -6,6 +6,7 @@ import com.earnd.app.domain.ChangeBus
 import com.earnd.app.domain.ChangeKind
 import com.earnd.app.domain.Clock
 import com.earnd.app.domain.SystemTimeClock
+import com.earnd.app.domain.Transactor
 import com.earnd.app.domain.WakeDay
 import com.earnd.app.domain.today
 import kotlinx.coroutines.CancellationException
@@ -24,6 +25,8 @@ class SettingsRepository(
     private val clock: Clock = SystemTimeClock,
     private val bus: ChangeBus? = null,
     private val failureLog: (Throwable) -> Unit = { android.util.Log.e("Earnd", "Period-change listener failed; note dropped", it) },
+    /** The shared transactor (one Room transaction) that locked sections run inside; null in fakes. */
+    private val tx: Transactor? = null,
 ) {
     val settings: Flow<Settings> = dao.observeByPrefix(PREFIX).map { rows -> decode(rows) }
 
@@ -33,13 +36,20 @@ class SettingsRepository(
 
     private data class Note(val old: Settings, val new: Settings, val emit: Boolean)
 
+    // Lock order, or the app hangs: Room's single write connection is held by every open
+    // transaction, and every money path reads settings inside one. Taking [mutex] first and then
+    // waiting for that connection ABBA-deadlocks against a tx holder calling into this repository.
+    // So in production each locked section runs inside the shared transactor: connection first,
+    // mutex second; a caller already inside the transactor re-enters without waiting for either.
+    private suspend fun <T> inTx(block: suspend () -> T): T = if (tx != null) tx.run(block) else block()
+
     // Notes queue under [mutex] in commit order and drain with no repo lock held, so a
     // period-change listener taking the transactor cannot ABBA-deadlock against a tx-holder
     // reading settings. FIFO order is load-bearing: onPeriodChanged pairs are non-commutative.
-    private suspend fun <T> locked(block: suspend () -> Pair<T, List<Note>>): T {
+    private suspend fun <T> locked(block: suspend () -> Pair<T, List<Note>>): T = inTx {
         val result = mutex.withLock { val (r, ns) = block(); notes.addAll(ns); r }
         drainNotes()
-        return result
+        result
     }
 
     private suspend fun drainNotes() {
@@ -177,7 +187,7 @@ class SettingsRepository(
 
     /** Deletes raw.[prefix]<epochDay> rows older than [keepDays] days before [today]: [keepDays] past days plus today stay, i.e. at most [keepDays] + 1 anchor rows. */
     suspend fun pruneRaw(prefix: String, keepDays: Long, today: LocalDate) =
-        mutex.withLock { pruneRawLocked(prefix, keepDays, today) }
+        inTx { mutex.withLock { pruneRawLocked(prefix, keepDays, today) } }
 
     private suspend fun pruneRawLocked(prefix: String, keepDays: Long, today: LocalDate) {
         val cutoff = today.minusDays(keepDays).toEpochDay()
