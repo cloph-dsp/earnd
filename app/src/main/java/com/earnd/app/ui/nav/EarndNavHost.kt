@@ -1,9 +1,16 @@
 package com.earnd.app.ui.nav
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import com.earnd.app.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
@@ -14,12 +21,12 @@ import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.earnd.app.ui.theme.Earnd
 import com.earnd.app.ui.theme.RowDivider
 import androidx.compose.material3.Scaffold
@@ -71,24 +78,34 @@ fun EarndNavHost(nav: NavHostController, startDestination: String) {
                 // The bar is a surface boundary, not a list separator, so it takes the stronger hairline.
                 HorizontalDivider(thickness = 1.dp, color = Earnd.palette.line)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
-                    tabs.forEach { t ->
-                        NavigationBarItem(
-                            selected = route == t.route,
-                            onClick = {
-                                nav.navigate(t.route) {
-                                    popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
-                            icon = { Icon(t.icon, contentDescription = null) },
-                            label = { Text(stringResource(t.label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp)) },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Earnd.palette.text, selectedTextColor = Earnd.palette.text,
-                                indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                                unselectedIconColor = Earnd.palette.muted, unselectedTextColor = Earnd.palette.muted,
-                            ),
-                        )
+                    // Five equal 72dp slots can't hold this font's words at 13sp ("Definições" needs
+                    // 83dp), so the slots shrink to each word and share the free space instead of
+                    // clipping it. Same label size, same words, still one 48dp+ target per tab.
+                    Row(
+                        Modifier.fillMaxWidth().align(Alignment.CenterVertically).selectableGroup(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        tabs.forEach { t ->
+                            val selected = route == t.route
+                            val tint = if (selected) Earnd.palette.text else Earnd.palette.muted
+                            Column(
+                                Modifier.widthIn(min = 48.dp)
+                                    .selectable(selected = selected, role = Role.Tab) {
+                                        nav.navigate(t.route) {
+                                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                    .padding(vertical = 8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Icon(t.icon, contentDescription = null, tint = tint)
+                                Spacer(Modifier.height(4.dp))
+                                Text(stringResource(t.label), maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall, color = tint)
+                            }
+                        }
                     }
                 }
                 }

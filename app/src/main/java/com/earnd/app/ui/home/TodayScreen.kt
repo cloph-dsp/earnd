@@ -63,6 +63,7 @@ import com.earnd.app.ui.common.formatElapsed
 import com.earnd.app.ui.common.formatMinuteOfDay
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.earnd.app.ui.tasks.TaskRow
 import com.earnd.app.ui.tasks.remainingPayable
@@ -358,7 +359,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
 
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Wordmark()
+                    // The wordmark is the screen's heading: TalkBack can jump straight to it.
+                    Wordmark(Modifier.semantics { heading() })
                     Spacer(Modifier.width(10.dp))
                     Num(clock, Modifier.weight(1f))
                     OffDayToggle(settings.onOffDay(todayDay)) { on ->
@@ -461,7 +463,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             }
             if (stillEarnable != null && stillEarnable > 0) {
                 item(key = "still-earnable") {
-                    Num(stringResource(R.string.home_still_earnable, stillEarnable), color = Earnd.palette.amber)
+                    // One line by construction (short copy); the limit keeps a longer translation from clipping mid-glyph.
+                    Num(stringResource(R.string.home_still_earnable, stillEarnable), color = Earnd.palette.amber, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
@@ -488,12 +491,14 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             SectionTitle(stringResource(R.string.home_next), Modifier.weight(1f))
                             if (nextHabit != null && pendingHabits.size > 1) {
+                                // "Skip" names no object on screen; TalkBack gets the long form.
+                                val skipDesc = stringResource(R.string.home_next_skip_desc)
                                 com.earnd.app.ui.theme.QuietButton(
                                     onClick = {
                                         val idx = pendingHabits.indexOfFirst { it.habit.id == nextHabit.habit.id }
                                         nextFocusId = pendingHabits[(idx + 1).mod(pendingHabits.size)].habit.id
                                     },
-                                    Modifier.heightIn(min = 48.dp),
+                                    Modifier.heightIn(min = 48.dp).semantics { contentDescription = skipDesc },
                                 ) { Text(stringResource(R.string.home_next_skip), style = MaterialTheme.typography.labelLarge, color = p.secondary) }
                             }
                         }
@@ -503,8 +508,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             val reward = HabitRules.nextReward(h, todays, settings, corePairs, backfill = backfillDay != null)
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
-                                    // Name + meta as one TalkBack stop, same as a list row.
-                                    Column(Modifier.semantics(mergeDescendants = true) {}) {
+                                    // The tappable column merges its texts, so name, meta and the reward
+                                    // below are one TalkBack stop, the same as a list row.
+                                    Column {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
                                         }
@@ -697,6 +703,8 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
     val h = hd.habit
     val p = Earnd.palette
     val compact = settings.listDensity == ListDensity.COMPACT
+    // The tick is the action, not the habit again: the name is already in the row's stop.
+    val checkDesc = stringResource(if (complete) R.string.habits_undo_checkin else R.string.blocking_check_in)
     Row(
         Modifier.fillMaxWidth().heightIn(min = if (compact) 56.dp else 64.dp).clickable(onClick = onOpen),
         verticalAlignment = Alignment.CenterVertically,
@@ -706,11 +714,12 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
             onCheckedChange = { if (!complete) onCheck() else last?.let(onUndo) },
             reward = true,
             enabled = !checkInFlight,
-            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = h.name },
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = checkDesc },
         )
         Column(Modifier.weight(1f).offset(x = (-16).dp).padding(vertical = if (compact) 2.dp else 10.dp)) {
-            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
+            // The row's click action merges its texts, so name, meta and the reward are one stop;
+            // the Start chip below and the buttons stay their own stops.
+            Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         h.name, Modifier.weight(1f, fill = false),
@@ -718,6 +727,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
                         color = if (complete) p.muted else p.text,
                         textDecoration = if (complete) TextDecoration.LineThrough else null,
                         maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
                 val comebackText = if (!complete && hd.comebackMissed > 0) {

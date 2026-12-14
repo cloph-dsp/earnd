@@ -25,7 +25,7 @@
     <string name="blocking_check_in">Registar</string>
     <string name="blocking_go_home">Voltar ao início</string>
     <string name="blocking_grace">%1$d min para concluir</string>
-    <string name="blocking_hard_mode_note">Modo rígido: as apps abrem depois de feitos os hábitos de hoje (uma tolerância na hora de deitar ainda se aplica).</string>
+    <string name="blocking_hard_mode_note">Modo rígido: as apps abrem com os hábitos de hoje feitos (a tolerância de deitar mantém-se).</string>
     <string name="blocking_hard_mode_headline">Termina os hábitos de hoje para abrir %1$s</string>
     <string name="blocking_not_enough">Tempo guardado insuficiente.</string>
     <string name="blocking_wake_gate_note">O crédito espera que comeces o dia.</string>

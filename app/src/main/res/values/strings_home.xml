@@ -29,7 +29,7 @@
     <string name="home_bank_expire_at">%1$d min expires %2$s</string>
     <string name="home_bank_all_done">Everything for today is done.</string>
     <string name="home_bank_unlock_today">Unlock for today</string>
-    <string name="home_bank_hard_mode">Hard mode: apps open once today\'s habits are done (a bedtime grace window still applies).</string>
+    <string name="home_bank_hard_mode">Hard mode: apps open when today\'s habits are done (bedtime grace still applies).</string>
     <string name="home_bank_earn_hint">Check in a habit or finish a task to earn minutes.</string>
     <string name="home_bank_minutes_to_open">Minutes available</string>
     <string name="home_bank_pick_all">All</string>
@@ -56,6 +56,7 @@
     <string name="home_no_apps">No leisure apps chosen yet — tap to choose.</string>
     <string name="home_next">Next</string>
     <string name="home_next_skip">Skip</string>
+    <string name="home_next_skip_desc">Skip to another habit</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Photo</string>
     <string name="home_action_add">Add</string>
@@ -64,7 +65,7 @@
     <string name="home_now">Now</string>
     <string name="home_later_today">Later today</string>
     <string name="home_tasks_today">Tasks today</string>
-    <string name="home_done_count">Done (%1$d)</string>
+    <string name="home_done_count">Done (%1$d) items</string>
     <string name="home_collapse_done">Collapse done</string>
     <string name="home_expand_done">Expand done</string>
     <string name="home_comeback_label">%1$s welcome back · +bonus on check-in</string>
@@ -96,9 +97,9 @@
     <string name="home_puzzle_sentence_4">I can earn the minutes back by doing one small habit first.</string>
     <string name="home_puzzle_sentence_5">A short walk would feel better than another hour of scrolling.</string>
     <string name="home_puzzle_sentence_6">I am loosening a rule I set for myself on a calmer day.</string>
-    <string name="home_bank_debt">%1$d min owed; new check-ins pay it first</string>
-    <string name="home_bank_debt_dormant">%1$d min owed; paid when the reset returns to rolling</string>
-    <string name="home_bank_reserve_zero">Reserve empty — it only salvages minutes from a week with earnings.</string>
+    <string name="home_bank_debt">%1$d min owed; check-ins pay it first</string>
+    <string name="home_bank_debt_dormant">%1$d min owed; paid when reset is rolling again</string>
+    <string name="home_bank_reserve_zero">Reserve empty — it only fills from a week with earnings.</string>
     <string name="home_bank_carry_notice">%1$d min kept for 7 days; %2$d min expired with the old balance.</string>
     <string name="health_missing_title">Something is switched off</string>
     <string name="health_missing_tap">Tap to review the permissions.</string>
@@ -115,7 +116,7 @@
     <string name="home_wake_start">Start</string>
     <string name="home_backfill_banner">Yesterday — check-ins apply to yesterday.</string>
     <string name="home_backfill_empty">Nothing was logged yesterday.</string>
-    <string name="home_still_earnable">Still earnable today: +%1$d min</string>
+    <string name="home_still_earnable">Earnable today: +%1$d min</string>
     <plurals name="home_bank_reserve_lot_days">
         <item quantity="one">%1$d min in reserve dies in %2$d day</item>
         <item quantity="other">%1$d min in reserve dies in %2$d days</item>

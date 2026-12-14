@@ -29,7 +29,7 @@
     <string name="home_bank_expire_at">%1$d min expira %2$s</string>
     <string name="home_bank_all_done">Tudo feito por hoje.</string>
     <string name="home_bank_unlock_today">Desbloquear por hoje</string>
-    <string name="home_bank_hard_mode">Modo rígido: as apps abrem quando os hábitos de hoje estiverem feitos (uma tolerância na hora de deitar ainda se aplica).</string>
+    <string name="home_bank_hard_mode">Modo rígido: as apps abrem com os hábitos de hoje feitos (a tolerância de deitar mantém-se).</string>
     <string name="home_bank_earn_hint">Registar um hábito ou concluir uma tarefa para ganhar minutos.</string>
     <string name="home_bank_minutes_to_open">Minutos disponíveis</string>
     <string name="home_bank_pick_all">Tudo</string>
@@ -58,6 +58,7 @@
     <string name="home_no_apps">Ainda não há apps de lazer escolhidas — toque para escolher.</string>
     <string name="home_next">Seguinte</string>
     <string name="home_next_skip">Saltar</string>
+    <string name="home_next_skip_desc">Saltar para outro hábito</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Foto</string>
     <string name="home_action_add">Adicionar</string>
@@ -66,7 +67,7 @@
     <string name="home_now">Agora</string>
     <string name="home_later_today">Mais tarde hoje</string>
     <string name="home_tasks_today">Tarefas de hoje</string>
-    <string name="home_done_count">Feitos (%1$d)</string>
+    <string name="home_done_count">Feitos (%1$d) itens</string>
     <string name="home_collapse_done">Recolher feitos</string>
     <string name="home_expand_done">Expandir feitos</string>
     <string name="home_comeback_label">%1$s boas-vindas · +bónus ao registar</string>
@@ -98,9 +99,9 @@
     <string name="home_puzzle_sentence_4">Posso recuperar os minutos se fizer primeiro um pequeno hábito.</string>
     <string name="home_puzzle_sentence_5">Uma caminhada curta sabe melhor do que mais uma hora no ecrã.</string>
     <string name="home_puzzle_sentence_6">Estou a flexibilizar uma regra que defini num dia mais calmo.</string>
-    <string name="home_bank_debt">%1$d min em dívida; os próximos registos pagam primeiro</string>
-    <string name="home_bank_debt_dormant">%1$d min em dívida; é paga quando voltares ao modo Contínua</string>
-    <string name="home_bank_reserve_zero">Reserva vazia — só salva minutos de uma semana com ganhos.</string>
+    <string name="home_bank_debt">%1$d min em dívida; os próximos registos pagam</string>
+    <string name="home_bank_debt_dormant">%1$d min em dívida; paga no regresso ao Contínua</string>
+    <string name="home_bank_reserve_zero">Reserva vazia — só enche numa semana com ganhos.</string>
     <string name="home_bank_carry_notice">%1$d min guardados por 7 dias; %2$d min expiraram com o saldo antigo.</string>
     <string name="health_missing_title">Há algo desligado</string>
     <string name="health_missing_tap">Toca para rever as permissões.</string>
@@ -117,7 +118,7 @@
     <string name="home_wake_start">Começar</string>
     <string name="home_backfill_banner">Ontem — os registos contam para ontem.</string>
     <string name="home_backfill_empty">Nada foi registado ontem.</string>
-    <string name="home_still_earnable">Ainda dá para ganhar hoje: +%1$d min</string>
+    <string name="home_still_earnable">Ainda dá hoje: +%1$d min</string>
     <plurals name="home_bank_reserve_lot_days">
         <item quantity="many">%1$d min na reserva morrem em %2$d dias</item>
         <item quantity="one">%1$d min na reserva morre em %2$d dia</item>

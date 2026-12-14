@@ -247,20 +247,24 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
     val p = Earnd.palette
     val somethingFailed = stringResource(R.string.common_something_failed)
     com.earnd.app.ui.theme.ListRow(onOpen, minHeight = 64.dp) {
+        // The tick is the action, not the habit again: the row's own stop already says the name.
+        val checkDesc = stringResource(if (d.complete) R.string.habits_undo_checkin else R.string.blocking_check_in)
         // Tick to check in, tick again to take the last one back. A rest day (not due, nothing logged) has nothing to tick.
         if (due || d.done > 0) Checkbox(
             checked = d.complete,
             onCheckedChange = { if (!d.complete) onCheck() else onUndo() },
             reward = true,
             enabled = !checkInFlight,
-            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = h.name },
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = checkDesc },
         ) else Spacer(Modifier.size(48.dp).offset(x = (-16).dp))
         Column(Modifier.weight(1f).offset(x = (-16).dp).padding(end = 12.dp, top = 6.dp, bottom = 6.dp)) {
-            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
+            // The row's click action merges its texts, so name, meta, counts and reward are one stop;
+            // the Start chip and the buttons stay their own stops.
+            Column {
                 // A done name stays one step above its own subtitle: muted here made the habit dimmer than "Daily".
                 Text(h.name, style = MaterialTheme.typography.bodyLarge, color = if (d.complete) p.secondary else p.text,
-                    textDecoration = if (d.complete) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, maxLines = 2)
+                    textDecoration = if (d.complete) androidx.compose.ui.text.style.TextDecoration.LineThrough else null, maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 val focusing = com.earnd.app.focus.focusLabel(h.id)
                 if (focusing != null) com.earnd.app.ui.theme.Num(focusing, color = p.amber)
                 else Column {

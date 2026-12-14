@@ -172,6 +172,8 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
     val failedMsg = stringResource(R.string.common_something_failed)
     val doneMsg = stringResource(R.string.tasks_done_snackbar)
     val undoMsg = stringResource(R.string.common_undo)
+    // The tick is the action, not the task again: the row's own stop already says the title.
+    val checkDesc = if (done) undoMsg else stringResource(R.string.common_done)
     val focusSession by remember { ServiceLocator.focus.observe() }.collectAsState(initial = null)
     val mine = focusSession?.takeIf { it.state == FocusState.ACTIVE && it.taskId == t.id }
     val otherActive = focusSession?.let { it.state == FocusState.ACTIVE && it.taskId != t.id } == true
@@ -203,17 +205,19 @@ fun TaskRow(t: TaskEntity, onOpen: (Long) -> Unit, host: SnackbarHostState? = nu
                 }
             },
             reward = false,
-            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = t.title },
+            modifier = Modifier.offset(x = (-16).dp).semantics { contentDescription = checkDesc },
         )
         Column(Modifier.weight(1f).offset(x = (-16).dp).padding(vertical = 6.dp)) {
-            // Name + meta read as one TalkBack stop; the Start chip below stays its own stop.
-            Column(Modifier.semantics(mergeDescendants = true) {}) {
+            // The row's click action merges its texts, so title, meta and the reward are one stop;
+            // the Start chip below and the buttons stay their own stops.
+            Column {
                 Text(
                     t.title,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (done) TextDecoration.LineThrough else null,
                     color = if (done) Earnd.palette.muted else MaterialTheme.colorScheme.onBackground,
                     maxLines = 2,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 val todayDay = remember { ServiceLocator.clock.today().toEpochDay() }
                 val subLabel = if (subTotal > 0) stringResource(R.string.tasks_subtasks_count, subDone, subTotal) else null
