@@ -66,7 +66,8 @@ class AlarmActions(private val context: Context) {
         ).copy(
             trigger = trigger,
             focusRunning = runCatching { com.earnd.app.focus.FocusMath.isRunning(db.focusDao().get(), now) }.getOrDefault(false),
-            balanceZero = runCatching { ServiceLocator.timeBank.balance(now).minutes <= 0 }.getOrDefault(false),
+            // Same figure blocking uses: a locked reserve is not spendable minutes (M5).
+            balanceZero = runCatching { ServiceLocator.timeBank.balance(now).spendable <= 0 }.getOrDefault(false),
         )
         val before = db.nagStateDao().all().associate { (it.ownerKind to it.ownerId) to it.nagCount }
         nag.onFired(now, trigger)

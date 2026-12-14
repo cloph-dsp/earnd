@@ -358,6 +358,40 @@ class ReserveTest {
         assertEquals(1, dao.puts.count { it == "raw.bank.bagSwept" })
     }
 
+    @Test fun aPremiumOnlyExpiryAdvancesTheWatermarkOnce() = runTest {
+        // M3: a premium lot feeds nothing, but it still expired: without the watermark every read
+        // re-scans it forever.
+        val dao = RecordingSettingDao(FakeSettingDao())
+        val settings = SettingsRepository(dao, clock)
+        val ledger = FakeLedgerDao()
+        val bank = TimeBank(ledger, FakeSessionDao(), settings, clock, ChangeBus())
+        bank.balance() // the one-off transition writes its own flag
+        bank.earn(10, LedgerKind.COMEBACK, OwnerKind.HABIT, 1, premium = true) // dies at 16:00
+        dao.puts.clear()
+        clock.advanceMin(7 * 60)
+        bank.balance()
+        assertEquals(0, bank.balance().reserve) // nothing salvageable
+        assertEquals(1, dao.puts.count { it == "raw.bank.bagSwept" })
+        assertEquals(clock.now().toString(), settings.rawGet("bank.bagSwept"))
+        bank.balance() // quiet read: no second write
+        assertEquals(1, dao.puts.count { it == "raw.bank.bagSwept" })
+    }
+
+    private class CountingTransactor(private val inner: Transactor = MutexTransactor()) : Transactor {
+        var runs = 0
+        override suspend fun <T> run(block: suspend () -> T): T = inner.run { runs++; block() }
+    }
+
+    @Test fun thePreviewReadsOneSnapshot() = runTest {
+        // M6: the preview's several reads run in one transaction, so a sweep cannot interleave.
+        val tx = CountingTransactor()
+        val settings = SettingsRepository(FakeSettingDao(), clock)
+        val bank = TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus(), tx)
+        assertEquals(0, tx.runs)
+        bank.salvagePreview()
+        assertEquals(1, tx.runs)
+    }
+
     @Test fun conversionPullsALegacyRollingLotBackToMidnightAndDatesTheReserve() = runTest {
         // A bank that was rolling at HEAD: a fourteen-day lot, and a reserve with no expiry at all.
         val (bank, settings, ledger) = env()

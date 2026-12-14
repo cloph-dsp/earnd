@@ -35,6 +35,7 @@ import com.earnd.app.domain.OverlayMath
 import com.earnd.app.domain.PassIdle
 import com.earnd.app.domain.ScreenOff
 import com.earnd.app.domain.meterActiveFor
+import com.earnd.app.domain.meterBalance
 import com.earnd.app.domain.streakDelta
 import com.earnd.app.domain.WinInfo
 import com.earnd.app.ui.apps.PendingRuleChanges
@@ -512,7 +513,8 @@ class GuardAccessibilityService : AccessibilityService() {
 
     private suspend fun syncBalance(now: Long) {
         val b = ServiceLocator.timeBank.balance(now)
-        ServiceLocator.meterEngine.syncBalance(b.minutes)
+        // The meter may only count what the bank will debit: a locked reserve is not spendable.
+        ServiceLocator.meterEngine.syncBalance(meterBalance(b))
         expiryAt = b.nextExpiryAt
     }
 

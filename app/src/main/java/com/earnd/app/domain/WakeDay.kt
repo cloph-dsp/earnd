@@ -22,6 +22,12 @@ object WakeDay {
         return keyOf(clock.localDate(now), local.hour * 60 + local.minute)
     }
 
+    /** The instant the wake day named by [key] began: 04:00 of its date, so the small hours still belong to last night. */
+    fun startOfWakeDay(clock: Clock, now: Long = clock.now()): Long {
+        val date = clock.localDate(now).minusDays(if (clock.minuteOfDay(now) < GATE_FROM_MIN) 1 else 0)
+        return clock.startOfDay(date) + GATE_FROM_MIN * 60_000L
+    }
+
     /** True once today's key has been started. */
     fun started(s: Settings, clock: Clock, now: Long = clock.now()): Boolean = s.wakeStartDay == key(clock, now)
 

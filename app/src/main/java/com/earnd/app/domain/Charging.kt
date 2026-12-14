@@ -90,6 +90,12 @@ fun meterActiveFor(pick: Counted, wallNow: Long, elapsedNow: Long): MeterActive 
 fun streakDelta(elapsedNow: Long, active: MeterActive): Long = elapsedNow - active.sinceElapsed
 
 /**
+ * Minutes the meter may count down: the spendable balance, never a locked reserve. Counting the
+ * total would let the overlay (and the zero schedule) outlive what the bank will actually debit.
+ */
+fun meterBalance(b: Balance): Int = b.spendable
+
+/**
  * Debits the bank for foreground time of the leisure app being counted. The guard calls [advance] on every event
  * (window change, screen on/off, user present) and tick, charging the time since the last call at the previous
  * rate, then [switchTo] with what now counts (null: nothing).
@@ -122,8 +128,8 @@ class MeterEngine(
     @Volatile private var consecutiveFailures = 0
     private var restoreTried = false
     @Volatile private var snapshotSuppressed = false
-    /** Last snapshot written: an unchanged one is not written again (see [persistLocked]). */
-    private var lastSnapshot: String? = null
+    /** Last snapshot identity written; a tick that changes only lastAt/carry/raw is not written again. */
+    private var lastSnapshotIdentity: String? = null
 
     private data class RestoredState(
         val key: String, val pkg: String, val rate: Int, val sinceWall: Long, val sinceElapsed: Long,
@@ -173,15 +179,23 @@ class MeterEngine(
     /** True when [r] carries no live metering: stopped (empty key) or from a dead boot. */
     private fun RestoredState.isCarryOnly(now: Long): Boolean = key.isEmpty() || now < lastAt
 
-    private suspend fun persistLocked() {
+    /**
+     * Writes the snapshot when its identity changes, or when [force] says a debit happened. Idle
+     * ticks differ only in lastAt/carry/raw, and those are worth nothing on disk until a minute is
+     * actually charged: rewriting them every 30 s invalidates every settings collector. The cost is
+     * that a death before the next debit forgives the current partial minute (at most one tick).
+     */
+    private suspend fun persistLocked(force: Boolean = false) {
         val c = carry ?: return // never clobber an unconsumed snapshot with carry=0
         val a = active
-        val snapshot = if (a != null) "${a.key}|${a.pkg}|${a.ratePct}|${a.since}|${a.sinceElapsed}|${lastAt ?: 0L}|$c|$rawPending"
+        // What is being metered, not how far into the minute it is: lastAt/carry/raw change on
+        // every tick while counting, and writing them invalidates every settings collector.
+        val identity = if (a != null) "${a.key}|${a.pkg}|${a.ratePct}|${a.since}|${a.sinceElapsed}" else ""
+        if (!force && identity == lastSnapshotIdentity) return
+        val snapshot = if (a != null) "$identity|${lastAt ?: 0L}|$c|$rawPending"
             else "||0|0|0|${lastAt ?: 0L}|$c|0" // empty key = carry-only; clears a stopped meter's snapshot
-        // The setting table is observed: rewriting an identical row would invalidate every settings collector.
-        if (snapshot == lastSnapshot) return
         saveState(snapshot)
-        lastSnapshot = snapshot
+        lastSnapshotIdentity = identity
     }
 
     /** True after 3 straight debit failures: metering is not charging — the guard locks. */
@@ -240,7 +254,7 @@ class MeterEngine(
         carry = step.carry
         rawPending = if (taken > 0) 0L else raw
         if (taken > 0) balance = (balance - taken).coerceAtLeast(0)
-        persistLocked()
+        persistLocked(force = taken > 0)
         return taken
     }
 

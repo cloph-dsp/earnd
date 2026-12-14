@@ -72,14 +72,14 @@ class TimeBankTest {
     }
 
     // The reserve is displayed before the day starts but locked there, like credit: saved
-    // minutes must not be spendable with nothing done today.
+    // minutes must not be spendable with nothing done in the current wake day (04:00 boundary).
     @Test fun reserveIsLockedUntilTheDayStarts() = runTest {
         val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
         val settings = SettingsRepository(FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }, clock)
         settings.update { it.copy(wakeGate = true) }
         val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
-        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5)) // Thursday: the base died, a fifth kept (30/5)
+        clock.set(LocalDateTime.of(2026, 3, 5, 4, 5)) // Thursday: the base died, a fifth kept (30/5)
         val b = bank.balance()
         assertEquals(6, b.reserve)
         assertEquals(6, b.minutes) // shown in the balance, but locked
@@ -100,7 +100,7 @@ class TimeBankTest {
         settings.update { it.copy(wakeGate = true) }
         val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
         bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
-        clock.set(LocalDateTime.of(2026, 3, 5, 0, 5))
+        clock.set(LocalDateTime.of(2026, 3, 5, 4, 5))
         bank.balance() // sweep Thursday's reserve in (6)
         assertEquals(0, bank.spendableMinutes()) // nothing earned today yet: the purse is locked
         bank.earn(4, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2) // today's base, earned before starting
@@ -110,6 +110,83 @@ class TimeBankTest {
         val after = bank.balance()
         assertEquals(0, after.reserve) // the pass drew on base first and then the purse
         assertEquals(0, after.minutes)
+    }
+
+    /**
+     * The purse lock follows the 04:00 wake day, not local midnight: a night owl who earned at 23:30
+     * still has their day, and the purse relocks only when the next wake day begins.
+     */
+    @Test fun theNightOwlsEarnKeepsThePurseOpenPastMidnightUntilFour() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 23, 30))
+        val settings = SettingsRepository(FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }, clock)
+        settings.update { it.copy(wakeGate = true) }
+        val bank = TimeBank(ledger, sessions, settings, clock, ChangeBus())
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        clock.set(LocalDateTime.of(2026, 3, 5, 0, 10)) // still the 4th's wake day
+        val afterMidnight = bank.balance()
+        assertEquals(6, afterMidnight.reserve) // the lot died at midnight, a fifth was kept
+        assertEquals(6, afterMidnight.spendable) // the 23:30 earn still proves the day began
+        clock.set(LocalDateTime.of(2026, 3, 5, 4, 0)) // the 5th's wake day begins
+        val atFour = bank.balance()
+        assertEquals(6, atFour.reserve)
+        assertEquals(0, atFour.spendable) // nothing earned in this wake day yet: relocked
+    }
+
+    @Test fun undoingTheOnlyEarnRelocksThePurse() = runTest {
+        val (bank, _, _) = lockedPurseAt(LocalDateTime.of(2026, 3, 5, 4, 5))
+        assertEquals(0, bank.spendableMinutes())
+        bank.earn(4, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 2)
+        assertEquals(10, bank.spendableMinutes())
+        bank.reverse(OwnerKind.HABIT, 2) // net today is zero again
+        assertEquals(0, bank.spendableMinutes())
+    }
+
+    @Test fun vacationLeavesThePurseSpendable() = runTest {
+        val thu = LocalDate.of(2026, 3, 5).toEpochDay()
+        val (bank, _, _) = lockedPurseAt(LocalDateTime.of(2026, 3, 5, 4, 5)) {
+            it.copy(vacationFromDay = thu, vacationToDay = thu)
+        }
+        assertEquals(6, bank.spendableMinutes())
+    }
+
+    @Test fun anOffDayLeavesThePurseSpendable() = runTest {
+        val (bank, _, _) = lockedPurseAt(LocalDateTime.of(2026, 3, 5, 4, 5)) { it.copy(offDayWeekdays = setOf(4)) }
+        assertEquals(6, bank.spendableMinutes())
+    }
+
+    @Test fun theConfiguredDayStartUnlocksThePurse() = runTest {
+        val (bank, _, clock) = lockedPurseAt(LocalDateTime.of(2026, 3, 5, 7, 59)) { it.copy(dayStartWeekdayMin = 8 * 60) }
+        assertEquals(0, bank.spendableMinutes())
+        clock.set(LocalDateTime.of(2026, 3, 5, 8, 0))
+        assertEquals(6, bank.spendableMinutes())
+    }
+
+    @Test fun theWeekendDayStartShiftUnlocksThePurse() = runTest {
+        // Saturday the 7th: the 10:00 weekend start, but not a minute before it.
+        val (bank, _, clock) = lockedPurseAt(LocalDateTime.of(2026, 3, 7, 9, 59)) {
+            it.copy(dayStartWeekdayMin = 8 * 60, dayStartWeekendMin = 10 * 60, laterWeekendStart = true)
+        }
+        assertEquals(0, bank.spendableMinutes())
+        clock.set(LocalDateTime.of(2026, 3, 7, 10, 0))
+        assertEquals(6, bank.spendableMinutes())
+    }
+
+    /**
+     * A bank with a six-minute purse kept from the 4th's earn, read at [day] with the day not
+     * started: [tweak] applies before the clock moves, like a settings change overnight.
+     */
+    private suspend fun lockedPurseAt(
+        day: LocalDateTime,
+        tweak: (com.earnd.app.data.Settings) -> com.earnd.app.data.Settings = { it },
+    ): Triple<TimeBank, SettingsRepository, FakeClock> {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val settings = SettingsRepository(FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }, clock)
+        val bank = TimeBank(FakeLedgerDao(), FakeSessionDao(), settings, clock, ChangeBus())
+        bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        settings.update(tweak)
+        clock.set(day)
+        assertEquals(6, bank.balance().reserve) // the overnight sweep kept the fifth
+        return Triple(bank, settings, clock)
     }
 
     @Test fun earnAndReverse() = runTest {

@@ -163,11 +163,13 @@ class MeteringTest {
             saveState = { stored = it },
         )
         val target = MeterActive("k", "p", 50, clock.now())
+        val t0 = clock.nowMs
         val e1 = dyingEngine()
         e1.switchTo(target, clock.now())
         clock.nowMs += 30_000
-        assertEquals(0, e1.advance(clock.now())) // 15 s charged, carry+lastAt+raw persisted, no debit yet
-        assertEquals("k|p|50|${clock.nowMs - 30_000}|${clock.nowMs - 30_000}|${clock.nowMs}|1500000|30000", stored)
+        assertEquals(0, e1.advance(clock.now())) // 15 s charged, nothing debited
+        // M2: an idle tick writes nothing, so the row is still the switch-time identity.
+        assertEquals("k|p|50|$t0|$t0|$t0|0|0", stored)
         // Death: new engine over the same fake settings store; guard re-switches the same target.
         val e2 = dyingEngine()
         e2.switchTo(target, clock.now())
@@ -175,7 +177,7 @@ class MeteringTest {
         assertEquals(0, e2.advance(clock.now())) // 30 s more charged (45 s total): still no debit
         clock.nowMs += 30_000
         assertEquals(1, e2.advance(clock.now())) // 120 s real at 50% completes the minute across death
-        assertEquals(listOf(120_000L), raws) // rawPending from before death was restored, not dropped
+        assertEquals(listOf(120_000L), raws) // raw pending from before death survives in memory, not on disk
         assertEquals(9, bank.balance().minutes)
     }
 
@@ -253,8 +255,10 @@ class MeteringTest {
         val e2 = eng()
         e2.switchTo(null, clock.now())
         assertNull(e2.current())
-        assertEquals("||0|0|0|${clock.nowMs}|1500000|0", stored)
-        assertEquals(1_500_000L, e2.carryNow()) // carry preserved through the null switch
+        // M2: the idle tick above persisted no carry, so the fresh engine restores the last debit's
+        // zero; the carry-only row still clears the stopped key.
+        assertEquals("||0|0|0|${clock.nowMs}|0|0", stored)
+        assertEquals(0L, e2.carryNow())
         val e3 = eng()
         clock.nowMs += 60_000
         assertEquals(0, e3.advance(clock.now()))
@@ -292,6 +296,43 @@ class MeteringTest {
         assertEquals(1, dao.puts.count { it == "raw.meter.state" })
         e.switchTo(target, clock.now()) // same target at the same instant: nothing changed
         assertEquals(1, dao.puts.count { it == "raw.meter.state" })
+    }
+
+    @Test fun idleAdvanceTicksDoNotRewriteTheSnapshot() = runTest {
+        // M2: every 30 s tick used to byte-differ through lastAt/carry, invalidating every settings
+        // collector for nothing. An idle tick writes nothing; the tick that charges a minute does.
+        val dao = RecordingSettingDao(FakeSettingDao().apply { rows.value = mapOf("s.reserveMax" to "0") })
+        val store = SettingsRepository(dao, clock)
+        val ledger = FakeLedgerDao()
+        val bank = TimeBank(ledger, FakeSessionDao(), store, clock, ChangeBus())
+        bank.earn(10, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 1)
+        var carry = 0L
+        val e = MeterEngine(
+            debit = { m, k, r, c -> carry = c; bank.debitMetered(m, k, r, c) },
+            loadCarry = { carry }, elapsedNow = { clock.nowMs },
+            loadState = { store.rawGet("meter.state") },
+            saveState = { store.rawPut("meter.state", it) },
+        )
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        val writes = { dao.puts.count { it == "raw.meter.state" } }
+        val afterSwitch = writes()
+        clock.nowMs += 30_000
+        assertEquals(0, e.advance(clock.now())) // 30 s charged, no whole minute yet
+        assertEquals(afterSwitch, writes())
+        clock.nowMs += 30_000
+        assertEquals(1, e.advance(clock.now())) // 60 s charged: the debit persists the snapshot
+        assertEquals(afterSwitch + 1, writes())
+    }
+
+    @Test fun theMeterCountsDownSpendableNotTheLockedReserve() = runTest {
+        // H1: the guard used to feed the engine the total, so a locked reserve kept the overlay
+        // alive (and the zero schedule far out) while debitMetered refused those minutes.
+        val locked = Balance(minutes = 30, periodKey = 0, resetsAt = null, reserve = 20, spendable = 10)
+        val e = MeterEngine({ m, _, _, _ -> m }, { 0L })
+        e.syncBalance(meterBalance(locked))
+        e.switchTo(MeterActive("k", "p", 100, clock.now()), clock.now())
+        assertEquals(10, e.knownBalance())
+        assertEquals(10 * 60_000L, e.remainingMs(clock.now())!!)
     }
 
     @Test fun restartPreservesPkgSince() = runTest {
@@ -403,7 +444,8 @@ class MeteringTest {
         e1.switchTo(MeterActive("a|b", "p", 50, 111L, 222L), clock.now())
         clock.nowMs += 30_000
         assertEquals(0, e1.advance(clock.now()))
-        assertEquals("a|b|p|50|111|222|${clock.nowMs}|1500000|30000", stored)
+        // M2: the idle tick persisted nothing, so the row is the switch-time identity.
+        assertEquals("a|b|p|50|111|222|${clock.nowMs - 30_000}|0|0", stored)
         val e2 = eng()
         assertEquals(0, e2.advance(clock.now()))
         assertEquals(MeterActive("a|b", "p", 50, 111L, 222L), e2.current())

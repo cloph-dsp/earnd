@@ -74,6 +74,8 @@ object RefuseReason {
     const val WAKE_GATE = "wake_gate_pending"
     /** The all-done window has already closed: tapping the button again must not open a fresh one. */
     const val WINDOW_CLOSED = "window_closed"
+    /** The purse is locked: the reserve is kept from expiry but not spendable before the day begins. */
+    const val RESERVE_LOCKED = "reserve_locked"
     const val OTHER = "other"
 }
 
@@ -138,9 +140,10 @@ class TimeBank(
      * What the sweep at the next midnight will keep, from the same reads [sweepExpired] uses: the
      * salvageable lots that die by then, the carry an earlier capped sweep could not place, and the
      * purse's headroom under [bagCapacity]. Read-only: the page that shows it must never move money.
-     * Estimated: the cap's 7-day window is read at midnight, not at [now].
+     * Estimated: the cap's 7-day window is read at midnight, not at [now]. One transaction, so the
+     * lots cannot shift under a concurrent sweep between the reads.
      */
-    suspend fun salvagePreview(now: Long = clock.now()): SalvagePreview {
+    suspend fun salvagePreview(now: Long = clock.now()): SalvagePreview = tx.run {
         val s = settings.current()
         val midnight = midnightAfter(now)
         val cap = bagCapacity(s, midnight)
@@ -149,7 +152,7 @@ class TimeBank(
         val wasted = if (midnight <= after) 0 else
             ledger.expiredBetween(after, midnight).map { it.toLot() }.filter { isSalvageable(it) }.sumOf { it.remaining }
         val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
-        return SalvagePreview(minOf(carry / BAG_DIVISOR, headroom), headroom, cap)
+        SalvagePreview(minOf(carry / BAG_DIVISOR, headroom), headroom, cap)
     }
 
     /** The gate is due: no credit is offered before the user says the day has begun. */
@@ -174,9 +177,9 @@ class TimeBank(
         return clock.minuteOfDay(now) < s.dayStartWeekdayMin + DayStart.shiftMin(s, today)
     }
 
-    /** Minutes earned since local midnight: proof the day has begun. */
+    /** Minutes earned since the wake day began (04:00): proof the day has begun, whatever the clock says. */
     private suspend fun earnedToday(now: Long): Int =
-        ledger.netEarnedSince(clock.startOfDay(clock.localDate(now)))
+        ledger.netEarnedSince(WakeDay.startOfWakeDay(clock, now))
 
     private suspend fun debt(): Int = settings.rawGet(DEBT_KEY)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
 
@@ -223,11 +226,14 @@ class TimeBank(
         // skipped, not deferred — never re-counted, the purse just loses that credit; never
         // reset it, or re-forwarding re-sweeps lots already counted.
         if (now <= after) return
-        val expired = ledger.expiredBetween(after, now).map { it.toLot() }.filter { isSalvageable(it) }
-        // Only a sweep that keeps something writes: the setting table is observed, and a read that
-        // found nothing to salvage must not invalidate it (every collector would re-decode).
-        if (expired.isEmpty()) return
+        val raw = ledger.expiredBetween(after, now)
+        // Any expiry moves the watermark, even a premium mint that feeds nothing: the purse would
+        // otherwise re-read those lots on every balance() and every preview, forever.
+        if (raw.isEmpty()) return
         settings.rawPut(BAG_SWEPT_KEY, now.toString())
+        val expired = raw.map { it.toLot() }.filter { isSalvageable(it) }
+        // Nothing salvageable: the watermark is all this sweep writes.
+        if (expired.isEmpty()) return
         val wasted = expired.sumOf { it.remaining }
         val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
         val add = minOf(carry / BAG_DIVISOR, (cap - bag(now)).coerceAtLeast(0))
