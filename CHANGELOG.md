@@ -31,8 +31,10 @@
   invents an overlay permission.
 
 ### Upgrades
-- A stored `borrowCapMin` of 0 (the old default) survives the upgrade to the new 15 default, because
-  every settings edit persists every key; the new default applies to fresh installs.
+- Minutes already banked convert once, visibly: rolling lots are clamped to the next midnight, a
+  daily/weekly balance becomes a same-sized reserve lot (up to its cap) and Home says how much was
+  kept and how much expired. Nothing is wiped silently.
+- A fresh install starts with no credit line; a stored `borrowCapMin` keeps whatever value it has.
 
 ### Cycle 14 fixes (2026-12-13)
 - The wind-down nudge now needs the bedtime lock on: enabling it alone goes inert (the toggle waits
