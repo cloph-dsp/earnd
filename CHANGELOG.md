@@ -362,6 +362,11 @@
   database's single write connection and leave every screen blank until the app was restarted.
   Settings operations now run inside the same shared transaction as the ledger, so a write can
   never wait on a connection held by a transaction that is itself waiting on the settings lock.
+- **CPU spin fix (v87):** the balance observation listened to the settings table while every
+  balance read advances a watermark inside that table, so each read instantly re-triggered the
+  next: a tight database-write loop that pinned the CPU and left the UI unresponsive (the wake
+  "Start" button included). The observation now reacts to change-bus events only, with the
+  existing 30 s tick re-reading settings.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

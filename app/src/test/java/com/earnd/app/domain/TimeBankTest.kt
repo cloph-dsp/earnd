@@ -11,6 +11,7 @@ import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.data.entity.ResetPeriod
 import com.earnd.app.data.entity.SessionReason
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -43,6 +44,30 @@ class TimeBankTest {
         runCurrent()
         assertEquals(4, seen.last().minutes) // lot died; a third is kept as reserve
         assertEquals(LocalDate.of(2026, 3, 5).toEpochDay(), seen.last().periodKey)
+        job.cancel()
+    }
+
+    // balance() advances the sweep watermark with a rawPut into the settings table. The balance
+    // observation must not re-trigger on that write, or every balance() spawns the next one without
+    // ever waiting for the 30 s tick: a tight write loop that pins the CPU on device.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun observingBalanceDoesNotFeedOnItsOwnWatermarkWrite() = runTest {
+        val clock = FakeClock.at(LocalDateTime.of(2026, 3, 4, 10, 0))
+        val inner = FakeSettingDao().apply { rows.value = mapOf("s.resetPeriod" to "DAILY") }
+        val dao = object : com.earnd.app.data.dao.SettingDao by inner {
+            override suspend fun put(s: com.earnd.app.data.entity.SettingEntity) {
+                clock.nowMs += 1 // the real clock moves between iterations, so every write is a new watermark
+                inner.put(s)
+            }
+        }
+        val bank = TimeBank(ledger, sessions, SettingsRepository(dao, clock), clock, ChangeBus())
+        val seen = mutableListOf<Balance>()
+        val job = launch { bank.observeBalance().take(6).collect { seen += it } }
+        runCurrent()
+        assertEquals(1, seen.size) // startup only: the watermark write must not re-trigger the observation
+        advanceTimeBy(31_000)
+        runCurrent()
+        assertEquals(2, seen.size) // one tick, one balance
         job.cancel()
     }
 

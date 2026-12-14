@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
 
 /**
@@ -87,9 +86,13 @@ class TimeBank(
 
     // Unified 30 s ticker in every mode: balance() re-reads the clock each tick, so the
     // period key and lot expiries roll over midnight instead of freezing on the day collected.
+    // Fed by bus events only, never by settings.settings: balance() advances the sweep watermark
+    // with a rawPut into the setting table, and that invalidation would restart the ticker at once
+    // (every balance() spawning the next: a write loop that pins the CPU). Settings updates emit
+    // SETTINGS on the bus, and each tick re-reads settings.current() anyway.
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeBalance(): Flow<Balance> =
-        combine(settings.settings, bus.events.map { }.onStart { emit(Unit) }) { _, _ -> }
+        bus.events.map { }.onStart { emit(Unit) }
             .flatMapLatest {
                 flow { while (true) { emit(Unit); delay(TICK_MS) } }.map { balance(clock.now()) }
             }
