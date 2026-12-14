@@ -340,6 +340,25 @@
   expired, once. Nothing is wiped silently.
 - The reserve's end-of-week drain is gone, along with the day-count helper it used.
 
+### Cycle 35 fixes (2026-12-14)
+- Hard mode now understands weekly quotas: a times-per-week habit whose quota is already met no
+  longer blocks edits or archiving, and lowering its weekly quota while it is still owed is a
+  weakening — blocked on the phone and remotely. (Behaviour change: see device note.)
+- Weekly backups now save as `earnd-weekly-*.json`, so the automatic prune can never delete a
+  manual export from Downloads. Pre-existing weekly files keep the old name and are left alone.
+- Settings reads no longer decode the whole settings table (including the remote audit history)
+  on every call; habit streaks compute in one batched query; remote commands read settings once
+  and group check-ins; the guard debounces balance refreshes; the balance refreshes across
+  midnight in every reset mode, not just rolling.
+- Today stops flashing false state while it loads (no-apps row, spend button), row detail lines
+  ellipsize instead of clipping silently, and habit names keep their room at 360dp / font 1.3.
+- New on Today: what the day can still pay, and the reserve lot by lot — each lot's size and the
+  day it dies, plus how much room is left. Amount entry gets one-tap fraction chips (¼, ½, rest).
+- A new 2×1 balance widget shows minutes, reserve share and next expiry at a glance; it only
+  opens the app. Photo undo on phone and remote both delete through the sanitized photo path.
+- Dead helpers and a duplicated deep-link builder removed; raw settings keys now live in one
+  place per owner instead of string literals copied across files.
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
