@@ -25,7 +25,7 @@ app enforces today; every one names the code that holds it, so a change can be c
   writes a grant out of nothing.
 - Where the balance cannot cover a moment, the app answers with a bounded, announced
   instrument and never with a silent one: the reserve (§7) for minutes that were already
-  earned, and a capped loan (`borrowCapMin`, 15 by default) that the next earnings repay
+  earned, and a capped loan (`borrowCapMin`, 0 by default — opt-in) that the next earnings repay
   first. The loan is never taken on the user's behalf: it appears as one button on the Home
   card when the balance cannot reach a pass, and on the lock screen when nothing is left to
   earn, both stating how many minutes are borrowed. The chips that pick a pass are sized by
@@ -60,10 +60,11 @@ app enforces today; every one names the code that holds it, so a change can be c
   minutes that would expire that way is kept in a `LedgerKind.RESERVE` lot (`TimeBank.sweepExpired`).
   The rest is really gone, and the ledger keeps the record.
 - Only *base* minutes feed it. A comeback, overflow past the target, and the all-done lump are bonus
-  on top of the day and never salvage (`TimeBank.isSalvageable`); premium mints also die six hours
-  after they are earned, or at midnight, whichever comes first. Two edges are accepted and pinned:
-  a premium earned in the evening lands on midnight and is indistinguishable from base, so it keeps
-  its fifth; a base lot earned in full daylight under a six-hour window looks premium and does not.
+  on top of the day and never salvage (`TimeBank.isSalvageable`); bonus mints also die six hours
+  after they are earned, or at midnight, whichever comes first. The distinction is by ledger kind
+  (`EARN_BONUS`), not by expiry stamp: a bonus earned at 23:00 still never salvages, and a base lot
+  earned under a six-hour rolling window still keeps its fifth. (Until cycle 36 the tell was the
+  stamp itself, and the six-hour window — the slider's own minimum — silently starved the purse.)
 - It is capped twice: by `reserveMax` (20 by default) and by a fifth of the last seven days of *net*
   earnings, so a dead week pays no purse and a week that was undone pays less
   (`TimeBank.bagCapacity`). It is a return on a good week, not a morning gift.
@@ -71,9 +72,12 @@ app enforces today; every one names the code that holds it, so a change can be c
   (`RESERVE_LIFE`). Nothing is held long enough to become a standing balance, but a few good days in
   a row can add up to one deliberately relaxed day.
 - It is spent **last**, after every other lot (`TimeBank.lots`), and the lock screen says how many
-  reserve minutes a pass will use (`blocking_using_reserve`). While the wake gate is pending it is
-  locked entirely, like credit (`TimeBank.spendableMinutes`): saved minutes are never spendable
-  before the day has been started, though today's own earnings are.
+  reserve minutes a pass will use (`blocking_using_reserve`). Until the day has started — the wake
+  gate begun, a first earning today, or the configured day-start time, whichever comes first — it is
+  locked entirely (`TimeBank.reserveLocked`), whether or not the wake gate is enabled: saved minutes
+  are never spendable before the day has begun, though today's own earnings are spendable from the
+  moment they land. The Home hero shows what can be spent now; the purse is itemized under it, never
+  folded into the number.
 - Every mode has it: the sweep is not rolling-only, because a base lot dies at midnight whichever
   mode the bank resets on.
 - Why this shape and not a decay curve: scarcity taxes working memory and self-control (Mani,

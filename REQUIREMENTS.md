@@ -80,15 +80,19 @@ tier.
   bank normally); returning to rolling collects it from the carried minutes, except the share a running pass
   repays when it ends. Each collection writes a positive `BORROW` row, which Stats ignores (its borrowed figure
   counts the live debt).
-  Reserve (rolling, `reserveMax`, default 15, `0` = off): when a lot expires with part of it unspent,
-  one minute in five is kept in a `RESERVE` lot that never expires, the rest is really gone. The purse
-  never holds more than `reserveMax`, nor more than a fifth of the last seven days of net earnings (an undo
-  lowers the budget, not only the balance), and it is spent after every other lot. Each day it loses
-  `ceil(bag / daysLeftInWeek)` counted to the last day of the user's own week (`weekStartsOn`), so the week's
-  last night empties it. The lock screen says how many reserve minutes a pass draws (`blocking_using_reserve`);
-  the Today card shows it (`home_bank_reserve`). Other reset modes have no expiring lots, so no reserve.
-  Credit and lending wait for the day: with the wake gate on and the day not started, the credit portion of `open()` is refused
-  (`wake_gate_pending` when nothing is banked) and the balance reports no credit line. Banked base minutes still spend normally; reserve minutes are locked until the day starts (`TimeBank.spendableMinutes`).
+  Reserve (every reset mode, `reserveMax`, default 20, `0` = off): every base lot dies at the midnight
+  after it was earned, and when base minutes expire unspent, one minute in five is kept in a `RESERVE`
+  lot that lives seven days from when it was kept; the rest is really gone. Only base kinds feed it
+  (`EARN_HABIT`/`EARN_TASK`); bonus kinds (`EARN_BONUS`, `COMEBACK`) never salvage, whatever the hour.
+  The purse never holds more than `reserveMax`, nor more than a fifth of the last seven days of net
+  earnings (an undo lowers the budget, not only the balance); minutes beyond the cap stay counted in the
+  carry and fill the purse when room frees. It is spent after every other lot. The lock screen says how
+  many reserve minutes a pass draws (`blocking_using_reserve`); the Today card shows it (`home_bank_reserve`).
+  Reserve minutes are locked until the day has started — the wake gate begun, a first earning today, or
+  the configured day-start time, whichever comes first (`TimeBank.reserveLocked`) — whether or not the
+  wake gate itself is enabled; today's own earnings spend from the moment they land.
+  Credit and lending also wait for the day: with the wake gate on and the day not started, the credit portion of `open()` is refused
+  (`wake_gate_pending` when nothing is banked) and the balance reports no credit line.
 - Habit flag "Reward beyond target" (default on = +50 % overflow rule, rounded up so a one-a-day habit
   actually reaches +50 %). Off: check-ins beyond `timesPerDay` are
   recorded but earn 0. Remote `over_target_reward=off` allowed, `on` phone-only.
