@@ -42,16 +42,16 @@
 
     <!-- Today screen -->
     <string name="home_add_habit">Adicionar hábito</string>
-    <string name="home_since_check_in">Desde o último registo · %1$s</string>
+    <string name="home_since_check_in">Desde o último registo: há %1$s</string>
     <plurals name="home_bedtime_grace">
         <item quantity="one">Usar %1$d min de folga</item>
         <item quantity="other">Usar %1$d min de folga</item>
         <item quantity="many">Usar %1$d min de folga</item>
     </plurals>
     <plurals name="home_progress">
-        <item quantity="one">%2$d de %1$d hábito</item>
-        <item quantity="other">%2$d de %1$d hábitos</item>
-        <item quantity="many">%2$d de %1$d hábitos</item>
+        <item quantity="one">%1$d/%2$d hábito</item>
+        <item quantity="other">%1$d/%2$d hábitos</item>
+        <item quantity="many">%1$d/%2$d hábitos</item>
     </plurals>
     <string name="home_nothing_scheduled">Nada previsto para hoje, por isso nada fica bloqueado. Adicionar um hábito quando for altura.</string>
     <string name="home_nothing_scheduled_bedtime">Nada previsto para hoje. O lazer fica bloqueado à hora de deitar.</string>
@@ -60,6 +60,7 @@
     <string name="home_next">Seguinte</string>
     <string name="home_next_skip">Saltar</string>
     <string name="home_next_skip_desc">Saltar para outro hábito</string>
+    <string name="home_progress_short">Seguinte</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Foto</string>
     <string name="home_action_add">Adicionar</string>

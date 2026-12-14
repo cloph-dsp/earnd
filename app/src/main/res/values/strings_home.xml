@@ -42,14 +42,14 @@
 
     <!-- Today screen -->
     <string name="home_add_habit">Add habit</string>
-    <string name="home_since_check_in">Since last check-in · %1$s</string>
+    <string name="home_since_check_in">Since last check-in: %1$s ago</string>
     <plurals name="home_bedtime_grace">
         <item quantity="one">Bedtime. Take %1$d minute to wrap up</item>
         <item quantity="other">Bedtime. Take %1$d minutes to wrap up</item>
     </plurals>
     <plurals name="home_progress">
-        <item quantity="one">%2$d of %1$d habit</item>
-        <item quantity="other">%2$d of %1$d habits</item>
+        <item quantity="one">%1$d/%2$d habit</item>
+        <item quantity="other">%1$d/%2$d habits</item>
     </plurals>
     <string name="home_nothing_scheduled">Nothing scheduled today, so nothing is locked. Add a habit when you\'re ready.</string>
     <string name="home_nothing_scheduled_bedtime">Nothing scheduled today. Leisure apps stay locked during bedtime.</string>
@@ -58,6 +58,7 @@
     <string name="home_next">Next</string>
     <string name="home_next_skip">Skip</string>
     <string name="home_next_skip_desc">Skip to another habit</string>
+    <string name="home_progress_short">Next</string>
     <string name="home_reward_min">+%1$d min</string>
     <string name="home_action_photo">Photo</string>
     <string name="home_action_add">Add</string>
