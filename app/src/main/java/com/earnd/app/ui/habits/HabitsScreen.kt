@@ -138,8 +138,11 @@ fun HabitsScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChe
     var actives by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
     LaunchedEffect(rows) {
         val today = sl.clock.today()
-        streaks = rows.orEmpty().associate { (d, _) -> d.habit.id to runCatching { sl.habitService.streak(d.habit.id, today) }.getOrDefault(0) }
-        actives = rows.orEmpty().associate { (d, _) -> d.habit.id to runCatching { sl.habitService.activeStreak(d.habit.id, today) }.getOrDefault(0) }
+        // One batch read instead of two per-habit loops; per-habit failures are (0, 0) inside
+        // streaks(), and the outer runCatching keeps a batch-level failure suppressed as before.
+        val batch = runCatching { sl.habitService.streaks(rows.orEmpty().map { it.first.habit }, today) }.getOrDefault(emptyMap())
+        streaks = batch.mapValues { it.value.first }
+        actives = batch.mapValues { it.value.second }
     }
     var reorder by rememberSaveable { mutableStateOf(false) }
     // Local order so reorder taps feel instant; resynced whenever the database list changes.
