@@ -33,6 +33,13 @@ class BankCardModeTest {
         assertTrue(m.spend)
     }
 
+    @Test fun unknownWindowSuppressesSpendNotTheLine() {
+        val m = bankCardMode(allDone = true, allDoneUnlock = true, windowOpen = false, windowKnown = false)
+        assertTrue(m.line)
+        assertFalse(m.button)
+        assertFalse(m.spend)
+    }
+
     @Test fun unlockOffNeverShowsTheButton() {
         val m = bankCardMode(allDone = true, allDoneUnlock = false, windowOpen = true)
         assertFalse(m.line)

@@ -271,10 +271,10 @@ fun RowDivider(modifier: Modifier = Modifier) =
 fun Wordmark(modifier: Modifier = Modifier) =
     Text("earnd", modifier, color = Earnd.palette.amber, style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp))
 
-/** Mono numerals for counts, times and minutes. */
+/** Mono numerals for counts, times and minutes. Row meta passes [TextOverflow.Ellipsis] so a long line fades instead of clipping silently. */
 @Composable
-fun Num(text: String, modifier: Modifier = Modifier, color: Color = Earnd.palette.secondary, style: TextStyle = NumberStyle, maxLines: Int = Int.MAX_VALUE) =
-    Text(text, modifier, color = color, style = style, maxLines = maxLines)
+fun Num(text: String, modifier: Modifier = Modifier, color: Color = Earnd.palette.secondary, style: TextStyle = NumberStyle, maxLines: Int = Int.MAX_VALUE, overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip) =
+    Text(text, modifier, color = color, style = style, maxLines = maxLines, overflow = overflow)
 
 /** Raised chamfered panel; only for the time-bank card and the lock badge. */
 @Composable

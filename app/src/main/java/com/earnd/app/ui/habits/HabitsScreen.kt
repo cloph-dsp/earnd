@@ -267,9 +267,11 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
                             else -> schedule
                         } + listOfNotNull(bonusTag, photoTag).joinToString("") { " · $it" },
                         style = MaterialTheme.typography.bodySmall, color = p.muted, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                     if (!d.complete && d.comebackMissed > 0) com.earnd.app.ui.theme.Num(
-                        stringResource(R.string.habits_row_comeback, com.earnd.app.domain.Comeback.label(d.comebackMissed)), color = p.amber, maxLines = 1,
+                        stringResource(R.string.habits_row_comeback, com.earnd.app.domain.Comeback.label(d.comebackMissed)), color = p.amber, maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -290,7 +292,7 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
         if (d.done > 0 && !d.complete && !com.earnd.app.domain.TimedHabit.isTimed(h)) IconButton(onClick = onUndo, enabled = !checkInFlight) {
             Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary)
         }
-        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 64.dp)) {
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 64.dp, max = 92.dp)) {
             val today = when {
                 h.targetQuantity != null && (due || d.complete || d.quantity > 0) ->
                     "${HabitRules.formatAmount(d.quantity)}/${HabitRules.formatAmount(h.targetQuantity)} ${h.unit.orEmpty()}".trim() + if (d.complete) " ✓" else ""
@@ -299,12 +301,12 @@ private fun HabitOverviewRow(d: HabitDay, due: Boolean, streak: Int, activeDays:
                 else -> "${d.done}/${d.required}"
             }
             // The tick already says "done"; repeating it in amber made the status louder than the habit name.
-            Num(today, color = if (due && !d.complete) p.secondary else p.muted, maxLines = 1)
+            Num(today, color = if (due && !d.complete) p.secondary else p.muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             // What the next tap pays (comeback excluded by the helper's contract; the snackbar carries the true total).
-            if (rewardPreview > 0) Num("+$rewardPreview", color = p.amber, maxLines = 1)
+            if (rewardPreview > 0) Num("+$rewardPreview", color = p.amber, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             val small = com.earnd.app.ui.theme.NumberStyle.copy(fontSize = 12.sp)
-            if (streak > 0) Num(stringResource(R.string.habits_streak_short, streak), color = p.muted, style = small, maxLines = 1)
-            else if (activeDays > 0) Num(stringResource(R.string.habits_active_short, activeDays), color = p.muted, style = small, maxLines = 1)
+            if (streak > 0) Num(stringResource(R.string.habits_streak_short, streak), color = p.muted, style = small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            else if (activeDays > 0) Num(stringResource(R.string.habits_active_short, activeDays), color = p.muted, style = small, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
     }
 }

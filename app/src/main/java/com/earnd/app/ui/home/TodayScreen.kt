@@ -144,11 +144,22 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val habits = loadedHabits.orEmpty()
     val checkIns by remember(shownDay) { sl.db.checkInDao().observeForDay(shownDay) }.collectAsState(initial = emptyList())
     val balance by remember { sl.timeBank.observeBalance() }.collectAsState(initial = null)
-    val session by remember { sl.timeBank.observeActiveSession() }.collectAsState(initial = null)
-    val settings by remember { sl.settings.settings }.collectAsState(initial = Settings())
-    val appRules by remember { sl.db.appRuleDao().observeAll() }.collectAsState(initial = emptyList())
+    // The session flow emits null for "no session", so a plain collect cannot tell loading from
+    // closed: collect by hand and remember when the first value has landed.
+    var session by remember { mutableStateOf<com.earnd.app.data.entity.UnlockSessionEntity?>(null) }
+    var sessionKnown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        sl.timeBank.observeActiveSession().collect { session = it; sessionKnown = true }
+    }
+    // Settings load behind a null initial (SettingsScreen's pattern): the defaults above only
+    // stand in until then, and the segment grouping below waits for the real values.
+    val loadedSettings by remember { sl.settings.settings }.collectAsState(initial = null)
+    val settingsLoaded = loadedSettings != null
+    val settings = loadedSettings ?: Settings()
+    val appRules by remember { sl.db.appRuleDao().observeAll() }.collectAsState(initial = null)
     // Bedtime can only block an app the user chose, so the "nothing locked" lines need that fact.
-    val hasLeisureRules = appRules.any { it.rule == AppRule.LEISURE }
+    // Null appRules is "not read yet", never "no apps chosen".
+    val hasLeisureRules = appRules?.any { it.rule == AppRule.LEISURE } == true
     // Same query/window TimeBank.bagCapacity uses, so this line can never contradict the purse.
     // A ledger write is the only thing that moves the 7-day window, so it keys the read: an earn
     // or spend that leaves the net balance unchanged must still refresh this figure.
@@ -182,9 +193,13 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val clock = formatMinuteOfDay(sl.clock.minuteOfDay(nowMs))
     LaunchedEffect(Unit) { while (true) { nowMs = sl.clock.now(); delay(15_000) } }
     // The instant the day closed (pinned by the completing check-in); the unlock is only offered
-    // while the bought window is open. Same inputs as BlockPolicy.
-    val allDoneSince by produceState<Long?>(null, todayDay, allDone, lastAt) {
-        value = sl.habitService.allDoneSince(sl.clock.today())
+    // while the bought window is open. Same inputs as BlockPolicy. Null also means "not read
+    // yet", so the known flag rides along: on an all-done day the spend row waits for it.
+    var allDoneSince by remember(todayDay, allDone, lastAt) { mutableStateOf<Long?>(null) }
+    var allDoneSinceKnown by remember(todayDay, allDone, lastAt) { mutableStateOf(false) }
+    LaunchedEffect(todayDay, allDone, lastAt) {
+        allDoneSince = sl.habitService.allDoneSince(sl.clock.today())
+        allDoneSinceKnown = true
     }
     val windowOpen = AllDoneWindow.open(
         allDoneSince, nowMs, AllDoneWindow.capFor(settings), sl.clock.startOfDay(LocalDate.ofEpochDay(todayDay + 1)),
@@ -220,7 +235,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     val hasPendingWork = habits.any { !doneOf(it) } || tasksToday.any { it.completedAt == null }
 
     val bank = BankState(balance?.minutes ?: 0, session, settings.hardMode, allDone = allDone, allDoneUnlock = settings.allDoneUnlock, unlockCapMin = settings.unlockCapMin,
-        loading = balance == null, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
+        loading = balance == null || !sessionKnown, nextExpiryAt = balance?.nextExpiryAt, debtMin = balance?.debt ?: 0,
+        windowKnown = sessionKnown && (!allDone || allDoneSinceKnown),
         debtDormant = settings.resetPeriod != ResetPeriod.ROLLING, creditMin = balance?.credit ?: 0,
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
@@ -426,7 +442,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 if (stamps.isNotEmpty()) Num(stamps.joinToString(" · "), color = Earnd.palette.muted)
             }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
-            if (settings.blockingEnabled && !hasLeisureRules) {
+            if (appRules != null && settings.blockingEnabled && !hasLeisureRules) {
                 item(key = "no-apps") {
                     RowDivider()
                     Row(
@@ -519,7 +535,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     )
                 }
             }
-            if (settings.segmentMode) {
+            if (settingsLoaded && settings.segmentMode) {
                 val bySegment = restHabits.groupBy { it.habit.segment }
                 SEGMENT_ORDER.forEach { seg ->
                     val list = bySegment[seg].orEmpty()
@@ -536,7 +552,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         items(list, key = { it.habit.id }) { habitRow(it) }
                     }
                 }
-            } else if (restHabits.isNotEmpty()) {
+            } else if (settingsLoaded && restHabits.isNotEmpty()) {
                 item(key = "do-now") { SectionTitle(stringResource(R.string.home_later_today)) }
                 items(restHabits, key = { it.habit.id }) { habitRow(it) }
             }
@@ -644,7 +660,7 @@ private fun HabitRow(hd: HabitDay, last: CheckInEntity?, complete: Boolean, toda
                 }
                 val focusing = com.earnd.app.focus.focusLabel(h.id)
                 if (focusing != null) Num(focusing, color = p.amber)
-                else if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary, maxLines = 2)
+                else if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = if (complete) p.muted else p.secondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             // Start sits under meta on its own line: inline it starved the name column at 360dp/1.3.
             if (!complete && com.earnd.app.domain.TimedHabit.isTimed(h)) {

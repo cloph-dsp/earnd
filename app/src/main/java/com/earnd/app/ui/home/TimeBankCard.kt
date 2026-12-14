@@ -76,6 +76,8 @@ data class BankState(
     val windowOpen: Boolean = false,
     /** True while a habit or task is still left to check in; the earn hint would be a dead instruction otherwise. */
     val hasPendingWork: Boolean = true,
+    /** False until the session and (on an all-done day) the window instant are known: the spend row stays hidden instead of flashing then vanishing. */
+    val windowKnown: Boolean = true,
 )
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. Every reset mode has a purse now. */
@@ -85,14 +87,15 @@ fun reserveZeroVisible(reserveMin: Int, earned7: Int): Boolean =
 /** Which rows the closed-window card shows, so the truth table is testable without Compose. */
 internal data class BankCardMode(val line: Boolean, val button: Boolean, val spend: Boolean)
 
-internal fun bankCardMode(allDone: Boolean, allDoneUnlock: Boolean, windowOpen: Boolean): BankCardMode {
+internal fun bankCardMode(allDone: Boolean, allDoneUnlock: Boolean, windowOpen: Boolean, windowKnown: Boolean = true): BankCardMode {
     val button = allDoneUnlock && windowOpen
     return BankCardMode(
         line = allDone && allDoneUnlock,
         button = button,
         // Keys on the button, not the line: a closed window still shows the spend row on an all-done day,
-        // and with the unlock off the card must not offer what BlockPolicy refuses.
-        spend = !button,
+        // and with the unlock off the card must not offer what BlockPolicy refuses. While the window
+        // state is still loading the spend row is suppressed rather than flashed and withdrawn.
+        spend = !button && windowKnown,
     )
 }
 
@@ -174,7 +177,7 @@ fun TimeBankCard(
                 }
                 if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
                 if (!state.loading && state.earned7?.let { reserveZeroVisible(state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
-                val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen)
+                val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen, state.windowKnown)
                 if (mode.line) {
                     // Past the cap the window is gone: the line stays, the button does not.
                     Text(stringResource(R.string.home_bank_all_done), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
