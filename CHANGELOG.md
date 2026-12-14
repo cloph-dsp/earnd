@@ -382,6 +382,9 @@
 - **The "Next" row on Home carries the same meta as the list (v92):** repetitions done of
   today's total, amount logged of a quantity target, and the undo button that takes the last
   tap back — the suggested habit was the only row on the screen without them.
+- **"Next" can change its focus (v93):** when more than one habit is pending, the Next heading
+  carries a skip button that features the following pending habit instead. Nothing is dismissed
+  for the day; the skipped habit stays in the later list.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

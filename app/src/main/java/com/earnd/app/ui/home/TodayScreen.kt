@@ -180,6 +180,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
     // Dialog targets survive rotation as ids; the entity is re-read from the visible rows.
     var askAmountId by rememberSaveable { mutableStateOf<Long?>(null) }
     var askDurationId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Which pending habit "Next" features; skipping rotates the focus only — the skipped
+    // habit stays in the later list and nothing is dismissed for the day.
+    var nextFocusId by rememberSaveable(shownDay) { mutableStateOf<Long?>(null) }
     // Rapid taps on the same pending habit must not create two check-ins.
     var checkInFlight by remember { mutableStateOf(false) }
     val byHabit = checkIns.groupBy { it.habitId }
@@ -347,9 +350,9 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
             val doneHabits = shownHabits.filter(doneOf)
             val pendingTasks = tasksToday.filter { it.completedAt == null }
             val doneTasks = tasksToday.filter { it.completedAt != null }
-            val nextHabit = pendingHabits.firstOrNull()
+            val nextHabit = pendingHabits.firstOrNull { it.habit.id == nextFocusId } ?: pendingHabits.firstOrNull()
             val nextTask = if (nextHabit == null) pendingTasks.firstOrNull() else null
-            val restHabits = if (nextHabit != null) pendingHabits.drop(1) else pendingHabits
+            val restHabits = pendingHabits.filterNot { it.habit.id == nextHabit?.habit?.id }
             val restTasks = if (nextTask != null) pendingTasks.drop(1) else pendingTasks
             val doneCount = doneHabits.size + doneTasks.size
 
@@ -482,7 +485,18 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 item(key = "next") {
                     val p = Earnd.palette
                     Column(Modifier.padding(top = 8.dp)) {
-                        SectionTitle(stringResource(R.string.home_next))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionTitle(stringResource(R.string.home_next), Modifier.weight(1f))
+                            if (nextHabit != null && pendingHabits.size > 1) {
+                                com.earnd.app.ui.theme.QuietButton(
+                                    onClick = {
+                                        val idx = pendingHabits.indexOfFirst { it.habit.id == nextHabit.habit.id }
+                                        nextFocusId = pendingHabits[(idx + 1).mod(pendingHabits.size)].habit.id
+                                    },
+                                    Modifier.heightIn(min = 48.dp),
+                                ) { Text(stringResource(R.string.home_next_skip), style = MaterialTheme.typography.labelLarge, color = p.secondary) }
+                            }
+                        }
                         if (nextHabit != null) {
                             val h = nextHabit.habit
                             val todays = byHabit[h.id].orEmpty()
