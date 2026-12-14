@@ -36,7 +36,6 @@
     <string name="home_bank_pick_max">Máx. %1$d</string>
     <string name="home_bank_credit_open">Abrir %1$d min (pedir %2$d min)</string>
     <string name="home_bank_credit_hint">%1$d min de crédito; o banco paga primeiro e os próximos minutos que ganhares pagam o resto.</string>
-    <string name="home_bank_meter_hint">Conta-se ao usar, minuto a minuto.</string>
     <string name="home_bank_short_hint">Um passe precisa de 5 min; regista um hábito para lá chegar.</string>
     <string name="home_bank_unlock_until">Desbloquear %1$s · até %2$s</string>
 
@@ -100,7 +99,6 @@
     <string name="home_puzzle_sentence_6">Estou a flexibilizar uma regra que defini num dia mais calmo.</string>
     <string name="home_bank_debt">%1$d min em dívida; os próximos registos pagam primeiro</string>
     <string name="home_bank_debt_dormant">%1$d min em dívida; é paga quando voltares ao modo Contínua</string>
-    <string name="home_bank_reserve">%1$d min na reserva (já no saldo acima) — minutos teus salvados quando iam expirar</string>
     <string name="home_bank_reserve_zero">Reserva vazia — só salva minutos de uma semana com ganhos.</string>
     <string name="home_bank_carry_notice">%1$d min guardados por 7 dias; %2$d min expiraram com o saldo antigo.</string>
     <string name="health_missing_title">Há algo desligado</string>
@@ -124,7 +122,6 @@
         <item quantity="one">%1$d min na reserva morre em %2$d dia</item>
         <item quantity="other">%1$d min na reserva morrem em %2$d dias</item>
     </plurals>
-    <string name="home_bank_reserve_headroom">Espaço para mais %1$d min na reserva</string>
     <string name="home_awake_for">Acordado há %1$s</string>
     <string name="home_earned_banked">+%1$d min ganhos.</string>
     <string name="home_earned_cued">+%1$d min ganhos · %2$s</string>

@@ -255,7 +255,6 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
         passes = settings.passes,
         reserveMin = balance?.reserve ?: 0,
         reserveLots = reserveLots,
-        reserveMaxMin = settings.reserveMax,
         earned7 = earned7,
         minutesExpiringNext = balance?.minutesExpiringNext ?: 0, windowOpen = windowOpen,
         hasPendingWork = hasPendingWork)

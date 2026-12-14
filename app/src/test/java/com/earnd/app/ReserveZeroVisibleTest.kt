@@ -2,12 +2,10 @@ package com.earnd.app
 
 import com.earnd.app.data.entity.LedgerEntryEntity
 import com.earnd.app.data.entity.LedgerKind
-import com.earnd.app.ui.home.headroomNow
 import com.earnd.app.ui.home.reserveLotLines
 import com.earnd.app.ui.home.reserveZeroVisible
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,10 +49,4 @@ class ReserveZeroVisibleTest {
         assertEquals(listOf(14 to 7), lines.map { it.minutes to it.daysLeft })
     }
 
-    @Test fun headroomIsTheSweepCapMinusHeld() {
-        assertEquals(2, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 4)) // a fifth of 30 is 6; 6 - 4 held
-        assertEquals(0, headroomNow(reserveMaxMin = 20, earned7 = 30, reserveMin = 12))
-        assertEquals(0, headroomNow(reserveMaxMin = 0, earned7 = 300, reserveMin = 0))
-        assertNull(headroomNow(reserveMaxMin = 20, earned7 = null, reserveMin = 4))
-    }
 }

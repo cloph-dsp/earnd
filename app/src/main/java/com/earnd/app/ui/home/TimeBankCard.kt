@@ -1,6 +1,5 @@
 package com.earnd.app.ui.home
 
-import com.earnd.app.domain.TimeBank
 import com.earnd.app.domain.UnlockCap
 import com.earnd.app.domain.DateTimeFormats
 import androidx.compose.foundation.layout.Arrangement
@@ -83,8 +82,6 @@ data class BankState(
     val windowKnown: Boolean = true,
     /** The purse lot by lot (minutes and days until each dies), loaded at Today. Empty until read. */
     val reserveLots: List<ReserveLotLine> = emptyList(),
-    /** The purse cap from settings; the headroom line sizes itself against it. */
-    val reserveMaxMin: Int = 0,
 )
 
 /** One reserve lot as the card shows it: how many minutes, and their whole days left (rounded up). */
@@ -103,14 +100,6 @@ fun reserveLotLines(lots: List<LedgerEntryEntity>, now: Long): List<ReserveLotLi
         } ?: RESERVE_DAYS_LEFT
         ReserveLotLine(lot.remaining, days.coerceIn(0, RESERVE_DAYS_LEFT))
     }.groupBy { it.daysLeft }.map { (days, group) -> ReserveLotLine(group.sumOf { it.minutes }, days) }
-
-/**
- * Minutes the purse can still take today: the same cap the sweep uses
- * (min of reserveMax and a fifth of the week's earnings, [TimeBank.BAG_DIVISOR]) minus what it holds.
- * Null until the week is read.
- */
-fun headroomNow(reserveMaxMin: Int, earned7: Int?, reserveMin: Int): Int? =
-    earned7?.let { (minOf(reserveMaxMin, (it / TimeBank.BAG_DIVISOR).coerceAtLeast(0)) - reserveMin).coerceAtLeast(0) }
 
 /** The reserve only salvages minutes from a week with earnings, so an empty purse after a dead week or a week undone into the negative is explained, not silent. Every reset mode has a purse now. */
 fun reserveZeroVisible(reserveMin: Int, earned7: Int): Boolean =
@@ -207,12 +196,9 @@ fun TimeBankCard(
                         color = p.red,
                     )
                 }
-                if (state.reserveMin > 0) Num(stringResource(R.string.home_bank_reserve, state.reserveMin), color = p.secondary)
                 state.reserveLots.forEach { lot ->
                     Num(androidx.compose.ui.res.pluralStringResource(R.plurals.home_bank_reserve_lot_days, lot.daysLeft, lot.minutes, lot.daysLeft), color = p.secondary)
                 }
-                val headroom = headroomNow(state.reserveMaxMin, state.earned7, state.reserveMin)
-                if (headroom != null && headroom > 0) Num(stringResource(R.string.home_bank_reserve_headroom, headroom), color = p.secondary)
                 if (!state.loading && state.earned7?.let { reserveZeroVisible(state.reserveMin, it) } == true) Num(stringResource(R.string.home_bank_reserve_zero), color = p.secondary)
                 val mode = bankCardMode(state.allDone, state.allDoneUnlock, state.windowOpen, state.windowKnown)
                 if (mode.line) {
@@ -230,10 +216,13 @@ fun TimeBankCard(
                     )
                     state.passes && state.balance >= 5 -> SpendPicker(state.balance, state.unlockCapMin, onSpend)
                     state.creditMin > 0 -> CreditBlock(state.balance, state.creditMin, onOpen)
-                    state.balance > 0 -> Text(
-                        stringResource(if (state.passes) R.string.home_bank_short_hint else R.string.home_bank_meter_hint),
+                    state.passes -> Text(
+                        stringResource(R.string.home_bank_short_hint),
                         style = MaterialTheme.typography.bodyMedium, color = p.secondary,
                     )
+                    // Metered mode needs no explanation line here: the model is stated on the
+                    // Time Bank page, and a static hint spent a line of the card every day.
+                    state.balance > 0 -> Unit
                     else -> if (state.hasPendingWork) Text(stringResource(R.string.home_bank_earn_hint), style = MaterialTheme.typography.bodyMedium, color = p.secondary)
                 }
             }

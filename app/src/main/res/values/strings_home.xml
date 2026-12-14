@@ -36,7 +36,6 @@
     <string name="home_bank_pick_max">Max %1$d</string>
     <string name="home_bank_credit_open">Open %1$d min (borrow %2$d min)</string>
     <string name="home_bank_credit_hint">%1$d min of credit left; the bank pays first and your next minutes repay the rest.</string>
-    <string name="home_bank_meter_hint">Counts as you use it, minute by minute.</string>
     <string name="home_bank_short_hint">A pass needs 5 min; check in a habit to get there.</string>
     <string name="home_bank_unlock_until">Unlock %1$s · until %2$s</string>
 
@@ -98,7 +97,6 @@
     <string name="home_puzzle_sentence_6">I am loosening a rule I set for myself on a calmer day.</string>
     <string name="home_bank_debt">%1$d min owed; new check-ins pay it first</string>
     <string name="home_bank_debt_dormant">%1$d min owed; paid when the reset returns to rolling</string>
-    <string name="home_bank_reserve">%1$d min in reserve (already in balance above) — salvaged from minutes that were about to expire</string>
     <string name="home_bank_reserve_zero">Reserve empty — it only salvages minutes from a week with earnings.</string>
     <string name="home_bank_carry_notice">%1$d min kept for 7 days; %2$d min expired with the old balance.</string>
     <string name="health_missing_title">Something is switched off</string>
@@ -121,7 +119,6 @@
         <item quantity="one">%1$d min in reserve dies in %2$d day</item>
         <item quantity="other">%1$d min in reserve dies in %2$d days</item>
     </plurals>
-    <string name="home_bank_reserve_headroom">Room for %1$d more min in reserve</string>
     <string name="home_awake_for">Awake %1$s</string>
     <string name="home_earned_banked">+%1$d min earned.</string>
     <string name="home_earned_cued">+%1$d min earned · %2$s</string>
