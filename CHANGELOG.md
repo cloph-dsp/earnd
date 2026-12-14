@@ -379,6 +379,9 @@
 - **The balance card says less (v91):** the reserve summary line, the purse headroom line and
   the always-on metering hint left the Home card. What stays is the balance, the next expiry
   and the reserve lots themselves; the model lives on the Time Bank page.
+- **The "Next" row on Home carries the same meta as the list (v92):** repetitions done of
+  today's total, amount logged of a quantity target, and the undo button that takes the last
+  tap back — the suggested habit was the only row on the screen without them.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

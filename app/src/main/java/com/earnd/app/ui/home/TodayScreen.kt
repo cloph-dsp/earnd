@@ -485,16 +485,43 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                         SectionTitle(stringResource(R.string.home_next))
                         if (nextHabit != null) {
                             val h = nextHabit.habit
-                            val reward = HabitRules.nextReward(h, byHabit[h.id].orEmpty(), settings, corePairs, backfill = backfillDay != null)
+                            val todays = byHabit[h.id].orEmpty()
+                            val reward = HabitRules.nextReward(h, todays, settings, corePairs, backfill = backfillDay != null)
                             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
+                                    // Name + meta as one TalkBack stop, same as a list row.
+                                    Column(Modifier.semantics(mergeDescendants = true) {}) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(h.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyLarge, color = p.text)
+                                        }
+                                        // The same meta a Mais tarde row carries: repetitions done of
+                                        // today's total, and amount logged of a quantity target.
+                                        val parts = buildList {
+                                            if (nextHabit.required > 1) add("${nextHabit.done}/${nextHabit.required}")
+                                            if (h.bonus) add(stringResource(R.string.habits_bonus_tag))
+                                            if (nextHabit.comebackMissed > 0) add(stringResource(R.string.home_comeback_label, com.earnd.app.domain.Comeback.label(nextHabit.comebackMissed)))
+                                            if (h.targetQuantity != null) {
+                                                add("${fmtQty(HabitRules.quantityDone(todays))}/${fmtQty(h.targetQuantity)} ${h.unit.orEmpty()}".trim())
+                                            }
+                                        }
+                                        if (parts.isNotEmpty()) Num(parts.joinToString("  "), color = p.secondary, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                     }
-                                    if (nextHabit.comebackMissed > 0) Num(stringResource(R.string.home_comeback_label, com.earnd.app.domain.Comeback.label(nextHabit.comebackMissed)), color = p.muted)
                                     if (reward > 0) Num(stringResource(R.string.home_reward_min, reward), color = p.amber)
                                 }
                                 Spacer(Modifier.width(12.dp))
+                                // Voltar atrás, as on a partway list row: the last tap comes back.
+                                val last = checkIns.filter { it.habitId == h.id }.maxByOrNull { it.at }
+                                if (last != null && !com.earnd.app.domain.TimedHabit.isTimed(h)) {
+                                    IconButton(
+                                        onClick = {
+                                            launchUi(snackbar, somethingFailed) {
+                                                val owed = HabitActions.undo(last.id)
+                                                if (owed > 0) snackbar.showSnackbar(context.getString(R.string.home_undo_owed, owed))
+                                            }
+                                        },
+                                        enabled = !checkInFlight,
+                                    ) { Icon(Icons.AutoMirrored.Outlined.Undo, stringResource(R.string.habits_undo_checkin), tint = p.secondary) }
+                                }
                                 val label = when {
                                     com.earnd.app.domain.TimedHabit.isTimed(h) -> com.earnd.app.focus.startLabel(h, settings)
                                     HabitRules.needsPhoto(h, settings) -> stringResource(R.string.home_action_photo)
@@ -509,6 +536,8 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                     Text(nextTask.title, style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Num(stringResource(R.string.home_task), color = p.secondary)
+                                        val nsc = subById[nextTask.id]
+                                        if (nsc != null && nsc.total > 0) Num(stringResource(R.string.tasks_subtasks_count, nsc.done, nsc.total), Modifier.padding(start = 8.dp), color = p.secondary)
                                         val nextNet = todayNets?.let { it[nextTask.id] ?: 0 }
                                         val remaining = nextNet?.let { remainingPayable(nextTask.rewardMinutes, it) } ?: 0
                                         if (remaining > 0) Num("+$remaining", Modifier.padding(start = 8.dp), color = p.amber)
