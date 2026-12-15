@@ -55,6 +55,14 @@ interface LedgerDao {
         "AND (expiresAt IS NULL OR expiresAt > :stamp)")
     suspend fun stampReserveExpiries(stamp: Long)
 
+    /**
+     * Every RESERVE row, oldest first, **including spent and expired ones** (`reserveLots` returns
+     * only the live, unspent ones). The sweep tags its row with the lot it kept the minutes of, and an
+     * undo must tell what the purse was ever given on a source lot's behalf.
+     */
+    @Query("SELECT * FROM ledger WHERE kind = 'RESERVE' ORDER BY id")
+    suspend fun reserveHistory(): List<LedgerEntryEntity>
+
     @Query("UPDATE ledger SET remaining = :remaining WHERE id = :id")
     suspend fun setRemaining(id: Long, remaining: Int)
 

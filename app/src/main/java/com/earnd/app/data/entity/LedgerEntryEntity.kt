@@ -15,7 +15,7 @@ data class LedgerEntryEntity(
     /** Signed: + earned, - spent/reset/undo. */
     val minutes: Int,
     val sourceKind: OwnerKind? = null,
-    /** Check-in id or task id. */
+    /** Check-in id or task id; on a RESERVE row, the id of the expired ledger lot whose minutes it kept. */
     val sourceId: Long? = null,
     /** epochDay of the start of the period this entry belongs to. */
     val periodKey: Long,

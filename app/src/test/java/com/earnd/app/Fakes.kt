@@ -45,6 +45,9 @@ class FakeLedgerDao : LedgerDao {
     override suspend fun reserveLots(now: Long) = rows.value
         .filter { it.kind == LedgerKind.RESERVE && it.remaining > 0 && (it.expiresAt == null || it.expiresAt!! > now) }
         .sortedWith(compareBy({ it.expiresAt ?: Long.MIN_VALUE }, { it.at }, { it.id }))
+    override suspend fun reserveHistory() = rows.value
+        .filter { it.kind == LedgerKind.RESERVE }
+        .sortedBy { it.id }
     override suspend fun expiredBetween(after: Long, now: Long) = rows.value
         .filter { it.expiresAt != null && it.remaining > 0 && it.expiresAt!! > after && it.expiresAt!! <= now &&
             it.kind != LedgerKind.RESERVE }

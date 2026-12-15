@@ -456,12 +456,16 @@
   and the reserve lock do not see a minute of it. Undoing the backfill before the sweep just drops
   the dead lot; after it, the kept fifth is taken back — no debt on either path.
   Banner now says it: "records the day, feeds your reserve".
-- **Two edges of that rule, stated rather than discovered later.** In "only when everything is
-  done" mode a backfilled day mints nothing at all — the lump is paid for a day being lived, never
-  for a missed one — so a full backfilled day leaves the purse untouched. And undoing a backfill
-  after its kept fifth was already spent owes nothing: the salvage never reduced the backfilled
-  lot, so the reverse finds nothing to cover, and the clawback has an empty purse to trim. (The
-  ordinary spent-earn undo still announces its debt; a backfilled one can never reach it.)
+- **Undoing a spent salvage owes it, so backfill is not a faucet.** The sweep is a watermark, not a
+  transfer: a dead lot kept its whole `remaining` while a purse row was minted beside it, so undoing
+  any expired earn — backfilled or a genuine midnight expiry — found nothing spent and the kept
+  fifth was free money. Backfill made that repeatable (fill, spend, undo, again), so each purse row
+  now records the lot it kept, the reverse takes back exactly what that lot put there, and whatever
+  part was already spent comes back as the announced debt (the lock screen's and the habit row's
+  "you owe them again" line). What a capped sweep could not keep is dropped from the carry too, so a
+  later sweep never pays the fifth of a check-in that is gone. In "only when everything is done" mode
+  a backfilled day still mints nothing: the lump is paid for a day being lived, never for a missed
+  one.
 
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.

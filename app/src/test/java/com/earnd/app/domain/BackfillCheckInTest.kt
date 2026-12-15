@@ -108,11 +108,11 @@ class BackfillCheckInTest {
         assertEquals(yesterday.toEpochDay(), saved.epochDay)
         assertEquals(e.clock.now(), saved.at)
         assertEquals(0, saved.minutesEarned)
-        // The day's minutes are minted, but dated to yesterday and dead before they can be spent.
+        // The day's minutes are minted, but dated to yesterday and born dead at the mint instant.
         val lot = e.ledger.rows.value.single { it.kind == LedgerKind.EARN_HABIT }
         assertEquals(30, lot.minutes)
         assertEquals(e.clock.startOfDay(e.today) - 1, lot.at)
-        assertEquals(e.clock.startOfDay(e.today), lot.expiresAt)
+        assertEquals(e.clock.now(), lot.expiresAt)
         assertEquals(1, e.checkIns.rows.size)
     }
 
@@ -222,39 +222,6 @@ class BackfillCheckInTest {
     }
 
     /**
-     * The spent-salvage sub-case, traced rather than assumed: a sweep does not draw the saved fifth
-     * out of the source lot (it mints a RESERVE row of its own and only moves a watermark), so the
-     * lot an undo reverses still carries its full `remaining`. `ExpiryLedger.undo` therefore finds no
-     * deficit to cover, and the undo owes nothing even when the kept fifth has already been spent —
-     * the clawback in `TimeBank.reverse` then has an empty purse to trim. Pinned as it behaves, not
-     * as it reads on paper: the alternative (debt) would have to come from that missing deficit.
-     */
-    @Test fun undoBackfillAfterItsSalvageWasSpentOwesNothing() = runTest {
-        val e = Env()
-        e.clock.set(LocalDateTime.of(2026, 3, 4, 7, 0)) // before the day starts, so the purse is shut
-        val yesterday = e.today.minusDays(1)
-        val id = e.habit(reward = 30, anchor = yesterday)
-        val saved = e.service.checkIn(id, onDay = yesterday)
-        assertEquals(6, e.bank.balance().reserve) // yesterday's 30 keep their fifth
-
-        // The day begins by earning 5 today: the purse opens and both lots become spendable.
-        e.bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 99)
-        // 11 = today's 5 (spent first, soonest expiry) + the whole salvaged 6 (the reserve goes last).
-        assertTrue(e.bank.open(11) is SpendResult.Started)
-        val spent = e.bank.balance()
-        assertEquals(0, spent.minutes)
-        assertEquals(0, spent.reserve)
-
-        val undone = e.service.undoCheckIn(saved.id)
-
-        val b = e.bank.balance()
-        assertEquals(0, undone.owedMin)
-        assertEquals(0, b.debt)
-        assertEquals(0, b.reserve) // nothing left to claw back, and never below zero
-        assertTrue(b.reserve >= 0)
-    }
-
-    /**
      * The deliberate asymmetry: in ALL_DONE mode the only payout is the day's lump, which is paid for
      * a day being lived and never for a missed one. A full backfilled day therefore mints no base lot
      * at all, so the sweep has nothing to salvage — unlike PER_CHECKIN, whose taps mint expired base
@@ -278,6 +245,118 @@ class BackfillCheckInTest {
         assertEquals(0, b.reserve)
         assertEquals(0, b.minutes)
         assertTrue(e.ledger.rows.value.none { it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_BONUS) })
+    }
+
+    /**
+     * The spent-salvage case, now the closed one: the sweep is a watermark, not a transfer, so the
+     * dead backfilled lot kept showing its whole `remaining` and the old undo saw nothing spent — the
+     * purse's sixth was free money. `retractSalvage` reads the purse's own tagged rows instead, so the
+     * part it kept and no longer holds comes back as the announced debt, exactly like any other
+     * spent earn. Repeatable backfill would otherwise be a faucet: fill, spend, undo, again.
+     */
+    @Test fun undoBackfillAfterItsSalvageWasSpentLeavesDebt() = runTest {
+        val e = Env()
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 7, 0)) // before the day starts, so the purse is shut
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+        val saved = e.service.checkIn(id, onDay = yesterday)
+        assertEquals(6, e.bank.balance().reserve) // yesterday's 30 keep their fifth
+
+        // The day begins by earning 5 today: the purse opens and both lots become spendable.
+        e.bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 99)
+        // 11 = today's 5 (spent first, soonest expiry) + the whole salvaged 6 (the reserve goes last).
+        assertTrue(e.bank.open(11) is SpendResult.Started)
+        val spent = e.bank.balance()
+        assertEquals(0, spent.minutes)
+        assertEquals(0, spent.reserve)
+        assertEquals(0, spent.debt)
+
+        val undone = e.service.undoCheckIn(saved.id)
+
+        val b = e.bank.balance()
+        // The kept 6 are gone from the purse: they are owed, and the caller says so.
+        assertEquals(6, undone.owedMin)
+        assertEquals(6, b.debt)
+        assertEquals(0, b.minutes)
+        assertEquals(0, b.reserve) // never negative
+    }
+
+    /**
+     * The same hole existed without a backfill: any earn that expired and fed the purse could be
+     * undone for free once its fifth was spent. Genuine expiry, ordinary check-in, day two.
+     */
+    @Test fun undoOfAGenuineExpiryAfterItsSalvageWasSpentLeavesDebt() = runTest {
+        val e = Env()
+        val id = e.habit(reward = 30, anchor = e.today)
+        val saved = e.service.checkIn(id) // today's 30, dies at midnight
+        e.clock.nowMs += 86_400_000L // tomorrow: the sweep keeps its fifth
+        assertEquals(6, e.bank.balance().reserve)
+
+        e.bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 99) // the day's first minutes open the purse
+        assertTrue(e.bank.open(11) is SpendResult.Started) // 5 soonest, then the 6
+        assertEquals(0, e.bank.balance().reserve)
+
+        val undone = e.service.undoCheckIn(saved.id)
+
+        assertEquals(6, undone.owedMin)
+        assertEquals(6, e.bank.balance().debt)
+        assertEquals(0, e.bank.balance().reserve)
+    }
+
+    /** The faucet, closed: two full fill-spend-undo rounds end at twice the spent fifth owed, nothing gained. */
+    @Test fun backfillSpendUndoLoopGainsNothing() = runTest {
+        val e = Env()
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+
+        val first = e.service.checkIn(id, onDay = yesterday)
+        assertEquals(6, e.bank.balance().reserve)
+        assertEquals(6, e.bank.debitMetered(6)) // 10:00, the day is under way: the purse spends
+        assertEquals(0, e.bank.balance().minutes)
+        assertEquals(6, e.service.undoCheckIn(first.id).owedMin)
+
+        val second = e.service.checkIn(id, onDay = yesterday)
+        assertEquals(6, e.bank.balance().reserve)
+        assertEquals(6, e.bank.debitMetered(6))
+        val secondUndo = e.service.undoCheckIn(second.id)
+        assertEquals(6, secondUndo.owedMin) // added to the first, never forgiven
+
+        val b = e.bank.balance()
+        assertEquals(12, b.debt)
+        assertEquals(0, b.minutes)
+        assertEquals(0, b.reserve)
+    }
+
+    /**
+     * Cap-bound: with the purse already full the backfill keeps nothing, and its minutes stay in the
+     * carry. Undoing it must owe nothing (nothing was ever paid out) and must drop that carried share
+     * — the carry is a bare minutes counter, so a later sweep with room would otherwise mint the
+     * fifth of a check-in that no longer exists.
+     */
+    @Test fun undoOfACapBoundBackfillOwsNothingAndDropsItsCarry() = runTest {
+        val e = Env()
+        e.settings.update { it.copy(rollingExpiryHours = 1, reserveMax = 20) }
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 9, 0))
+        e.bank.earn(100, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 90) // dies at 10:00
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 10, 30))
+        assertEquals(20, e.bank.balance().reserve) // its fifth, up to the cap
+
+        e.bank.earn(30, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 91) // dies at 11:40
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 12, 0))
+        val backfill = e.service.checkIn(e.habit(reward = 30, anchor = e.today.minusDays(1)), onDay = e.today.minusDays(1))
+        assertEquals(20, e.bank.balance().reserve) // no room: the 30 stay in the carry
+
+        // Free the purse, then undo the backfill before the carry can be paid out.
+        assertEquals(20, e.bank.debitMetered(20))
+        assertEquals(0, e.bank.balance().reserve)
+        assertEquals(0, e.service.undoCheckIn(backfill.id).owedMin)
+
+        // A later sweep with room mints its own lot's fifth only: the undone lot's carried 30 are gone.
+        e.bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 92) // dies at 13:00
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 13, 10))
+        // carry = 30 (the undone lot) + 5 → a seventh, not a thirteenth.
+        assertEquals(7, e.bank.balance().reserve)
+        assertEquals(0, e.bank.balance().debt)
     }
 
     @Test fun futureDayRejected() = runTest {

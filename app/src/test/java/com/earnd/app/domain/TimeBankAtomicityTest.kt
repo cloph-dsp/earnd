@@ -44,6 +44,7 @@ class TimeBankAtomicityTest {
         override suspend fun netTaskAll(kind: OwnerKind, id: Long) = inner.netTaskAll(kind, id)
         override suspend fun netAllForTasks(ids: List<Long>) = inner.netAllForTasks(ids)
         override suspend fun reserveLots(now: Long) = inner.reserveLots(now)
+        override suspend fun reserveHistory() = inner.reserveHistory()
         override suspend fun expiredBetween(after: Long, now: Long) = inner.expiredBetween(after, now)
         override suspend fun clampExpiries(midnight: Long) = inner.clampExpiries(midnight)
         override suspend fun stampReserveExpiries(stamp: Long) = inner.stampReserveExpiries(stamp)

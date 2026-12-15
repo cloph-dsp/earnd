@@ -120,7 +120,7 @@ class DayObservationTest {
         // fifth the sweep keeps reaches the purse.
         assertEquals(1, e.bank.balance().reserve)
         val lot = e.ledger.rows.value.single { it.kind == com.earnd.app.data.entity.LedgerKind.EARN_HABIT }
-        assertEquals(e.clock.startOfDay(e.today), lot.expiresAt)
+        assertEquals(e.clock.now(), lot.expiresAt)
         assertEquals(1, e.checkIns.rows.value.size)
 
         e.service.undoCheckIn(saved.id)

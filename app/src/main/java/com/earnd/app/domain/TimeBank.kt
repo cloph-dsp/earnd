@@ -234,6 +234,11 @@ class TimeBank(
         val expired = raw.map { it.toLot() }.filter { isSalvageable(it) }
         // Nothing salvageable: the watermark is all this sweep writes.
         if (expired.isEmpty()) return
+        keepExpired(expired, now, cap)
+    }
+
+    /** The purse keeps a fifth of what died, under [cap], and the rest waits in the carry. */
+    private suspend fun keepExpired(expired: List<Lot>, now: Long, cap: Int) {
         val wasted = expired.sumOf { it.remaining }
         val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
         val add = minOf(carry / BAG_DIVISOR, (cap - bag(now)).coerceAtLeast(0))
@@ -241,8 +246,11 @@ class TimeBank(
         // cap, not the arithmetic, refused — the next sweep with room pays them from this carry.
         settings.rawPut(BAG_CARRY_KEY, (carry - add * BAG_DIVISOR).toString())
         if (add > 0) {
+            // Tagged with the lot that paid for it, so an undo can tell whose minutes the purse kept
+            // (see retractSalvage). The carry stays a bare counter: what a capped sweep could not
+            // keep is divided afresh at every sweep, undone or not.
             ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
-                periodKey = 0, expiresAt = now + RESERVE_LIFE, remaining = add))
+                periodKey = 0, expiresAt = now + RESERVE_LIFE, remaining = add, sourceId = expired[0].id))
             bus.emit(ChangeKind.BALANCE)
         }
     }
@@ -269,15 +277,18 @@ class TimeBank(
 
     /**
      * [earnedAt] dates a mint to the day it was earned (a backfilled one): the row carries that
-     * instant and its lot is born expired, never spendable. Such minutes feed the reserve at the next
-     * sweep, byte for byte like a lot that died at midnight, and they never pay down a debt — minutes
-     * that could never be spent must not clear a loan.
+     * instant, and its lot is born dead at [now] and salvaged on the spot through the sweep's own
+     * arithmetic — so the fifth reaches the purse immediately and no live lot ever exists to spend.
+     * Such minutes never pay down a debt: minutes that could never be spent must not clear a loan.
      */
     suspend fun earn(minutes: Int, kind: LedgerKind, sourceKind: OwnerKind?, sourceId: Long?,
                      premium: Boolean = false, earnedAt: Long? = null): Long = tx.run {
         val now = clock.now()
         val s = settings.current()
         transitionIfNeeded(now, s)
+        // Settle everything that died up to now first, so the only expiry the sweep below can see is
+        // this backdated lot's own — which keeps the RESERVE row tagged with it, exactly.
+        if (earnedAt != null) sweep(now, s)
         // Earnings first pay down a debt left by undoing minutes that were already spent.
         val owed = if (earnedAt == null && s.resetPeriod == ResetPeriod.ROLLING && minutes > 0) debt() else 0
         val toDebt = if (minutes > 0) minOf(owed, minutes) else 0
@@ -285,22 +296,22 @@ class TimeBank(
         val id = ledger.insert(
             LedgerEntryEntity(at = earnedAt ?: now, kind = kind, minutes = minutes, sourceKind = sourceKind,
                 sourceId = sourceId, periodKey = clampedKey(s, now),
-                expiresAt = if (earnedAt == null) stamp(now, s, premium) else pastStamp(earnedAt, s, premium, now),
+                expiresAt = if (earnedAt == null) stamp(now, s, premium) else now,
                 remaining = minutes - toDebt),
         )
+        if (earnedAt != null) {
+            // Kept here rather than by the interval sweep: this lot dies exactly at [now], which no
+            // `expiresAt > after` window can still contain once the watermark reached [now].
+            if (kind == LedgerKind.EARN_HABIT || kind == LedgerKind.EARN_TASK) {
+                keepExpired(listOf(Lot(id, earnedAt, now, minutes - toDebt, sourceKind, sourceId, kind)),
+                    now, bagCapacity(s, now))
+            }
+            // Everything up to now is accounted for; a watermark from the future is never rewound.
+            val swept = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
+            if (swept < now) settings.rawPut(BAG_SWEPT_KEY, now.toString())
+        }
         bus.emit(ChangeKind.BALANCE)
         id
-    }
-
-    /**
-     * When a backdated lot dies: the midnight after its own day (or the premium window, as ever), but
-     * never behind the sweep's watermark — a lot dying before [BAG_SWEPT_KEY] would be skipped for
-     * good by [sweepExpired], and the whole point is that the next sweep sees it. Clamped at [now] so
-     * it still cannot be spent: a future watermark stalls the purse, as it stalls every sweep.
-     */
-    private suspend fun pastStamp(earnedAt: Long, s: Settings, premium: Boolean, now: Long): Long {
-        val swept = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
-        return maxOf(stamp(earnedAt, s, premium), minOf(swept + 1, now))
     }
 
     /**
@@ -326,6 +337,20 @@ class TimeBank(
         val all = (lots(now) + sourceLots).distinctBy { it.id }
         val undone = ExpiryLedger.undo(all, now, sourceKind, sourceId, net)
         applyChanges(undone)
+        // The purse's share of an expired lot is money the user already holds: the sweep is a
+        // watermark, not a transfer, so the dead lot still shows its whole `remaining` and the undo
+        // above saw nothing spent. Take that share back by identity, and owe whatever part of it is
+        // gone — spent, or trimmed by the cap. Without this a backfill could be salvaged, spent and
+        // undone for free, forever, and the same hole existed for every genuine expiry.
+        val retracted = retractSalvage(sourceLots, now, undone.reserveTaken)
+        if (retracted.owed > 0) setDebt(debt() + retracted.owed)
+        if (retracted.carried > 0) {
+            // What the cap could not keep stayed in the carry, a bare minutes counter: this lot's
+            // unclaimed share must be dropped from it or a later sweep with room would pay out
+            // minutes this undo just took back. Bounded by the counter.
+            val carry = settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0
+            if (carry > 0) settings.rawPut(BAG_CARRY_KEY, (carry - minOf(carry, retracted.carried)).toString())
+        }
         if (undone.uncovered > 0) setDebt(debt() + undone.uncovered)
         ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.UNDO, minutes = -net,
             sourceKind = sourceKind, sourceId = sourceId, periodKey = key))
@@ -334,12 +359,57 @@ class TimeBank(
         // leaves the phantom fifth in place whenever other earnings keep the cap up.
         // F5: whatever the undo itself already drained from the reserve lots is not clawed
         // a second time here, and a premium earn never fed the purse to begin with.
+        // The retraction above already handled every lot the purse can name; this formula is
+        // left for rows minted before the tagging existed, whose fifth it can still place.
         val expiredMine = sourceLots.filter { it.expiresAt <= now && isSalvageable(it) }.sumOf { it.remaining }
-        val trim = (expiredMine / BAG_DIVISOR - undone.reserveTaken).coerceAtLeast(0)
+        val trim = (expiredMine / BAG_DIVISOR - undone.reserveTaken - retracted.handled).coerceAtLeast(0)
         if (trim > 0) trimBag((bag(now) - minOf(bag(now), trim)).coerceAtLeast(0), now)
         bus.emit(ChangeKind.BALANCE)
         // Minutes already spent cannot be un-spent: they come back as debt, and the caller says so.
-        undone.uncovered
+        retracted.owed + undone.uncovered
+    }
+
+    private data class Retraction(val owed: Int, val carried: Int, val handled: Int)
+
+    /**
+     * Takes back what the purse was given on the behalf of [sourceLots] (see [sweepExpired], which
+     * tags each RESERVE row with the lot it kept). Returns the minutes that are owed because they
+     * are no longer in the purse, the minutes that stayed in the carry because the cap had no room
+     * (the caller drops those from [BAG_CARRY_KEY]), and how many it accounted for in total. Exact
+     * by construction: the purse's own rows say what was ever kept, so a capped sweep that kept
+     * nothing owes nothing. [drained] is what the undo itself already pulled back from the purse;
+     * that part is returned, not owed.
+     */
+    private suspend fun retractSalvage(sourceLots: List<Lot>, now: Long, drained: Int): Retraction {
+        val candidates = sourceLots.filter { it.expiresAt <= now && isSalvageable(it) }
+        if (candidates.isEmpty()) return Retraction(0, 0, 0)
+        val bySource = ledger.reserveHistory().filter { it.sourceId in candidates.map { c -> c.id } }
+            .groupBy { it.sourceId!! }
+        var owed = 0
+        var carried = 0
+        var handled = 0
+        for (lot in candidates) {
+            val rows = bySource[lot.id].orEmpty()
+            // A sweep's row is tagged with one of the lots that paid for it, so the purse's own
+            // rows are the truth — but a tag can draw on earlier carry, so never claim more than
+            // this lot ever held.
+            val kept = minOf(rows.sumOf { it.minutes }, lot.remaining)
+            val left = minOf(rows.sumOf { it.remaining }, kept)
+            var drop = left
+            for (row in rows.filter { it.remaining > 0 }) {
+                if (drop <= 0) break
+                val d = minOf(drop, row.remaining)
+                ledger.setRemaining(row.id, row.remaining - d)
+                drop -= d
+            }
+            // Gone from the purse: what the user spent, or the cap trimmed. What the undo itself
+            // pulled back is neither owed nor lost.
+            val gone = kept - left
+            owed += (gone - minOf(gone, drained)).coerceAtLeast(0)
+            handled += kept
+            carried += (lot.remaining - kept).coerceAtLeast(0)
+        }
+        return Retraction(owed, carried, handled)
     }
 
     /** Net minutes credited to a source in the current period. */
