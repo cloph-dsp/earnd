@@ -459,8 +459,9 @@
 - **Undoing a spent salvage owes it, so backfill is not a faucet.** The sweep is a watermark, not a
   transfer: a dead lot kept its whole `remaining` while a purse row was minted beside it, so undoing
   any expired earn — backfilled or a genuine midnight expiry — found nothing spent and the kept
-  fifth was free money. Backfill made that repeatable (fill, spend, undo, again), so each purse row
-  now records the lot it kept, the reverse takes back exactly what that lot put there, and whatever
+  fifth was free money. Backfill made that repeatable (fill, spend, undo, again), so the sweep now
+  keeps a fifth lot by lot and every purse row records the lot it kept, the reverse takes back
+  exactly what that lot put there, and whatever
   part was already spent comes back as the announced debt (the lock screen's and the habit row's
   "you owe them again" line). What a capped sweep could not keep is dropped from the carry too, so a
   later sweep never pays the fifth of a check-in that is gone. In "only when everything is done" mode

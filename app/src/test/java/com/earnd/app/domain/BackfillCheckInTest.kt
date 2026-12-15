@@ -359,6 +359,68 @@ class BackfillCheckInTest {
         assertEquals(0, e.bank.balance().debt)
     }
 
+    /**
+     * A device-off night: three lots die before any balance read, so one sweep keeps a fifth of each.
+     * Every row must name its own lot, or the undo of the middle one would find nothing and the undo
+     * of the first would claim the whole batch.
+     */
+    @Test fun aBatchSweepKeepsAndTagsAFifthPerLot() = runTest {
+        val e = Env()
+        val thirty = e.habit(reward = 30)
+        val fifteen = e.habit(reward = 15)
+        val ten = e.habit(reward = 10)
+        e.service.checkIn(thirty)
+        e.service.checkIn(fifteen)
+        e.service.checkIn(ten)
+        val lots = e.ledger.rows.value.filter { it.kind == LedgerKind.EARN_HABIT }.map { it.id }
+        // The detail page's estimate is total-based; per-lot threading must still add up to it.
+        assertEquals(11, e.bank.salvagePreview().minutes)
+
+        e.clock.set(LocalDateTime.of(2026, 3, 5, 10, 0)) // past midnight, no balance read in between
+        assertEquals(11, e.bank.balance().reserve) // 55 wasted: the fifths add up to 6 + 3 + 2
+
+        val kept = e.ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }
+        assertEquals(listOf(6, 3, 2), kept.map { it.minutes })
+        assertEquals(lots, kept.map { it.sourceId }) // each row names the lot it kept minutes of
+        assertEquals(11, e.bank.debitMetered(11)) // unlock legitimately, then spend the whole purse
+
+        assertEquals(3, e.service.undoCheckIn(e.checkIns.rows.first { it.habitId == fifteen }.id).owedMin)
+        assertEquals(6, e.service.undoCheckIn(e.checkIns.rows.first { it.habitId == thirty }.id).owedMin)
+        assertEquals(2, e.service.undoCheckIn(e.checkIns.rows.first { it.habitId == ten }.id).owedMin)
+
+        assertEquals(11, e.bank.balance().debt) // the whole spent salvage, and not a minute more
+        assertEquals(0, e.bank.balance().reserve)
+    }
+
+    /**
+     * The same batch with no room at all: every lot's fifth is refused and its minutes stay in the
+     * carry. Undoing one owes nothing, and its carried share must leave with it.
+     */
+    @Test fun aCapBoundBatchOwesNothingAndDropsEachLotsCarry() = runTest {
+        val e = Env()
+        e.settings.update { it.copy(rollingExpiryHours = 1, reserveMax = 20) }
+        e.bank.earn(100, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 90) // dies at 11:00, fills the purse
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 11, 30))
+        assertEquals(20, e.bank.balance().reserve)
+
+        val thirty = e.habit(reward = 30)
+        val fifteen = e.habit(reward = 15)
+        e.service.checkIn(thirty) // dies at 12:00 with the next two
+        e.service.checkIn(fifteen)
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 12, 30))
+        assertEquals(20, e.bank.balance().reserve) // no room: 45 stay in the carry
+
+        assertEquals(20, e.bank.debitMetered(20))
+        assertEquals(0, e.service.undoCheckIn(e.checkIns.rows.first { it.habitId == fifteen }.id).owedMin)
+
+        // A later sweep with room pays the remaining 30's sixth, not the undone 15's third as well.
+        e.bank.earn(6, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 92) // dies at 13:30
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 13, 40))
+        // carry = 30 (the undone lot's 15 are gone) + 6 → 7 of 36, not 9 of 51.
+        assertEquals(7, e.bank.balance().reserve)
+        assertEquals(0, e.bank.balance().debt)
+    }
+
     @Test fun futureDayRejected() = runTest {
         val e = Env()
         val id = e.habit()

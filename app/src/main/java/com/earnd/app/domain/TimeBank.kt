@@ -237,22 +237,33 @@ class TimeBank(
         keepExpired(expired, now, cap)
     }
 
-    /** The purse keeps a fifth of what died, under [cap], and the rest waits in the carry. */
+    /**
+     * The purse keeps a fifth of what died, under [cap], and the rest waits in the carry. One lot at
+     * a time, in the order the ledger returned them (earliest expiry first), so every RESERVE row
+     * names exactly the lot whose minutes it kept — an undo of one lot of a batch must not claim a
+     * neighbour's fifth. Threading the remainder lot by lot keeps the batch total identical: the
+     * fifths add up to the fifth of the sum, and when the cap binds mid-batch the lots after it add
+     * nothing and their minutes stay in the carry, exactly as a single-pass split did.
+     */
     private suspend fun keepExpired(expired: List<Lot>, now: Long, cap: Int) {
-        val wasted = expired.sumOf { it.remaining }
-        val carry = (settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0) + wasted
-        val add = minOf(carry / BAG_DIVISOR, (cap - bag(now)).coerceAtLeast(0))
-        // Keep what the purse had no room for: rounding the remainder away here would drop minutes the
-        // cap, not the arithmetic, refused — the next sweep with room pays them from this carry.
-        settings.rawPut(BAG_CARRY_KEY, (carry - add * BAG_DIVISOR).toString())
-        if (add > 0) {
-            // Tagged with the lot that paid for it, so an undo can tell whose minutes the purse kept
-            // (see retractSalvage). The carry stays a bare counter: what a capped sweep could not
-            // keep is divided afresh at every sweep, undone or not.
-            ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
-                periodKey = 0, expiresAt = now + RESERVE_LIFE, remaining = add, sourceId = expired[0].id))
-            bus.emit(ChangeKind.BALANCE)
+        var carry = settings.rawGet(BAG_CARRY_KEY)?.toIntOrNull() ?: 0
+        var headroom = (cap - bag(now)).coerceAtLeast(0)
+        for (lot in expired) {
+            carry += lot.remaining
+            val add = minOf(carry / BAG_DIVISOR, headroom)
+            // Keep what the purse had no room for: rounding the remainder away here would drop minutes
+            // the cap, not the arithmetic, refused - the next sweep with room pays them from this carry.
+            carry -= add * BAG_DIVISOR
+            headroom -= add
+            if (add > 0) {
+                // Tagged with the lot that paid for it: retractSalvage tells whose minutes the purse
+                // kept, and the carry stays a bare counter, divided afresh at every sweep.
+                ledger.insert(LedgerEntryEntity(at = now, kind = LedgerKind.RESERVE, minutes = add,
+                    periodKey = 0, expiresAt = now + RESERVE_LIFE, remaining = add, sourceId = lot.id))
+                bus.emit(ChangeKind.BALANCE)
+            }
         }
+        settings.rawPut(BAG_CARRY_KEY, carry.toString())
     }
 
     private suspend fun trimBag(target: Int, now: Long) {
@@ -373,12 +384,12 @@ class TimeBank(
 
     /**
      * Takes back what the purse was given on the behalf of [sourceLots] (see [sweepExpired], which
-     * tags each RESERVE row with the lot it kept). Returns the minutes that are owed because they
-     * are no longer in the purse, the minutes that stayed in the carry because the cap had no room
-     * (the caller drops those from [BAG_CARRY_KEY]), and how many it accounted for in total. Exact
-     * by construction: the purse's own rows say what was ever kept, so a capped sweep that kept
-     * nothing owes nothing. [drained] is what the undo itself already pulled back from the purse;
-     * that part is returned, not owed.
+     * keeps a fifth per lot and tags that lot on the row). Returns the minutes that are owed because
+     * they are no longer in the purse, the minutes that stayed in the carry because the cap had no
+     * room (the caller drops those from [BAG_CARRY_KEY]), and how many it accounted for in total.
+     * Exact by construction: the purse's own rows say what was ever kept for each lot, so a capped
+     * sweep that kept nothing owes nothing and one lot never claims another's fifth. [drained] is
+     * what the undo itself already pulled back from the purse; that part is returned, not owed.
      */
     private suspend fun retractSalvage(sourceLots: List<Lot>, now: Long, drained: Int): Retraction {
         val candidates = sourceLots.filter { it.expiresAt <= now && isSalvageable(it) }
@@ -390,9 +401,8 @@ class TimeBank(
         var handled = 0
         for (lot in candidates) {
             val rows = bySource[lot.id].orEmpty()
-            // A sweep's row is tagged with one of the lots that paid for it, so the purse's own
-            // rows are the truth — but a tag can draw on earlier carry, so never claim more than
-            // this lot ever held.
+            // The rows are tagged with this lot exactly; the clamp only guards against a sweep that
+            // paid it out of earlier carry and minted more than the lot ever held.
             val kept = minOf(rows.sumOf { it.minutes }, lot.remaining)
             val left = minOf(rows.sumOf { it.remaining }, kept)
             var drop = left
