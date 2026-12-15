@@ -416,6 +416,36 @@
   checkboxes announce the action; Home's wordmark is a heading; the bottom tab "Definições"
   finally fits its slot unclipped. "Saltar" keeps its short face and gains a long spoken name.
 
+### Cycle 37 fixes (2026-12-14)
+- **The migrations actually run now.** An instrumented suite executes every hop of the 13→16
+  chain on a real database (emulator, API 34): rows survive, `borrowedMinutes` defaults,
+  `wakeOffsetMin` lands nullable, both ledger indices are created (names checked against the
+  exported schema), and a v13 database opened through the real Room builder upgrades cleanly —
+  the crash-loop that could have greeted upgraders is now a failing test instead.
+- **The meter counts spendable, not the total.** Cycle 36 locked the reserve but still fed the
+  meter the full balance, so a passive video could run uncharged for the reserve's whole worth
+  while the overlay counted down minutes the bank would never debit. The engine now syncs on
+  spendable; said overlay dies when the money does.
+- **The purse's "today" is the wake day (04:00),** matching the day the rest of the app keeps:
+  earning at 23:30 no longer relocks the reserve at midnight mid-session. Undoing the day's only
+  earn still relocks it — that part is deliberate and now pinned.
+- **Screens stop promising minutes nobody pays.** Backfilling yesterday shows +0 and says
+  "records only, no minutes" instead of offering popular +5 that mint nothing; a declared day
+  off silences the morning, wind-down and evening-report accusations that alarms already
+  respected; the provenance page's "earned today" is net of undo like every other figure that
+  carries the name; and when the purse is locked the card, the detail page and the lock screen
+  say so ("unlocks when the day starts") instead of quietly showing a smaller number — the
+  lock screen also stops printing the total as if it were spendable.
+- **Quieter counters, still honest.** The meter's snapshot no longer rewrites every idle tick
+  (only real debits and session changes write); premium-only expiries advance the sweep
+  watermark, so those lots stop being re-read on every balance.
+- **The first habit row makes the fold.** Day switch rides the header as one chip, stamps fit
+  one line, progress merges into the Next heading, skip sits on the Next row — the list now
+  begins above the tab bar at 360dp/1.3 in PT (by 18dp; any new line above it pushes it back
+  under). Settings hints shrank to measured targets (hard-mode helper 11→5 lines), the Time
+  Bank page states the reserve rules once instead of twice, floated field labels stop losing
+  their units, and the focus timer's Terminar/Cancelar are reachable without scrolling.
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 
