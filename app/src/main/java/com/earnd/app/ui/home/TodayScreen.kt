@@ -463,28 +463,30 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                 // Centred like the earnable line below, so the stamps read as the card's footnote.
                 if (stamps.isNotEmpty()) Text(stamps.joinToString(" · "), Modifier.fillMaxWidth(), color = Earnd.palette.muted, style = NumberStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            if (stillEarnable != null && stillEarnable > 0) {
-                item(key = "still-earnable") {
-                    // One line by construction (short copy); the limit keeps a longer translation from clipping mid-glyph.
-                    Text(stringResource(R.string.home_still_earnable, stillEarnable), Modifier.fillMaxWidth(), color = Earnd.palette.amber, style = NumberStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                }
-            }
             // Fresh install: blocking is on with nothing chosen to block, so the lock promise buys nothing yet.
-            if (appRules != null && settings.blockingEnabled && !hasLeisureRules) {
-                item(key = "no-apps") {
-                    RowDivider()
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp).clickable(onClick = onOpenApps),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.home_no_apps),
-                            // bodyMedium 15/20sp at fontScale 1.3 wraps to 3 lines; 90% keeps it at 2.
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize * 0.9f),
-                            lineHeight = 20.sp,
-                            color = Earnd.palette.muted,
-                            modifier = Modifier.weight(1f),
-                        )
+            // It rides the "still earnable" item: a line of its own cost 63dp, and past the card that was
+            // most of the gap between the first habit row and the fold.
+            if (stillEarnable != null && stillEarnable > 0 || (appRules != null && settings.blockingEnabled && !hasLeisureRules)) {
+                item(key = "earnable") {
+                    if (stillEarnable != null && stillEarnable > 0) {
+                        // One line by construction (short copy); the limit keeps a longer translation from clipping mid-glyph.
+                        Text(stringResource(R.string.home_still_earnable, stillEarnable), Modifier.fillMaxWidth(), color = Earnd.palette.amber, style = NumberStyle, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                    }
+                    if (appRules != null && settings.blockingEnabled && !hasLeisureRules) {
+                        RowDivider()
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp).heightIn(min = 48.dp).clickable(onClick = onOpenApps),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.home_no_apps),
+                                // bodyMedium 15/20sp at fontScale 1.3 wraps to 3 lines; 90% keeps it at 2.
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = MaterialTheme.typography.bodyMedium.fontSize * 0.9f),
+                                lineHeight = 20.sp,
+                                color = Earnd.palette.muted,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -497,7 +499,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                             val h = nextHabit.habit
                             val todays = byHabit[h.id].orEmpty()
                             val reward = HabitRules.nextReward(h, todays, settings, corePairs, backfill = backfillDay != null)
-                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenHabit(h.id) }.padding(vertical = 8.dp)) {
                                     // The tappable column merges its texts, so name, meta and the reward
                                     // below are one TalkBack stop, the same as a list row.
@@ -554,7 +556,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                                 com.earnd.app.ui.theme.QuietButton(onClick = { doCheck(nextHabit) }, Modifier.heightIn(min = 52.dp), enabled = !checkInFlight) { Text(label) }
                             }
                         } else if (nextTask != null) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpenTask(nextTask.id) }.padding(vertical = 8.dp)) {
                                     Text(nextTask.title, style = MaterialTheme.typography.bodyLarge, color = p.text)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -587,8 +589,10 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     val done = counted.count(doneOf)
                     // The list's heading, then one caption line carrying the count and its bar: as a block
                     // of its own the pair cost 28dp of padding and ~33dp of line above the first habit row.
+                    // 12dp above, not the shared 28: this heading closes the block of rows above it, and
+                    // that separator was the last thing between the first habit row and the fold.
                     Column(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-                        SectionTitle(stringResource(R.string.home_progress_short))
+                        SectionTitle(stringResource(R.string.home_progress_short), spaceAbove = 12.dp)
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Num(pluralStringResource(R.plurals.home_progress, counted.size, done, counted.size))
                             Box(Modifier.weight(1f).padding(start = 12.dp)) { com.earnd.app.ui.theme.SegmentBar(done, counted.size) }
@@ -638,7 +642,7 @@ fun TodayScreen(onOpenHabit: (Long) -> Unit, onAddHabit: () -> Unit, onPhotoChec
                     }
                 }
             } else if (settingsLoaded && restHabits.isNotEmpty()) {
-                item(key = "do-now") { SectionTitle(stringResource(R.string.home_later_today)) }
+                item(key = "do-now") { SectionTitle(stringResource(R.string.home_later_today), spaceAbove = 20.dp) }
                 items(restHabits, key = { it.habit.id }) { habitRow(it) }
             }
             if (restTasks.isNotEmpty()) {
