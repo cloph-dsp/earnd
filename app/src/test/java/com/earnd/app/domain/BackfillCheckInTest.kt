@@ -221,6 +221,65 @@ class BackfillCheckInTest {
         assertEquals(0, e.ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }.sumOf { it.remaining })
     }
 
+    /**
+     * The spent-salvage sub-case, traced rather than assumed: a sweep does not draw the saved fifth
+     * out of the source lot (it mints a RESERVE row of its own and only moves a watermark), so the
+     * lot an undo reverses still carries its full `remaining`. `ExpiryLedger.undo` therefore finds no
+     * deficit to cover, and the undo owes nothing even when the kept fifth has already been spent —
+     * the clawback in `TimeBank.reverse` then has an empty purse to trim. Pinned as it behaves, not
+     * as it reads on paper: the alternative (debt) would have to come from that missing deficit.
+     */
+    @Test fun undoBackfillAfterItsSalvageWasSpentOwesNothing() = runTest {
+        val e = Env()
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 7, 0)) // before the day starts, so the purse is shut
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+        val saved = e.service.checkIn(id, onDay = yesterday)
+        assertEquals(6, e.bank.balance().reserve) // yesterday's 30 keep their fifth
+
+        // The day begins by earning 5 today: the purse opens and both lots become spendable.
+        e.bank.earn(5, LedgerKind.EARN_HABIT, OwnerKind.HABIT, 99)
+        // 11 = today's 5 (spent first, soonest expiry) + the whole salvaged 6 (the reserve goes last).
+        assertTrue(e.bank.open(11) is SpendResult.Started)
+        val spent = e.bank.balance()
+        assertEquals(0, spent.minutes)
+        assertEquals(0, spent.reserve)
+
+        val undone = e.service.undoCheckIn(saved.id)
+
+        val b = e.bank.balance()
+        assertEquals(0, undone.owedMin)
+        assertEquals(0, b.debt)
+        assertEquals(0, b.reserve) // nothing left to claw back, and never below zero
+        assertTrue(b.reserve >= 0)
+    }
+
+    /**
+     * The deliberate asymmetry: in ALL_DONE mode the only payout is the day's lump, which is paid for
+     * a day being lived and never for a missed one. A full backfilled day therefore mints no base lot
+     * at all, so the sweep has nothing to salvage — unlike PER_CHECKIN, whose taps mint expired base
+     * minutes. (The lump is EARN_BONUS, i.e. not salvageable by kind either.)
+     */
+    @Test fun allDoneModeBackfillMintsNothingToSalvage() = runTest {
+        val e = Env()
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 7, 0))
+        e.settings.update { it.copy(rewardMode = RewardMode.ALL_DONE) }
+        val yesterday = e.today.minusDays(1)
+        val first = e.habit(reward = 30, anchor = yesterday)
+        val second = e.habit(reward = 30, anchor = yesterday)
+
+        e.service.checkIn(first, onDay = yesterday)
+        e.service.checkIn(second, onDay = yesterday)
+
+        // The day is indeed complete...
+        assertTrue(e.service.daySummary(yesterday).all { it.complete })
+        // ...but nothing was minted, so the purse does not grow by a single minute.
+        val b = e.bank.balance()
+        assertEquals(0, b.reserve)
+        assertEquals(0, b.minutes)
+        assertTrue(e.ledger.rows.value.none { it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_BONUS) })
+    }
+
     @Test fun futureDayRejected() = runTest {
         val e = Env()
         val id = e.habit()
