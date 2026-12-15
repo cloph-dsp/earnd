@@ -118,7 +118,7 @@
     <string name="home_check_in_failed">Não foi possível guardar o registo. Tenta outra vez.</string>
     <string name="home_wake_pending">O dia ainda não começou</string>
     <string name="home_wake_start">Começar</string>
-    <string name="home_backfill_banner">Ontem — os registos contam para ontem; só registos, sem minutos.</string>
+    <string name="home_backfill_banner">Ontem — regista o dia e conta para a reserva.</string>
     <string name="home_backfill_empty">Nada foi registado ontem.</string>
     <string name="home_still_earnable">Ainda dá hoje: +%1$d min</string>
     <string name="home_bank_detail_title">Os teus minutos</string>

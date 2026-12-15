@@ -21,7 +21,7 @@ import org.junit.Test
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Backfilling marks the missed day done but credits minutes to the balance we have now. */
+/** Backfilling records the missed day and mints its minutes already expired, so only the reserve keeps any. */
 class BackfillCheckInTest {
     private class SlowCheckInDao : CheckInDao {
         val rows = mutableListOf<CheckInEntity>()
@@ -98,24 +98,25 @@ class BackfillCheckInTest {
                 anchorEpochDay = anchor.toEpochDay(), rewardMinutes = reward, createdAt = clock.now()))
     }
 
-    @Test fun backfillRecordsTheDayAndMintsNothing() = runTest {
+    @Test fun backfillRecordsTheDayAndMintsAnExpiredLot() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
-        val id = e.habit(anchor = yesterday)
+        val id = e.habit(reward = 30, anchor = yesterday)
 
         val saved = e.service.checkIn(id, onDay = yesterday)
 
         assertEquals(yesterday.toEpochDay(), saved.epochDay)
         assertEquals(e.clock.now(), saved.at)
         assertEquals(0, saved.minutesEarned)
-        assertEquals(0, e.bank.balance().minutes)
-        assertTrue(e.ledger.rows.value.none {
-            it.kind in setOf(LedgerKind.EARN_HABIT, LedgerKind.EARN_TASK, LedgerKind.EARN_BONUS)
-        })
+        // The day's minutes are minted, but dated to yesterday and dead before they can be spent.
+        val lot = e.ledger.rows.value.single { it.kind == LedgerKind.EARN_HABIT }
+        assertEquals(30, lot.minutes)
+        assertEquals(e.clock.startOfDay(e.today) - 1, lot.at)
+        assertEquals(e.clock.startOfDay(e.today), lot.expiresAt)
         assertEquals(1, e.checkIns.rows.size)
     }
 
-    @Test fun backfillTwiceMintsNothing() = runTest {
+    @Test fun backfillTwiceMintsAnExpiredLotPerTap() = runTest {
         val e = Env()
         val yesterday = e.today.minusDays(1)
         val id = e.habit(anchor = yesterday)
@@ -125,8 +126,99 @@ class BackfillCheckInTest {
 
         assertEquals(0, first.checkIn.minutesEarned)
         assertEquals(0, second.checkIn.minutesEarned)
-        assertEquals(0, e.bank.balance().minutes)
+        // The first tap is the day's base (5); the second is its +50% overflow, which mints as a bonus.
+        assertEquals(5, e.ledger.rows.value.single { it.kind == LedgerKind.EARN_HABIT }.minutes)
+        assertEquals(3, e.ledger.rows.value.single { it.kind == LedgerKind.EARN_BONUS }.minutes)
+        val b = e.bank.balance()
+        assertEquals(1, b.reserve)   // the base's fifth; the bonus feeds nothing (5 + 3 = 8, 8/5 = 1)
+        assertEquals(1, b.minutes)   // the purse is all that is left: both lots died at yesterday's midnight
         assertEquals(2, e.checkIns.rows.size)
+    }
+
+    /** A backfilled day's minutes are yesterday's: the sweep keeps their fifth, a normal reserve minute. */
+    @Test fun backfillSalvagesAFifthIntoTheReserve() = runTest {
+        val e = Env()
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+
+        e.service.checkIn(id, onDay = yesterday)
+        val b = e.bank.balance()
+
+        // The week's fifth of the 30: the same salvage the midnight sweep runs, cap included.
+        assertEquals(6, b.reserve)
+        assertEquals(6, b.minutes) // the purse is all that is left; no unexpired lot of its own
+        assertEquals(6, b.spendable) // 10:00, day under way: a kept minute is a normal minute
+    }
+
+    @Test fun backfillDoesNotUnlockThePurse() = runTest {
+        val e = Env()
+        e.clock.set(LocalDateTime.of(2026, 3, 4, 7, 0)) // before the 08:00 day start, day not started
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+
+        e.service.checkIn(id, onDay = yesterday)
+        val b = e.bank.balance()
+
+        // The salvage happened, but a backfill is not an earning today: the wake-day net stays zero
+        // and the purse stays shut, exactly as a midnight lot would leave it at 07:00.
+        assertEquals(6, b.reserve)
+        assertEquals(0, b.spendable)
+        assertEquals(0, e.ledger.netEarnedSince(WakeDay.startOfWakeDay(e.clock)))
+        val refused = e.bank.open(1) as SpendResult.Refused
+        assertEquals(RefuseReason.WAKE_GATE, refused.reason)
+    }
+
+    @Test fun backfillStillMintsNoLumpNoComeback() = runTest {
+        val e = Env()
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = LocalDate.of(2026, 2, 28))
+        // An active day further back makes the backfill a comeback candidate.
+        e.checkIns.insert(CheckInEntity(habitId = id, epochDay = e.today.minusDays(3).toEpochDay(),
+            at = e.clock.now() - 3 * 86_400_000L, minutesEarned = 5))
+
+        val r = e.service.checkInWithBonus(id, onDay = yesterday)
+
+        assertEquals(0, r.checkIn.minutesEarned)
+        assertEquals(0, r.bonus)
+        assertEquals(0, r.dayBonus)
+        assertTrue(e.ledger.rows.value.none { it.kind == LedgerKind.COMEBACK })
+        assertTrue(e.ledger.rows.value.none { it.kind == LedgerKind.EARN_BONUS })
+        // No lump for a closed day, and only the base lot was minted.
+        assertEquals(0, e.bank.netFor(OwnerKind.HABIT, -(yesterday.toEpochDay() + 1)))
+        assertEquals(1, e.ledger.rows.value.count { it.kind == LedgerKind.EARN_HABIT })
+    }
+
+    @Test fun undoBackfillBeforeSweepReversesNothing() = runTest {
+        val e = Env()
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+        val saved = e.service.checkIn(id, onDay = yesterday)
+
+        val undone = e.service.undoCheckIn(saved.id)
+
+        // The expired lot goes with its source and takes the fifth it salvaged on the way out.
+        assertEquals(0, undone.owedMin)
+        val b = e.bank.balance()
+        assertEquals(0, b.minutes)
+        assertEquals(0, b.reserve)
+        assertEquals(0, b.debt)
+    }
+
+    @Test fun undoBackfillAfterSalvageTakesTheFifthBack() = runTest {
+        val e = Env()
+        val yesterday = e.today.minusDays(1)
+        val id = e.habit(reward = 30, anchor = yesterday)
+        val saved = e.service.checkIn(id, onDay = yesterday)
+        assertEquals(6, e.bank.balance().reserve) // the sweep kept the fifth
+
+        val undone = e.service.undoCheckIn(saved.id)
+
+        assertEquals(0, undone.owedMin)
+        val b = e.bank.balance()
+        assertEquals(0, b.minutes)
+        assertEquals(0, b.reserve) // the kept fifth is clawed back, not left as a phantom
+        assertEquals(0, b.debt)
+        assertEquals(0, e.ledger.rows.value.filter { it.kind == LedgerKind.RESERVE }.sumOf { it.remaining })
     }
 
     @Test fun futureDayRejected() = runTest {

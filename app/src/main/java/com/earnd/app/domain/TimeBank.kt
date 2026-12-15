@@ -267,22 +267,40 @@ class TimeBank(
 
     private suspend fun applyChanges(c: LotChanges) = c.remaining.forEach { (id, r) -> ledger.setRemaining(id, r) }
 
+    /**
+     * [earnedAt] dates a mint to the day it was earned (a backfilled one): the row carries that
+     * instant and its lot is born expired, never spendable. Such minutes feed the reserve at the next
+     * sweep, byte for byte like a lot that died at midnight, and they never pay down a debt — minutes
+     * that could never be spent must not clear a loan.
+     */
     suspend fun earn(minutes: Int, kind: LedgerKind, sourceKind: OwnerKind?, sourceId: Long?,
-                     premium: Boolean = false): Long = tx.run {
+                     premium: Boolean = false, earnedAt: Long? = null): Long = tx.run {
         val now = clock.now()
         val s = settings.current()
         transitionIfNeeded(now, s)
         // Earnings first pay down a debt left by undoing minutes that were already spent.
-        val owed = if (s.resetPeriod == ResetPeriod.ROLLING && minutes > 0) debt() else 0
+        val owed = if (earnedAt == null && s.resetPeriod == ResetPeriod.ROLLING && minutes > 0) debt() else 0
         val toDebt = if (minutes > 0) minOf(owed, minutes) else 0
         if (toDebt > 0) setDebt(owed - toDebt)
         val id = ledger.insert(
-            LedgerEntryEntity(at = now, kind = kind, minutes = minutes, sourceKind = sourceKind,
+            LedgerEntryEntity(at = earnedAt ?: now, kind = kind, minutes = minutes, sourceKind = sourceKind,
                 sourceId = sourceId, periodKey = clampedKey(s, now),
-                expiresAt = stamp(now, s, premium), remaining = minutes - toDebt),
+                expiresAt = if (earnedAt == null) stamp(now, s, premium) else pastStamp(earnedAt, s, premium, now),
+                remaining = minutes - toDebt),
         )
         bus.emit(ChangeKind.BALANCE)
         id
+    }
+
+    /**
+     * When a backdated lot dies: the midnight after its own day (or the premium window, as ever), but
+     * never behind the sweep's watermark — a lot dying before [BAG_SWEPT_KEY] would be skipped for
+     * good by [sweepExpired], and the whole point is that the next sweep sees it. Clamped at [now] so
+     * it still cannot be spent: a future watermark stalls the purse, as it stalls every sweep.
+     */
+    private suspend fun pastStamp(earnedAt: Long, s: Settings, premium: Boolean, now: Long): Long {
+        val swept = settings.rawGet(BAG_SWEPT_KEY)?.toLongOrNull() ?: 0
+        return maxOf(stamp(earnedAt, s, premium), minOf(swept + 1, now))
     }
 
     /**

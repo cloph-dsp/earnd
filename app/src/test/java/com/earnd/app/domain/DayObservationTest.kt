@@ -116,8 +116,11 @@ class DayObservationTest {
         val saved = e.service.checkIn(id, onDay = e.yesterday)
         assertEquals(e.yesterday.toEpochDay(), saved.epochDay)
         assertEquals(e.clock.now(), saved.at)
-        // A backfill records the day and mints nothing: no minutes reach the bank before the undo.
-        assertEquals(0, e.bank.balance().minutes)
+        // A backfill mints its minutes dated to yesterday: the lot is already dead, and only the
+        // fifth the sweep keeps reaches the purse.
+        assertEquals(1, e.bank.balance().reserve)
+        val lot = e.ledger.rows.value.single { it.kind == com.earnd.app.data.entity.LedgerKind.EARN_HABIT }
+        assertEquals(e.clock.startOfDay(e.today), lot.expiresAt)
         assertEquals(1, e.checkIns.rows.value.size)
 
         e.service.undoCheckIn(saved.id)

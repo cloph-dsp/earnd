@@ -446,6 +446,17 @@
   Bank page states the reserve rules once instead of twice, floated field labels stop losing
   their units, and the focus timer's Terminar/Cancelar are reachable without scrolling.
 
+### Cycle 38 fixes (2026-12-15)
+- **Backfilling yesterday feeds the reserve.** A past-day check-in mints the day's usual minutes
+  again — progression and the +50% overflow included — but in lots dated to that day's last
+  instant: born expired, never spendable, and salvaged by the sweep at one in five under the same
+  cap and carry rules a lot that dies at midnight gets. No comeback and no "all done" lump; the
+  check-in row still records no minutes, so the confirmation, the habit history and the detail
+  page do not announce a payment, and the provenance page's "earned today", the wake-day unlock
+  and the reserve lock do not see a minute of it. Undoing the backfill before the sweep just drops
+  the dead lot; after it, the kept fifth is taken back — no debt on either path.
+  Banner now says it: "records the day, feeds your reserve".
+
 The economy became honest and the app stopped lying to itself. Three months of daily use were read
 back out of the phone's own database and the rules were re-argued from that evidence.
 

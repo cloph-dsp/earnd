@@ -146,8 +146,11 @@ open class HabitService(
         }
 
     /**
-     * Records a check-in for today, or backfills [onDay] (past only). A backfill only marks that day
-     * done: it mints nothing into the bank, so a forgotten evening is remembered but never paid out.
+     * Records a check-in for today, or backfills [onDay] (past only). A backfill mints the day's usual
+     * minutes as lots born on that day's last instant, so they are already expired: never spendable,
+     * and the next sweep salvages a fifth into the reserve exactly as it does at midnight.
+     * The check-in row itself records no minutes: nothing was handed over now, and the home
+     * confirmation and the habit's history must not claim otherwise.
      * Counted habits take unlimited check-ins (`timesPerDay` is the target; overflow earns at most +50% of the day's reward); quantity
      * habits add up amounts and earn once on reaching the target. In "only when everything is
      * done" reward mode single check-ins earn nothing; the day's lump sum is credited once all
@@ -162,8 +165,8 @@ open class HabitService(
     /**
      * As [checkIn]; [rewardOverride] replaces the habit reward (focus duration option, stopwatch).
      * The first earning check-in after a lapse also earns a COMEBACK ledger entry on the same source,
-     * so undoing the check-in reverses both. A backfill through [onDay] never pays anything — no
-     * minutes, no overflow, no comeback — and never pays the day's lump.
+     * so undoing the check-in reverses both. A backfill through [onDay] earns no comeback and never
+     * pays the day's lump; its base minutes are minted as already-expired lots on [onDay] itself.
      */
     open suspend fun checkInWithBonus(
         habitId: Long, quantity: Double? = null, photoPath: String? = null, creditBank: Boolean = true,
@@ -174,30 +177,35 @@ open class HabitService(
         val now = clock.now()
         val day = onDay ?: clock.localDate(now)
         require(!day.isAfter(clock.today())) { "Cannot check in for a future day" }
-        // A backfill is a record, not a payment: it mints nothing, so it cannot be farmed later and
-        // cannot buy the day's lump either.
-        val backfill = onDay != null
+        // A backfill is a day already lived: its minutes are minted dated to that day, so the sweep
+        // salvages their fifth and nothing lands in today's balance.
+        val backfill = day.isBefore(clock.today())
         val before = checkIns.forHabitDay(habitId, day.toEpochDay())
         val draft = CheckInEntity(habitId = habitId, epochDay = day.toEpochDay(), at = now, quantity = quantity,
             photoPath = photoPath, minutesEarned = 0)
         val perCheckIn = creditBank && s.rewardMode == RewardMode.PER_CHECKIN &&
             HabitProgress.earns(h, before, before + draft)
         val base = clampReward(rewardOverride ?: HabitProgress.rewardMinutes(h, s))
-        val minutes = if (backfill || !perCheckIn) 0
+        val minutes = if (!perCheckIn) 0
             else if (HabitProgress.isQuantity(h)) base else HabitProgress.checkInReward(h, before, base)
         val bonus = if (!backfill && minutes > 0 && s.comebackBonus) {
             val past = checkIns.forHabitBetween(habitId, day.minusDays(Comeback.LOOKBACK_DAYS).toEpochDay(), day.toEpochDay())
             Comeback.bonus(minutes, Comeback.missedOccasions(h, day, activeDays(h, past), skip = { s.onVacation(it.toEpochDay()) }))
         } else 0
-        val c = draft.copy(minutesEarned = minutes)
+        // A backfill's row states no minutes: the tap hands nothing over now, so the confirmation and
+        // the habit's history must not read like a payment.
+        val c = draft.copy(minutesEarned = if (backfill) 0 else minutes)
         val saved = c.copy(id = checkIns.insert(c))
         // A counted habit's overflow past the target is a bonus, not the day's work: it mints as its
         // own kind, with the shorter life that keeps it from becoming next week's balance — and the
         // reserve does not keep it.
         val overflow = if (!HabitProgress.isQuantity(h) && before.size >= HabitProgress.required(h)) minutes else 0
         val baseEarned = minutes - overflow
-        if (baseEarned > 0) bank.earn(baseEarned, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id)
-        if (overflow > 0) bank.earn(overflow, LedgerKind.EARN_BONUS, OwnerKind.HABIT, saved.id, premium = true)
+        // A backfilled lot is dated to the last instant of its own day: out of the wake-day window,
+        // bucketed to the day it was earned, and dead before the next balance read.
+        val earnedAt = if (backfill) clock.startOfDay(day.plusDays(1)) - 1 else null
+        if (baseEarned > 0) bank.earn(baseEarned, LedgerKind.EARN_HABIT, OwnerKind.HABIT, saved.id, earnedAt = earnedAt)
+        if (overflow > 0) bank.earn(overflow, LedgerKind.EARN_BONUS, OwnerKind.HABIT, saved.id, premium = true, earnedAt = earnedAt)
         if (bonus > 0) bank.earn(bonus, LedgerKind.COMEBACK, OwnerKind.HABIT, saved.id, premium = true)
         // The lump closes a day that is being lived, never one that was missed.
         val dayBonus = if (!backfill && creditBank && s.rewardMode == RewardMode.ALL_DONE)

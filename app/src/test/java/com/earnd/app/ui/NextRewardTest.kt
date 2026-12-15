@@ -100,8 +100,8 @@ class NextRewardTest {
 
     @Test fun backfilledTapNeverPromisesMinutes() {
         val s = Settings(defaultHabitRewardMin = 5)
-        // A past day's minutes were paid as it happened (HabitService mints 0 there), so even its
-        // first tap pays nothing: the row must not offer minutes the tap will not pay.
+        // A past day's minutes are minted already expired (HabitService), so even its first tap
+        // hands over nothing spendable: the row must not offer minutes the tap will not pay.
         assertEquals(0, HabitRules.nextReward(habit(), emptyList(), s, backfill = true))
         // An earlier check-in that paid 0 still pays nothing on the next tap of that past day.
         assertEquals(0, HabitRules.nextReward(habit(timesPerDay = 2), listOf(checkIn(0)), s, backfill = true))
