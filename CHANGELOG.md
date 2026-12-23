@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.1 — unreleased (2026-12-13)
+## 0.2.2 — 2026-12-23
 
 ### Calls and remote (2026-12-23)
 - Nothing takes the screen or makes noise while a phone or VoIP call is ringing or going on: lock, gate,
