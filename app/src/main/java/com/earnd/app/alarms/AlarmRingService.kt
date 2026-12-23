@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.PowerManager
 import com.earnd.app.ServiceLocator
 import com.earnd.app.alarms.AlarmKeys.putOwner
+import com.earnd.app.blocking.CallGuard
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.domain.today
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -51,7 +53,7 @@ class AlarmRingService : Service() {
         label = intent.getStringExtra(AlarmKeys.EXTRA_LABEL).orEmpty()
         AlarmChannels.ensure(this)
         startForeground(AlarmKeys.NOTIF_RING, Ringing.build(this, o.first, o.second, label, snoozesLeft = 0), FGS_TYPE)
-        acquireWakeLock()
+        acquireWakeLock(screenOn = !CallGuard.busy(this))
         // Safety net until the config is loaded below, which replaces it with the effective duration.
         // A positive extra is recovery re-ring (only EarndApp passes one): cap at the
         // remaining time as-is, never floored up past the true deadline.
@@ -79,19 +81,56 @@ class AlarmRingService : Service() {
             val volume = RingPolicy.effectiveVolume(cfg?.volumePct, st.alarmVolumePct)
             val ramp = RingPolicy.usesRamp(st.gentleStart, ringMs)
             shortRing = RingPolicy.isShort(ringMs) // stays on configured ringMs, even when capped below
+            var effectiveMs = INVISIBLE_TIMEOUT_MS
             if (owner == o && AlarmPermissions.ringVisible(this@AlarmRingService)) {
-                val effectiveMs = if (isRecovery) minOf(ringMs, requestedMs) else ringMs
+                effectiveMs = if (isRecovery) minOf(ringMs, requestedMs) else ringMs
                 handler.removeCallbacksAndMessages(null)
                 handler.postDelayed({ onTimeout() }, effectiveMs)
                 persistRing(o, System.currentTimeMillis() + effectiveMs)
             }
             val left = runCatching { AlarmsModule.actions.snoozesLeft(o.first, o.second) }.getOrDefault(0)
-            if (owner == o) runCatching {
-                getSystemService(NotificationManager::class.java)
-                    .notify(AlarmKeys.NOTIF_RING, Ringing.build(this@AlarmRingService, o.first, o.second, label, left))
+            fun renotify() {
+                if (owner == o) runCatching {
+                    getSystemService(NotificationManager::class.java)
+                        .notify(AlarmKeys.NOTIF_RING, Ringing.build(this@AlarmRingService, o.first, o.second, label, left))
+                }
             }
             // prepare() on a content URI can block: keep it off the main thread.
-            withContext(Dispatchers.IO) { AlarmRinger.start(this@AlarmRingService, cfg?.soundUri, (cfg?.vibrate ?: true) || offDay, gen, volume, ramp, playSound = !offDay) }
+            suspend fun play(gen: Long) = withContext(Dispatchers.IO) {
+                AlarmRinger.start(this@AlarmRingService, cfg?.soundUri, (cfg?.vibrate ?: true) || offDay, gen, volume, ramp, playSound = !offDay)
+            }
+            renotify()
+            // A call holds the ring back: no sound, no screen, and the timeout only runs once it is over.
+            // [ringGen] no longer matching means the user silenced it, so it stays silent afterwards.
+            var ringGen = gen
+            var held = false
+            var started = false
+            while (owner == o) {
+                val busy = CallGuard.busy(this@AlarmRingService)
+                if (busy && !held) {
+                    handler.removeCallbacksAndMessages(null)
+                    persistRing(o, System.currentTimeMillis() + MAX_WAKE_MS)
+                    if (AlarmRinger.generation == ringGen) {
+                        AlarmRinger.stop()
+                        ringGen = AlarmRinger.generation
+                    }
+                    AlarmActivity.finishCurrent()
+                    acquireWakeLock(screenOn = false)
+                    renotify()
+                } else if (!busy && (held || !started)) {
+                    if (held) {
+                        handler.postDelayed({ onTimeout() }, effectiveMs)
+                        persistRing(o, System.currentTimeMillis() + effectiveMs)
+                        acquireWakeLock(screenOn = true)
+                        renotify()
+                        launchScreen(o)
+                    }
+                    started = true
+                    play(ringGen)
+                }
+                held = busy
+                delay(CALL_POLL_MS)
+            }
         }
         return START_NOT_STICKY
     }
@@ -101,6 +140,7 @@ class AlarmRingService : Service() {
      * held; otherwise it becomes a heads-up. Then also try opening the screen directly.
      */
     private fun launchScreen(o: Pair<OwnerKind, Long>) {
+        if (CallGuard.busy(this)) return
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (locked && AlarmPermissions.canUseFullScreenIntent(this)) return
         // Unlocked, Android 14+ blocks background activity starts unless the app may draw overlays;
@@ -143,11 +183,14 @@ class AlarmRingService : Service() {
     }
 
     @Suppress("DEPRECATION")
-    private fun acquireWakeLock() {
-        if (wakeLock?.isHeld == true) return
+    private fun acquireWakeLock(screenOn: Boolean) {
+        // Replaced, not stacked: during a call only the CPU stays awake, so the ring can resume after it.
+        wakeLock?.runCatching { if (isHeld) release() }
         val pm = getSystemService(PowerManager::class.java)
         wakeLock = pm.newWakeLock(
-            PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "earnd:alarm",
+            if (screenOn) PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP
+            else PowerManager.PARTIAL_WAKE_LOCK,
+            "earnd:alarm",
         ).apply {
             setReferenceCounted(false)
             acquire(MAX_WAKE_MS)
@@ -173,6 +216,7 @@ class AlarmRingService : Service() {
         private val persistScope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
         private const val FGS_TYPE = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
         private const val INVISIBLE_TIMEOUT_MS = 20_000L
+        private const val CALL_POLL_MS = 1_000L
         private const val MAX_WAKE_MS = 60 * 60_000L
         @Volatile private var ringing: Pair<OwnerKind, Long>? = null
 

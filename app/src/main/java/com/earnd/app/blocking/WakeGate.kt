@@ -26,7 +26,7 @@ object WakeGate {
         // A ringing alarm owns the screen; the gate must not stack on top of it.
         if (AlarmRingService.ringingOwner() != null) return
         // Nor over a phone call: "has the day begun?" is not the question to ask mid-call.
-        if (onCall(context)) return
+        if (CallGuard.busy(context)) return
         val s = ServiceLocator.settings.current()
         if (!s.wakeGate) return
         val clock = ServiceLocator.clock
@@ -35,11 +35,6 @@ object WakeGate {
         // `visible` follows onResume/onPause: a gate that never reached the screen must not block the next unlock.
         runCatching { context.startActivity(intent(context)) }
     }
-
-    private fun onCall(context: Context): Boolean = runCatching {
-        val tm = context.getSystemService(android.telephony.TelephonyManager::class.java)
-        tm != null && tm.callState != android.telephony.TelephonyManager.CALL_STATE_IDLE
-    }.getOrDefault(false)
 
     fun intent(context: Context): Intent =
         Intent(context, WakeGateActivity::class.java)

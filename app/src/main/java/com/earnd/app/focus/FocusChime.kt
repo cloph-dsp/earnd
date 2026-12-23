@@ -9,12 +9,15 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.earnd.app.blocking.CallGuard
 
 /** Short alarm-style chime and buzz when a focus session ends (a few seconds, never looping). */
 object FocusChime {
     private const val PLAY_MS = 3_500L
 
     fun play(context: Context) {
+        // The "focus done" notification still shows; no chime or buzz into a ringing or ongoing call.
+        if (CallGuard.busy(context)) return
         runCatching {
             val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)

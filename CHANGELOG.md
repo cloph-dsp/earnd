@@ -2,6 +2,13 @@
 
 ## 0.2.1 — unreleased (2026-12-13)
 
+### Calls and remote (2026-12-23)
+- Nothing takes the screen or makes noise while a phone or VoIP call is ringing or going on: lock, gate,
+  focus and morning screens wait, a ringing alarm holds and resumes after the call, and the focus chime
+  is skipped. Before, the phone-state checks needed a permission Earnd does not hold and never fired.
+- Release builds ship the adb remote receiver again (it was stripped in cycle 31, which left `earnd-cli`
+  with no reply). It is still adb-only and off until turned on in Settings.
+
 ### Notifications and alarms
 - **Switching a task's alarm off also silences its nag**: a pending nag whose alarm row is gone (or
   has nothing enabled) resolves instead of prompting forever.
@@ -285,7 +292,7 @@
 - 0.2.1 is release-ready: the first minified release build passes a mapping
   audit (three classes that R8 renamed are now kept), is signed with the same
   certificate as every shipped build so it installs over them, drops the
-  remote receiver from the release manifest, and merges the stray 0.2.0
+  remote receiver from the release manifest (reverted 2026-12-23), and merges the stray 0.2.0
   notes into this version.
 - Settings: snackbars overlay instead of pushing the page, disabled
   controls explain themselves in hard mode, section headings reach

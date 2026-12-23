@@ -10,12 +10,21 @@ data class Counted(val key: String, val pkg: String, val ratePct: Int, val pip: 
 
 /** Pure rules for what counts as "using" a leisure app. */
 object CountRules {
+    const val MODE_RINGTONE = 1
     const val MODE_IN_CALL = 2
     const val MODE_IN_COMMUNICATION = 3
 
     /** Phone call in progress: telephony state not idle (0), or the audio mode is a call/VoIP mode. */
     fun inCall(callState: Int?, audioMode: Int?): Boolean =
         (callState != null && callState != 0) || audioMode == MODE_IN_CALL || audioMode == MODE_IN_COMMUNICATION
+
+    /**
+     * Ringing or in a call: nothing of Earnd's may take the screen or make noise. Wider than [inCall], which
+     * only decides what is charged. The audio mode is what answers in practice: [callState] is null without
+     * READ_PHONE_STATE, which Earnd does not ask for.
+     */
+    fun callBusy(callState: Int?, audioMode: Int?): Boolean =
+        inCall(callState, audioMode) || audioMode == MODE_RINGTONE
 
     /** Time only counts while the screen is on and unlocked and no call is going on. */
     fun active(interactive: Boolean, keyguardLocked: Boolean, inCall: Boolean): Boolean =

@@ -174,6 +174,14 @@ class CountingTest {
         assertFalse(CountRules.inCall(0, 1)) // ringtone mode alone is not a call
     }
 
+    @Test fun ringingOrInCallKeepsTheScreenFree() {
+        assertFalse(CountRules.callBusy(null, 0))
+        assertFalse(CountRules.callBusy(null, null))
+        assertTrue(CountRules.callBusy(null, CountRules.MODE_RINGTONE))
+        assertTrue(CountRules.callBusy(null, CountRules.MODE_IN_CALL))
+        assertTrue(CountRules.callBusy(null, CountRules.MODE_IN_COMMUNICATION))
+    }
+
     @Test fun countsOnlyWhenInteractiveUnlockedAndNotInCall() {
         assertTrue(CountRules.active(true, false, false))
         assertFalse(CountRules.active(false, false, false))

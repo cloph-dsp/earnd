@@ -648,6 +648,8 @@ class GuardAccessibilityService : AccessibilityService() {
     }.getOrDefault(pkg)
 
     private fun showLock(pkg: String, url: String?, d: BlockDecision.Block) {
+        // Never over a call. The target stays remembered, so the next tick after the call locks it.
+        if (CallGuard.busy(this)) return
         val i = if (d.cause == com.earnd.app.domain.BlockCause.FOCUS) com.earnd.app.focus.FocusActivity.intent(this)
         else LockedActivity.intent(this, pkg, url?.let { BrowserUrls.hostOf(it) }, d.cause, d.until)
         runCatching { startActivity(i) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }
@@ -657,6 +659,7 @@ class GuardAccessibilityService : AccessibilityService() {
     }
 
     private suspend fun showGate(pkg: String, url: String?, d: BlockDecision.Metered) {
+        if (CallGuard.busy(this)) { lastCheckKey = null; return }
         val host = url?.let { BrowserUrls.hostOf(it) }
         val i = LockedActivity.gateIntent(this, pkg, host, d.key, d.ratePct)
         runCatching { startActivity(i) }.onFailure { performGlobalAction(GLOBAL_ACTION_HOME) }

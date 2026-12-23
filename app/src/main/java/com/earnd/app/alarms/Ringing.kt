@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import com.earnd.app.R
 import com.earnd.app.alarms.AlarmKeys.putOwner
 import com.earnd.app.ServiceLocator
+import com.earnd.app.blocking.CallGuard
 import com.earnd.app.data.entity.OwnerKind
 import com.earnd.app.domain.today
 
@@ -25,11 +26,12 @@ internal object Ringing {
         // Service refused: a plain heads-up with the same actions (no looping sound to get stuck).
         // It uses a channel that makes its own sound and vibration: the ring channel is silent by design.
         // On an off day the fallback channel is the vibrate-only one.
-        val offDay = ServiceLocator.settings.current().onOffDay(ServiceLocator.clock.today().toEpochDay())
+        val quiet = ServiceLocator.settings.current().onOffDay(ServiceLocator.clock.today().toEpochDay()) ||
+            CallGuard.busy(context)
         context.getSystemService(NotificationManager::class.java).notify(
             AlarmKeys.NOTIF_RING,
             build(context, kind, id, label, snoozesLeft = 0,
-                channel = if (offDay) AlarmChannels.RING_FALLBACK_VIBRATE else AlarmChannels.RING_FALLBACK),
+                channel = if (quiet) AlarmChannels.RING_FALLBACK_VIBRATE else AlarmChannels.RING_FALLBACK),
         )
     }
 
@@ -59,8 +61,9 @@ internal object Ringing {
             .setContentIntent(open)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setFullScreenIntent(open, true) // downgraded to heads-up when not allowed or screen in use
             .addAction(0, context.getString(R.string.alarms_ring_stop), actionIntent(context, AlarmKeys.ACTION_RING_STOP, kind, id))
+        // Downgraded to heads-up when not allowed or screen in use. Never during a call: the screen is the call's.
+        if (!CallGuard.busy(context)) b.setFullScreenIntent(open, true)
         if (RingPolicy.canSnooze(snoozesLeft)) {
             b.addAction(0, context.getString(R.string.alarms_ring_snooze_short, NagSchedule.SNOOZE_MIN),
                 actionIntent(context, AlarmKeys.ACTION_RING_SNOOZE, kind, id))
